@@ -6,13 +6,15 @@ description: >-
   .haui-deck/config.json points to it. Use when the user runs /deck-make-button
   or asks to make a button with haui-deck.
 disable-model-invocation: true
+argument-hint: "[label]"
+allowed-tools: Read, Glob, Grep, Write, Edit
 ---
 
 # Deck make button
 
 ## Instructions
 
-1. Label = texto del usuario, o **`boton`** si no hay texto.
+1. Label = `$ARGUMENTS`, o **`boton`** si está vacío.
 2. Si no existe `.haui-deck/config.json` → responde solo:
 
 ```text

@@ -2,11 +2,13 @@
 name: review-skill
 description: >-
   Hostile audit of haui-deck Agent Skills against Agent Skills spec, Anthropic
-  authoring practices, Cursor slash conventions, and repo AGENTS.md. Scores
+  authoring practices, Claude Code skill conventions, and repo CLAUDE.md. Scores
   structure, triggering, progressive disclosure, token waste, responsibility
   splits, install footprint, and suit patterns. Use when the user runs
   /review-skill, asks to review/audit/lint a skill, or before merging skill PRs.
 disable-model-invocation: true
+argument-hint: "[skill path]"
+allowed-tools: Read, Glob, Grep, Bash(git *), Bash(ls *)
 ---
 
 # Review skill
@@ -15,7 +17,7 @@ Hostile reviewer. Prefer FAIL over soft PASS. Do not praise. Do not edit unless 
 
 ## Load order (token discipline)
 
-1. Read repo [`AGENTS.md`](../../../AGENTS.md).
+1. Read repo `CLAUDE.md` (raíz del proyecto).
 2. Inventory target skill dir (files only; do not dump unrelated suits).
 3. Read target `SKILL.md` fully.
 4. Read [references/checklist.md](references/checklist.md) and apply every row.
@@ -29,8 +31,8 @@ Do not load this skill’s entire `references/` tree up front.
 
 ## Targets
 
-- User-named skill path, or
-- All skills under `suit/**/SKILL.md` (including `suit/meta/`), excluding `.agents/` installs.
+- `$ARGUMENTS` (skill path), or
+- All skills under `suit/**/SKILL.md` (including `suit/meta/`), excluding `.claude/skills/` installs.
 
 ## Stance
 

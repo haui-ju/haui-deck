@@ -14,6 +14,8 @@ Any **Critical** miss ⇒ overall FAIL.
 | S4 | `description` ≤1024 chars | Critical |
 | S5 | Unknown frontmatter keys are intentional or removed | Nit |
 | S6 | Optional `compatibility` only if real env constraints exist | Nit |
+| S7 | Slash skills with args declare `argument-hint` and use `$ARGUMENTS`; `allowed-tools` is minimal | Warning |
+| S8 | Bundled scripts referenced via `${CLAUDE_SKILL_DIR}`, not cwd-relative paths | Warning |
 
 ## 2. Triggering / description
 
@@ -23,7 +25,7 @@ Any **Critical** miss ⇒ overall FAIL.
 | G2 | Includes concrete user phrases and `/skill-name` when slash-invoked | Warning |
 | G3 | Not vague (“helps with X”) and not absurdly narrow | Warning |
 | G4 | Pushy enough to avoid under-trigger; not so broad it steals unrelated tasks | Warning |
-| G5 | Side-effect / slash workflows set `disable-model-invocation: true` (Cursor) | Critical |
+| G5 | Side-effect / slash workflows set `disable-model-invocation: true` (Claude Code) | Critical |
 | G6 | Auto-context skills omit `disable-model-invocation` on purpose | Warning |
 
 ## 3. Progressive disclosure
@@ -82,5 +84,5 @@ Any **Critical** miss ⇒ overall FAIL.
 | ID | Check | Sev |
 |----|--------|-----|
 | O1 | Root README skill table matches reality | Warning |
-| O2 | `AGENTS.md` matches current init/action/token rules | Warning |
+| O2 | `CLAUDE.md` matches current init/action/token rules | Warning |
 | O3 | `draft.md` not treated as shipped behavior | Nit |

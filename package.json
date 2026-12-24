@@ -2,7 +2,7 @@
   "name": "haui-deck",
   "version": "0.1.0",
   "private": true,
-  "description": "Agent skills deck by haui-ju — installable suit blocks for Cursor, Claude, Codex, and more",
+  "description": "Agent skills deck by haui-ju — installable suit blocks for Claude Code",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -10,8 +10,7 @@
   },
   "keywords": [
     "agent-skills",
-    "cursor",
-    "claude",
+    "claude-code",
     "skills"
   ],
   "scripts": {

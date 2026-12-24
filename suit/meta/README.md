@@ -7,5 +7,5 @@ Maintainer tools for haui-deck (not shipped as product UI).
 | [`review-skill`](review-skill/) | `/review-skill` |
 
 ```bash
-npx skills add haui-ju/haui-deck/suit/meta
+npx skills add haui-ju/haui-deck/suit/meta -a claude-code
 ```

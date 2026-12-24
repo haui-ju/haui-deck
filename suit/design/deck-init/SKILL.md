@@ -6,6 +6,7 @@ description: >-
   re-run. Use when the user runs /deck-init, after installing the design suit,
   or asks to init haui-deck.
 disable-model-invocation: true
+allowed-tools: Bash(node *ensure-haui-deck.mjs*)
 ---
 
 # Deck init
@@ -16,7 +17,7 @@ disable-model-invocation: true
 2. Ejecuta:
 
 ```bash
-node <path-to-this-skill>/scripts/ensure-haui-deck.mjs
+node "${CLAUDE_SKILL_DIR}/scripts/ensure-haui-deck.mjs"
 ```
 
 3. Si el config ya existía y `status` es `unchanged` o `updated` → responde solo **ok** (una línea). Si es `created` → **ok** + path del config.

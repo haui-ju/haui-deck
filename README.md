@@ -1,11 +1,11 @@
 # haui-deck
 
-Agent Skills por **suit**. Runtime: `.agents/skills/`. Ver [`AGENTS.md`](AGENTS.md).
+Agent Skills por **suit**. IA: Claude Code. Runtime: `.claude/skills/`. Ver [`CLAUDE.md`](CLAUDE.md).
 
 ## Uso
 
 ```bash
-npx skills add haui-ju/haui-deck/suit/design
+npx skills add haui-ju/haui-deck/suit/design -a claude-code
 # luego /deck-init una vez
 
 npx skills update
@@ -16,7 +16,7 @@ npx skills update
 | Skill | Slash | Qué hace |
 |-------|-------|----------|
 | `deck-init` | `/deck-init` | DESIGN/PRODUCT.md → `.haui-deck/config.json` |
-| `deck-make-button` | `/deck-make-button` | Botón (sin texto → `boton`) |
+| `deck-make-button` | `/deck-make-button [label]` | Botón (sin texto → `boton`) |
 
 ## Suit `meta`
 

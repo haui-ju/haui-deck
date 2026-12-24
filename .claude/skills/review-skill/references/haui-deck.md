@@ -8,7 +8,7 @@ Apply when the target is under this repository.
 |------|------|
 | Product skill | `suit/<suit>/<skill>/SKILL.md` (e.g. `suit/design/…`) |
 | Maintainer / meta skill | `suit/meta/<skill>/SKILL.md` (e.g. `suit/meta/review-skill/`) |
-| Local install (runtime) | `.agents/skills/<skill>/` via `npx skills add` — not source |
+| Local install (runtime) | `.claude/skills/<skill>/` via `npx skills add -a claude-code` — not source |
 
 Never place skills at repo root. 
 ## Suit `design` (current)
@@ -32,6 +32,6 @@ Never place skills at repo root.
 ## Install paths
 
 ```bash
-npx skills add haui-ju/haui-deck/suit/design
-npx skills add haui-ju/haui-deck/suit/meta
+npx skills add haui-ju/haui-deck/suit/design -a claude-code
+npx skills add haui-ju/haui-deck/suit/meta -a claude-code
 ```
