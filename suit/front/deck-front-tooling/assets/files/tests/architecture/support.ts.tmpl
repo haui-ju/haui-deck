@@ -2,15 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'oxc-parser';
 
-export const LAYERS = ['views', 'core', 'components', 'lib', 'store'] as const;
+export const LAYERS = ['views', 'core', 'app', 'components', 'lib', 'store'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 export const ALLOWED_IMPORTS: Record<Layer, readonly Layer[]> = {
   lib: ['lib'],
   components: ['components', 'lib'],
+  app: ['app', 'components', 'lib', 'store', 'core'],
   store: ['store', 'lib'],
   core: ['core', 'lib', 'store'],
-  views: ['views', 'core', 'components', 'lib', 'store'],
+  views: ['views', 'core', 'app', 'components', 'lib', 'store'],
 };
 
 const IGNORED_FILES = /(\.test\.|\.spec\.|\.d\.ts$|\.stories\.|\/__test__\/|\/__tests__\/)/;
@@ -117,6 +118,7 @@ export const sourceFiles = (): SourceFile[] =>
   );
 
 export const layerOf = (relative: string): Layer | null => {
+  if (relative.startsWith('components/app/')) return 'app';
   const first = relative.split('/')[0] as Layer;
   return LAYERS.includes(first) ? first : null;
 };

@@ -16,6 +16,7 @@ src/
   views/<feature>/     pantallas
   core/                reflejo del backend (services, queries, tipos, mappers)
   components/          genéricos: reciben props, no conocen stores ni core
+  components/app/<X>/  de la app: se usan en más de una vista; pueden tener hooks, store y core
   lib/<nombre>/        cajas negras (clases estáticas)
   store/               estado global
 ```
@@ -27,12 +28,25 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 | Capa | Puede importar de |
 | --- | --- |
 | `lib` | `lib` y paquetes |
-| `components` | `components`, `lib` |
+| `components` (genéricos) | `components`, `lib` |
+| `components/app` | `components/app`, `components`, `lib`, `store`, `core` |
 | `store` | `store`, `lib` |
 | `core` | `core`, `lib`, `store` |
 | `views` | todo lo anterior y su propia carpeta |
 
+`components` (genéricos) nunca importa de `components/app`.
+
 Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
+
+## Dónde vive un componente
+
+| Componente | Dónde |
+| --- | --- |
+| Solo lo usa una vista | `views/<feature>/components/` (o `components/common/` de esa vista si pasa la prueba de caja negra) |
+| Se usa en **2 o más vistas** y conoce la app (hooks, store, `core`, agrupa genéricos) | `components/app/<Nombre>/` |
+| No conoce la app: recibe props y no usa store ni `core` | `components/<Nombre>/` (genérico) |
+
+Un componente de app es una carpeta con `index.tsx` (puede traer `hooks/`, `store/`, `blocks/`) que **agrupa componentes genéricos** y añade lo propio de la app. Si deja de usarse en más de una vista, vuelve a `views/<feature>/components/`; el test de arquitectura lo comprueba contando las vistas que lo alcanzan (directa o por otro componente de app).
 
 ## `core/` — espejo del backend
 

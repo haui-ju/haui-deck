@@ -26,12 +26,12 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "70c8ab738911bbb39fd5422993588369d477b9e08432d27365766a99c648a3ee",
+      "computedHash": "0777bb7cc9b9ef8426d4af43697fa513631eb4ca341ab48a85883ca88fbb5068",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "8b8ce00927f79abaf70c331649acffb2f5278688588c18e92f5eab11b60a3b83",
+      "computedHash": "f9d27df1e803299921da4d765cbc333fd386c88d1783549869003e21e4ef9c30",
       "source": "../../../../suit/front",
       "sourceType": "local"
     }
