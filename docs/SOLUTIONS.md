@@ -23,7 +23,7 @@ Toda skill se llama `deck-<categoría>-<nombre>` y la categoría es su suit: `de
 | `front` | Endpoints (`deck-front-endpoint-doc`, `deck-front-core-make`, `deck-front-endpoint-index`), `deck-front-domain-doc`, reglas de código y arquitectura, patrones de UI, diseño/UX, componentes, tokens `--st-*`, Tailwind + shadcn. TypeScript con React (a veces Next o Preact). |
 | `back` | Hono, Express, NestJS, FastAPI, Django. |
 | `infra` | Docker y AWS. |
-| `ideate` | Definir una idea o tema antes de la solución (`DEFINIR.md`). |
+| `ideate` | Definir una idea o tema antes de la solución (`docs/DEFINIR.md`). |
 | `meta` | Herramientas del mantenedor (`deck-meta-review-skill`). |
 
 ## Decisiones tomadas (front, código)

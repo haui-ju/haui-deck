@@ -4,7 +4,7 @@ interface ApiConfig {
 }
 
 interface RequestOptions {
-  params?: Record<string, string | number | boolean | undefined>;
+  params?: object;
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -12,7 +12,7 @@ interface RequestOptions {
 /**
  * Cliente HTTP del proyecto. Los services de `core` lo usan con el path literal del endpoint, incluida la versión.
  *
- * Configuración: `Api.configure({ baseUrl, getHeaders })`. `baseUrl` es `string` (origen del backend; vacío usa el origen de la página). `getHeaders` es una función opcional que devuelve cabeceras extra (por ejemplo `Authorization`).
+ * Configuración: `Api.configure({ baseUrl, getHeaders })`. `params` es un objeto plano (se omiten los `undefined`). `baseUrl` es `string` (origen del backend; vacío usa el origen de la página). `getHeaders` es una función opcional que devuelve cabeceras extra (por ejemplo `Authorization`).
  *
  * @example
  * Api.configure({ baseUrl: import.meta.env.VITE_API_URL, getHeaders: () => ({ Authorization: `Bearer ${token}` }) });
@@ -45,7 +45,7 @@ export class Api {
     return Api.request<T>('DELETE', path, options);
   }
 
-  private static buildUrl(path: string, params: RequestOptions['params'] = {}) {
+  private static buildUrl(path: string, params: object = {}) {
     const url = new URL(path, Api.config.baseUrl || globalThis.location.origin);
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined) continue;

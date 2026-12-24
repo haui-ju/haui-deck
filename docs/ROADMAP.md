@@ -62,7 +62,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP6 — Ideate
 
-**Qué se construye:** `/deck-idea` y su paso a `docs/SOLUTIONS.md`; luego el pipeline de `DEFINIR.md` adaptado a Claude.
+**Qué se construye:** `/deck-idea` y su paso a `docs/SOLUTIONS.md`; luego el pipeline de `docs/DEFINIR.md` adaptado a Claude.
 
 **Criterio de salida:** una idea cruda termina en `docs/IDEA.md` y de ahí en un `docs/SOLUTIONS.md` utilizable.
 

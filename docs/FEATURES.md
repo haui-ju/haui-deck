@@ -92,4 +92,4 @@ Cada característica lleva un ID `F{mvp}.{n}`. Todo change de OpenSpec cita los 
 | --- | --- | --- | --- |
 | F6.1 | `/deck-idea` | Entrevista y deja `docs/IDEA.md` | ⬜ |
 | F6.2 | De idea a solución | `docs/IDEA.md` alimenta `docs/SOLUTIONS.md` | ⬜ |
-| F6.3 | Pipeline de ideación | `project-init` y `theme-ideate` de `DEFINIR.md` adaptados a Claude | ⬜ |
+| F6.3 | Pipeline de ideación | `project-init` y `theme-ideate` de `docs/DEFINIR.md` adaptados a Claude | ⬜ |
