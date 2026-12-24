@@ -81,7 +81,38 @@ Se promueve a `common/` solo si: no usa store, hooks ni queries de la vista (sol
 
 ## Componentes
 
+Todo componente sigue una de estas tres formas, nunca una ad hoc. `FC` + `export default`, un componente por archivo, con su JSDoc en español sobre el componente (las props se documentan ahí con `@param`, no en la `interface`).
+
+**1. Con props propias**
+
 ```tsx
+import type { FC } from 'react';
+
+interface Props {
+  title: string;
+  onClose: () => void;
+}
+
+const Banner: FC<Props> = ({ title, onClose }) => { … };
+
+export default Banner;
+```
+
+**2. Sin props**
+
+```tsx
+import type { FC } from 'react';
+
+const Footer: FC = () => { … };
+
+export default Footer;
+```
+
+**3. Envuelve una etiqueta nativa**: extiende su `*HTMLAttributes` en vez de redefinir props (`InputHTMLAttributes<HTMLInputElement>`, `AnchorHTMLAttributes<HTMLAnchorElement>`, …) y solo declara lo adicional.
+
+```tsx
+import type { ButtonHTMLAttributes, FC } from 'react';
+
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
@@ -91,6 +122,6 @@ const MyButton: FC<Props> = ({ loading, ...props }) => { … };
 export default MyButton;
 ```
 
-- `FC<Props>` + `export default`, un componente por archivo. Sin props: `FC`.
-- Si envuelve una etiqueta nativa, extiende su `*HTMLAttributes` en vez de redefinir props. `forwardRef` solo cuando se necesita un ref.
+- `interface` para las props; `type` solo para uniones, alias y mapped types.
+- `forwardRef` solo cuando se necesita un ref (excepción aceptada a `FC`).
 - Un componente compuesto expone sus piezas como estáticos (`Card.Header`) desde su carpeta.
