@@ -3,11 +3,14 @@
  * Mantiene los diccionarios i18n a partir del idioma principal (libs.i18n en .haui-deck/config.json).
  *
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
- *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos)
+ *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
+ *                      traducciones con valores perdidos), los index.ts que faltan o están viejos y los idiomas huérfanos
+ *   index              regenera los index.ts de cada ámbito (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y el index.ts de cada ámbito
  *   install [--force]  copia lib/i18n y hooks/useT al proyecto, escribe lib/i18n/locales.ts desde el config e informa
- *                      las dependencias que faltan (zustand, react)
+ *                      las dependencias que faltan (zustand, react, react-dom) y avisa si falta el tooling del que
+ *                      depende el test de textos literales
  *
  * Todos los comandos validan primero el config: un idioma inexistente detiene todo antes de escribir.
  */
@@ -68,7 +71,16 @@ export function validateConfig(root) {
   for (const flag of ["detect", "htmlLang"]) {
     if (flag in i18n && typeof i18n[flag] !== "boolean") errors.push(`libs.i18n.${flag} debe ser true o false`);
   }
+  errors.push(...literalErrors(i18n.literals));
   return { errors, locales, main, detect: i18n.detect !== false, htmlLang: i18n.htmlLang !== false };
+}
+
+function literalErrors(literals) {
+  if (literals === undefined) return [];
+  if (typeof literals !== "object" || literals === null) return ["libs.i18n.literals debe ser un objeto { allow, ignore }"];
+  return ["allow", "ignore"]
+    .filter((key) => key in literals && !(Array.isArray(literals[key]) && literals[key].every((item) => typeof item === "string")))
+    .map((key) => `libs.i18n.literals.${key} debe ser una lista de textos`);
 }
 
 function localeErrors(code, names, regions) {
@@ -149,7 +161,7 @@ export function status(root, config) {
       const file = path.join(dir, `${locale}.locale.ts`);
       const current = fs.existsSync(file) ? readLocaleFile(file) : {};
       const entries = lock[scope]?.[locale] ?? {};
-      const item = { scope, locale, pending: {}, removed: [], conflicts: [], edited: [] };
+      const item = { scope, locale, pending: {}, removed: [], conflicts: [], edited: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
         const entry = entries[key];
         const cur = current[key];
@@ -159,6 +171,8 @@ export function status(root, config) {
           else item.conflicts.push(key);
         } else if (entry && entry.out !== null && hash(cur) !== entry.out) item.edited.push(key);
         else if (!entry && shapeErrors(key, value, cur).length) item.pending[key] = value;
+        const checked = cur !== undefined && !(key in item.pending) && !item.conflicts.includes(key);
+        if (checked && shapeErrors(key, value, cur).length) item.invalid.push(key);
       }
       item.removed = Object.keys(current).filter((key) => !(key in mainDict));
       report.push(item);
@@ -179,12 +193,40 @@ function serialize(dict) {
   return lines.join("\n");
 }
 
-function writeIndex(dir, config) {
+function indexText(config) {
   const others = config.locales.filter((l) => l !== config.main);
   const loaders = others.map((l) => `  ${propName(l)}: () => import('./${l}.locale'),`).join("\n");
   const body = others.length ? `I18n.define(${config.main}, {\n${loaders}\n});` : `I18n.define(${config.main});`;
-  const text = `import { I18n } from '@lib/i18n';\nimport ${config.main} from './${config.main}.locale';\n\nexport const i18n = ${body}\n`;
-  fs.writeFileSync(path.join(dir, "index.ts"), text, "utf8");
+  return `import { I18n } from '@lib/i18n';\nimport ${config.main} from './${config.main}.locale';\n\nexport const i18n = ${body}\n`;
+}
+
+function writeIndex(dir, config) {
+  fs.writeFileSync(path.join(dir, "index.ts"), indexText(config), "utf8");
+}
+
+export function scopeReport(root, config) {
+  const indexes = [];
+  const orphans = [];
+  for (const dir of findScopes(root, config.main)) {
+    const scope = path.relative(root, dir).split(path.sep).join("/");
+    const file = path.join(dir, "index.ts");
+    if (!fs.existsSync(file)) indexes.push({ scope, state: "missing" });
+    else if (fs.readFileSync(file, "utf8") !== indexText(config)) indexes.push({ scope, state: "stale" });
+    for (const name of fs.readdirSync(dir)) {
+      const locale = /^(.+)\.locale\.ts$/.exec(name)?.[1];
+      if (locale && !config.locales.includes(locale)) orphans.push(`${scope}/${name}`);
+    }
+  }
+  return { indexes, orphans };
+}
+
+export function writeIndexes(root, config) {
+  const written = [];
+  for (const { scope } of scopeReport(root, config).indexes) {
+    writeIndex(path.join(root, scope), config);
+    written.push(`${scope}/index.ts`);
+  }
+  return written;
 }
 
 export function apply(root, config, translations) {
@@ -277,6 +319,7 @@ export function install(root, config, { force = false, src = "src" } = {}) {
   copy("lib/i18n/__test__/I18n.test.ts.tmpl", "lib/i18n/__test__/I18n.test.ts");
   copy("hooks/useT.ts.tmpl", "hooks/useT.ts");
   copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
+  copy("tests/architecture/i18n-literals.test.ts.tmpl", "../tests/architecture/i18n-literals.test.ts");
   copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
   const locales = `export const LOCALES = [${config.locales.map(quote).join(", ")}] as const;\n\nexport const MAIN_LOCALE: (typeof LOCALES)[number] = ${quote(config.main)};\n\nexport const DETECT = ${config.detect};\n\nexport const HTML_LANG = ${config.htmlLang};\n`;
   const dest = path.join(root, src, "lib/i18n/locales.ts");
@@ -284,7 +327,11 @@ export function install(root, config, { force = false, src = "src" } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (prev !== locales) fs.writeFileSync(dest, locales, "utf8");
   results[path.posix.join(src, "lib/i18n/locales.ts")] = prev === null ? "created" : prev === locales ? "unchanged" : "updated";
-  return { files: results, missing: missingDependencies(root) };
+  const warnings = [];
+  if (!fs.existsSync(path.join(root, "tests/architecture/support.ts"))) {
+    warnings.push("falta tests/architecture/support.ts: ejecuta /deck-front-tooling para que el test de textos literales (i18n-literals) pueda correr");
+  }
+  return { files: results, missing: missingDependencies(root), warnings };
 }
 
 function main(argv) {
@@ -297,18 +344,23 @@ function main(argv) {
   }
   const config = { locales, main: mainLocale, detect, htmlLang };
   if (command === "check") {
-    const pending = status(root, config).filter((i) => Object.keys(i.pending).length || i.removed.length || i.conflicts.length);
-    console.log(JSON.stringify({ ok: true, config, scopes: findScopes(root, mainLocale).length, outOfDate: pending.length }, null, 2));
-    process.exit(pending.length ? 1 : 0);
+    const items = status(root, config);
+    const outOfDate = items.filter((i) => Object.keys(i.pending).length || i.removed.length || i.conflicts.length || i.invalid.length);
+    const { indexes, orphans } = scopeReport(root, config);
+    const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
+    const failing = outOfDate.length || indexes.length;
+    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, mainLocale).length, outOfDate: outOfDate.length, invalid, indexes, orphans }, null, 2));
+    process.exit(failing ? 1 : 0);
   }
-  if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config) }, null, 2));
+  if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
+  if (command === "index") return console.log(JSON.stringify({ written: writeIndexes(root, config) }, null, 2));
   if (command === "install") return console.log(JSON.stringify(install(root, config, { force: rest.includes("--force") }), null, 2));
   if (command === "apply") {
     const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | apply <archivo.json> | install [--force]");
+  console.error("Uso: i18n.mjs check | status | index | apply <archivo.json> | install [--force]");
   process.exit(1);
 }
 

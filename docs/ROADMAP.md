@@ -29,7 +29,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP1 — Front: código y endpoints
 
-**Estado:** cerrado el 2026-12-23. F1.1–F1.17 construidos y probados en 3 rondas (flujo feliz, escenarios adversos, regresión); 28 hallazgos corregidos (26 del deck, 2 de las propias pruebas). Informe: [project/pruebas/mvp1/playwright.md](../project/pruebas/mvp1/playwright.md).
+**Estado:** cerrado el 2026-12-23. F1.1–F1.17 construidos y probados en 3 rondas (flujo feliz, escenarios adversos, regresión); 28 hallazgos corregidos (26 del deck, 2 de las propias pruebas). Después del cierre se ajustaron las reglas con Fer (frontera core/front, ámbito de las piezas, alias por ámbito, `__test__/` por carpeta, i18n); lo que cambió está en el informe. Informe: [project/pruebas/mvp1/playwright.md](../project/pruebas/mvp1/playwright.md).
 
 **Qué se construye:** reglas de código y arquitectura, el flujo `OpenAPI → doc → core → traza → DOMAIN.md` y su configuración con hooks.
 
@@ -59,6 +59,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP2 — Front: UI base
 
+**Estado:** sin empezar en tokens, Tailwind, shadcn y componentes (F2.1–F2.9). Adelantado el i18n opcional (F2.10–F2.12): regla, librería, hook y skill, probados en `project/pruebas/mvp1/app`.
+
 **Qué se construye:** tokens `--st-*` (basados en los de rupert, renombrados), Tailwind, shadcn, `/deck-add`, variante `base` y variante `periodo` (tokens + estilos de componente), y los patrones de UI de rupert.
 
 | ID | Característica | Qué hace | Estado |
@@ -73,7 +75,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
 | F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
 | F2.10 | Regla de i18n opcional | `i18n.md`: config `libs.i18n { locales, main }`, un diccionario `.ts` `as const` por ámbito con texto, inserción, selección por valor y reglas numéricas; `useT` tipado | ✅ |
-| F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas, respeta las correcciones a mano y genera el `index.ts` de cada ámbito | ✅ |
+| F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas (también en lo corregido a mano), respeta las correcciones a mano, genera el `index.ts` de cada ámbito e instala el test `i18n-literals` que prohíbe texto literal en el JSX | ✅ |
 | F2.12 | Plantilla de `lib/i18n` y `useT` | Clase `I18n` (con `I18n.define`) y el hook `useT` con tipado de claves, variables y selección; carga del principal en el bundle y de los demás bajo demanda; la instala `/deck-front-i18n` | ✅ |
 
 **Criterio de salida:** `/deck-add button` copia Button con sus tokens a un proyecto limpio; cambiar a `periodo` cambia el look sin tocar el código del componente de la vista; el test de arquitectura sigue en verde.

@@ -70,6 +70,26 @@ test("config inválido: repetidos, main fuera de locales, región inexistente, s
   assert.match(json(run(project(null), "check")).errors.join(" "), /falta libs\.i18n/);
 });
 
+test("install copia el test de textos literales y avisa si falta el tooling", () => {
+  const root = project();
+  const first = json(run(root, "install"));
+  assert.equal(first.files["tests/architecture/i18n-literals.test.ts"], "created");
+  assert.match(first.warnings.join(" "), /deck-front-tooling/);
+  write(root, "tests/architecture/support.ts", "export {};\n");
+  assert.deepEqual(json(run(root, "install")).warnings, []);
+});
+
+test("literals debe ser { allow, ignore } con listas de textos", () => {
+  const bad = project({ locales: ["es", "en"], main: "es", literals: { allow: "Rupert", ignore: [1] } });
+  const result = run(bad, "check");
+  assert.equal(result.status, 1);
+  assert.match(json(result).errors.join(" "), /literals\.allow debe ser una lista de textos/);
+  assert.match(json(result).errors.join(" "), /literals\.ignore debe ser una lista de textos/);
+  assert.match(json(run(project({ locales: ["es"], main: "es", literals: 5 }), "check")).errors.join(" "), /literals debe ser un objeto/);
+  const valid = project({ locales: ["es"], main: "es", literals: { allow: ["Rupert"], ignore: ["views/legacy/"] } });
+  assert.equal(run(valid, "check").status, 0);
+});
+
 test("detect y htmlLang deben ser booleanos", () => {
   const result = run(project({ locales: ["es", "en"], main: "es", detect: "si", htmlLang: 1 }), "check");
   assert.equal(result.status, 1);
@@ -199,6 +219,48 @@ test("un idioma nuevo en el config crea su archivo en cada ámbito", () => {
   assert.deepEqual(Object.keys(pt.pending), ["title", "welcome", "items"]);
   assert.equal(applyJson(root, { [SCOPE]: { "pt-BR": { title: "Produtos", welcome: "Olá {name}, {name}", items: { "=0": "Sem produtos", "<=10": "{value} produtos" } } } }).status, 0);
   assert.match(read(root, `${SCOPE}/index.ts`), /'pt-BR': \(\) => import\('\.\/pt-BR\.locale'\)/);
+});
+
+test("con un solo idioma no hay nada que traducir pero el index.ts se crea con el comando index", () => {
+  const root = project({ locales: ["es"], main: "es" });
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  const before = json(run(root, "status"));
+  assert.deepEqual(before.indexes, [{ scope: SCOPE, state: "missing" }]);
+  assert.equal(run(root, "check").status, 1);
+  assert.deepEqual(json(run(root, "index")).written, [`${SCOPE}/index.ts`]);
+  assert.match(read(root, `${SCOPE}/index.ts`), /export const i18n = I18n\.define\(es\);/);
+  assert.equal(run(root, "check").status, 0);
+  assert.deepEqual(json(run(root, "index")).written, []);
+});
+
+test("agregar un idioma deja el index viejo hasta regenerarlo", () => {
+  const root = synced();
+  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: { i18n: { locales: ["es", "en", "pt-BR"], main: "es" } } }));
+  assert.deepEqual(json(run(root, "status")).indexes, [{ scope: SCOPE, state: "stale" }]);
+  run(root, "index");
+  assert.match(read(root, `${SCOPE}/index.ts`), /'pt-BR': \(\) => import\('\.\/pt-BR\.locale'\)/);
+});
+
+test("quitar un idioma del config deja su archivo como huérfano y regenera el index", () => {
+  const root = synced();
+  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: { i18n: { locales: ["es"], main: "es" } } }));
+  const report = json(run(root, "status"));
+  assert.deepEqual(report.orphans, [`${SCOPE}/en.locale.ts`]);
+  run(root, "index");
+  assert.ok(!read(root, `${SCOPE}/index.ts`).includes("en.locale"));
+  assert.ok(fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+});
+
+test("una corrección a mano que pierde un {valor} se reporta como invalid y check falla", () => {
+  const root = synced();
+  const file = path.join(root, SCOPE, "en.locale.ts");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Hello {name}, {name}", "Hello"));
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(item.invalid, ["welcome"]);
+  assert.deepEqual(item.edited, ["welcome"]);
+  const check = run(root, "check");
+  assert.equal(check.status, 1);
+  assert.deepEqual(json(check).invalid, [{ scope: SCOPE, locale: "en", keys: ["welcome"] }]);
 });
 
 test("un idioma que no es el principal ni está en el config se rechaza", () => {

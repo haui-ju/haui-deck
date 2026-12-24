@@ -188,3 +188,48 @@ pnpm test                                                                       
 | Plantilla de `QueryClient` con `retry: 1` | F4.5 |
 | Pasada Playwright estandarizada que genere `PLAYWRIGHT-TESTS.md`, `UI-UX-TASKS.md` y `BACKEND-AND-OTHER-ROLES-TASKS.md` (basada en `rpx-playwright`) | F3.7 |
 | Prueba de las skills de instrucciones en una sesión nueva de Claude Code | siguiente pasada |
+
+## Cambios posteriores al cierre (2026-12-24)
+
+Después de cerrar las 3 rondas se revisaron las reglas con Fer y se ajustó el deck. Cada ajuste pasó por un change de OpenSpec (archivados en `openspec/changes/archive/`) y se repitió la batería. Lo que cambió respecto a lo que describe este informe:
+
+| Área | Cambio |
+| --- | --- |
+| Frontera core/front | `deck-core-init` solo escribe `design` y `product` y conserva las claves de otras suits; los hooks de endpoints, `paths` y la regla `endpoint-trace.md` pasaron a `front` (`/deck-front-endpoint-index hook`) |
+| Estructura | Estructura de ejemplo anotada al inicio de `architecture.md`; regla de ámbito (ancestro común más bajo), componente recursivo, bloque como unidad mínima, `src/hooks/`; vistas planas o por dominio |
+| Componentes | Contrato de caja negra y 5 tipos (genérico, de app, común, de vista, de sección) |
+| Imports | 6 alias fijos por ámbito (`@core`, `@store`, `@lib`, `@hooks`, `@components`, `@views`); nunca `../` |
+| Pruebas | Un `__test__/` por carpeta, obligatorio en mappers, libs y hooks con lógica |
+| Tamaño de carpeta | Aviso a 10 elementos, fallo a 20 |
+| Test de arquitectura | Nuevas pruebas: capas con `hooks`, tamaño de carpeta, bloques, ámbito de las piezas, estilo de imports, pruebas obligatorias, componentes de app en 2+ vistas |
+| i18n (adelantado del MVP2) | Skill `/deck-front-i18n`, regla `i18n.md`, `lib/i18n` y `useT` con `t.rich`; idioma guardado con zustand; `detect` y `htmlLang` |
+
+### Estado actual de la batería
+
+| Prueba | Resultado |
+| --- | --- |
+| Repo: `pnpm test` (init, rules, endpoint-doc, endpoint-index, escenarios, i18n) | ✅ 69 |
+| App de ejemplo: `tsc`, `oxlint`, `prettier` | ✅ sin errores |
+| App de ejemplo: vitest (18 archivos, incluye tipos y render del hook) | ✅ 40 |
+| Test de arquitectura (15 pruebas, incluye textos literales) | ✅ |
+| Playwright (flujo de usuarios, rupturas, cambio de idioma, `<html lang>`, detección) | ✅ 18 |
+| `deck-front-i18n check` e índice de endpoints | ✅ al día |
+
+### Hallazgos de este tramo
+
+| Hallazgo | Dónde | Resolución |
+| --- | --- | --- |
+| La nueva regla de ámbito encontró un hook y un store mal ubicados en la propia app de ejemplo | arquitectura | Movidos a su sección |
+| `vitest run` recogía los specs de Playwright | tooling | `include` explícito en la configuración y nota en el `SKILL.md` |
+| Con TypeScript 7 el alias necesita `./` en `paths` | tooling | Documentado y avisado por `apply-tooling` |
+| Una selección con `other` acepta cualquier valor; la prueba de tipos lo suponía al revés | i18n | Prueba y regla corregidas |
+| La región `ZZ` no se rechazaba (CLDR: «Unknown Region») | i18n | Tratada en la validación |
+| `persist` de zustand falla sin `localStorage` | i18n | Respaldo en memoria |
+| Una corrección a mano que perdía un `{valor}` pasaba sin aviso; el `index.ts` podía no existir o quedar viejo; idiomas huérfanos sin aviso | i18n | `invalid`, `indexes` y `orphans` en `status`; comando `index`; `check` más estricto |
+| Las plantillas instaladas no pasaban `prettier --check` en un proyecto nuevo | i18n | Plantillas sincronizadas con la versión formateada |
+
+### Pendiente
+
+- Probar `deck-front-core-make`, `deck-front-domain-doc` y `deck-front-i18n` ejecutadas por Claude con `/slash` en una sesión nueva.
+- Next.js y render en servidor para el i18n (MVP4); idiomas de derecha a izquierda.
+- Texto literal en el JSX con i18n activo: resuelto con el test `i18n-literals` (instalado por `/deck-front-i18n`); no cubre props personalizadas (`label="…"`).
