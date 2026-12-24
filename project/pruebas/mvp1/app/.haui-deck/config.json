@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "design": null,
+  "product": null,
+  "paths": {
+    "endpointDocs": "docs/endpoints",
+    "core": "src/core"
+  }
+}

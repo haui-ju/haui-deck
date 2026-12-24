@@ -37,8 +37,8 @@ npx skills update
 
 ## Plan y OpenSpec
 
-- Plan: `docs/SOLUTIONS.md` (decisiones), `docs/FEATURES.md` (IDs `F{mvp}.{n}`), `docs/ROADMAP.md` (MVPs con criterio de salida). Todo SOLUTIONS/ROADMAP va en `docs/`.
-- Se trabaja por changes de OpenSpec (`openspec/changes/`); cada change cita los IDs de `docs/FEATURES.md` que implementa y no agrega funciones que no estén allí (primero se agregan allí). Reglas por artefacto en `openspec/config.yaml`.
+- Plan: `docs/SOLUTIONS.md` (decisiones), `docs/ROADMAP.md` (única fuente del plan: MVPs, características con IDs `F{mvp}.{n}` y criterio de salida). Todo SOLUTIONS/ROADMAP va en `docs/`.
+- Se trabaja por changes de OpenSpec (`openspec/changes/`); cada change cita los IDs de `docs/ROADMAP.md` que implementa y no agrega funciones que no estén allí (primero se agregan allí). Reglas por artefacto en `openspec/config.yaml`.
 - Lo ya construido está en `openspec/specs/` (specs retroactivos). Al cerrar un change, sus deltas se sincronizan ahí.
 - Las skills `openspec-*` de `.claude/skills/` las instala OpenSpec; no se editan. Si `openspec update` recrea `.agents/`, se borra.
 

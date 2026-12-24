@@ -86,4 +86,4 @@ Any **Critical** miss ⇒ overall FAIL.
 |----|--------|-----|
 | O1 | Root README skill table matches reality | Warning |
 | O2 | `CLAUDE.md` matches current init/action/token rules | Warning |
-| O3 | `draft.md` not treated as shipped behavior | Nit |
+| O3 | `docs/ROADMAP.md` is the only plan: no second backlog or feature list elsewhere; planned items are not described as shipped | Warning |

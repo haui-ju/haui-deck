@@ -14,8 +14,21 @@ paths:
 | Colecciones grandes o actualizaciones profundas frecuentes | zustand + `immer` |
 | Estado local de un componente | `useState` |
 
-- Un store por archivo, sin slices y sin Context para estado de negocio. El store guarda estado y solo las acciones que únicamente lo asignan; lo que mueve más de un store es una función aparte.
+- Un store por archivo, con el nombre de su hook (`store/useUsersViewStore.ts`), sin slices y sin Context para estado de negocio. El store guarda estado y solo las acciones que únicamente lo asignan; lo que mueve más de un store es una función aparte.
 - **Lectura al nivel más bajo:** cada componente lee del store con `useStore(selector)` estrecho; no se pasan valores del store por props a través de padres.
 - **Reset al desmontar (hard):** todo store de vista expone `reset()` que restaura los valores iniciales (compartiendo `getInitialData()` con la creación) y el hook de orquestación lo llama en el cleanup de un `useEffect`, desde una sección de primer nivel, nunca desde el `index.tsx` de la vista. No aplica a stores globales (usuario, tema, sidebar).
 - **Query → store:** si los datos de una query los usan varios hijos, un hook `use<Feature>View` llamado una vez desde una sección escribe el resultado ya mapeado en el store; los hijos leen con selectores estrechos.
+- **Una mutación no se dispara dos veces.** `isPending` llega al componente después del segundo clic de un doble clic rápido, así que no basta con deshabilitar el botón: el handler lleva un bloqueo con `useRef` que se libera en `onSettled`.
+
+```tsx
+const locked = useRef(false);
+
+const submit = () => {
+  if (locked.current) return;
+  locked.current = true;
+  createUser.mutate(body, { onSettled: () => (locked.current = false) });
+};
+```
+
+- **`QueryClient` con `retry: 1`.** El valor por defecto de React Query (3 reintentos con espera creciente) tarda unos 7 s en mostrar un error al usuario.
 - Acceso HTTP solo desde `core/*.service.ts`; las vistas nunca llaman a `axios`/`fetch`.

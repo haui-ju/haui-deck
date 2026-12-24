@@ -71,6 +71,21 @@ export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {})
   return { root: absRoot, targetDir, results };
 }
 
+function findUp(start, marker) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
+}
+
 const isMain =
   Boolean(process.argv[1]) &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
@@ -79,7 +94,7 @@ if (isMain) {
   try {
     const args = process.argv.slice(2);
     const force = args.includes("--force");
-    const root = args.find((a) => !a.startsWith("--")) ?? process.cwd();
+    const root = args.find((a) => !a.startsWith("--")) ?? resolveRoot();
     console.log(JSON.stringify(applyRules(root, { force }), null, 2));
   } catch (err) {
     console.error(String(err?.message ?? err));

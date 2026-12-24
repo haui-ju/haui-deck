@@ -25,6 +25,21 @@ const CONTEXT_FILES = {
   product: "PRODUCT.md",
 };
 
+function findUp(start, marker) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
+}
+
 export function detectContext(root) {
   const found = {};
   for (const [key, file] of Object.entries(CONTEXT_FILES)) {
@@ -37,14 +52,15 @@ export function detectContext(root) {
 }
 
 const CORE_CANDIDATES = ["src/core", "packages/common/src/core"];
-const DEFAULT_PATHS = { endpointDocs: "docs/endpoints", core: null };
+const DEFAULT_CORE = "src/core";
+const DEFAULT_PATHS = { endpointDocs: "docs/endpoints", core: DEFAULT_CORE };
 
 export function detectPaths(root) {
   const core = CORE_CANDIDATES.find((rel) => {
     const abs = path.join(root, rel);
     return fs.existsSync(abs) && fs.statSync(abs).isDirectory();
   });
-  return { ...DEFAULT_PATHS, core: core ?? null };
+  return { ...DEFAULT_PATHS, core: core ?? DEFAULT_CORE };
 }
 
 export function buildConfig(found, paths = DEFAULT_PATHS) {
@@ -113,7 +129,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
 function main(argv) {
   const check = argv.includes("--check");
   const args = argv.filter((a) => a !== "--check");
-  const root = args[0] ?? process.cwd();
+  const root = args[0] ?? resolveRoot();
 
   if (check) {
     const planned = ensureHauiDeck(root, { write: false });

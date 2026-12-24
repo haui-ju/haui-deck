@@ -16,12 +16,13 @@ core/<resource>/<version>/
     <verb><Resource>.ts        service (HTTP)
     use<Verb><Resource>.ts     query (GET) o mutación
     <action>.type.ts           Input / Output / Mapped
-    <action>.mapper.ts         (+ __test__/ si no es trivial)
+    map<Thing>.ts              mapper (+ __test__/ si no es trivial)
   <resource>.keys.ts           query keys del recurso
   DOMAIN.md                    opcional: reglas de negocio del backend
   index.ts                     solo queries y tipos, nunca services
 ```
 
+- Cada archivo se llama como su símbolo (`getUsersList.ts`, `useGetUsersList.ts`, `mapUsersList.ts`); solo `*.type.ts` y `*.keys.ts` llevan nombre de rol.
 - Un endpoint = una carpeta; su contrato es `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md`.
 - `<resource>` y `<version>` salen del backend: `<resource>` es el último segmento estático antes del parámetro final, sin el prefijo `company/{companyId}` (`/v2/users/list` → `users/v2/`; `/v2/company/{companyId}/roles/{roleId}` → `roles/v2/`). `<action>` es un verbo semántico (`list`, `detail`, `create`, `update`, `remove`).
 - Un endpoint usado por 20 vistas vive una vez en `core`; ninguna feature es dueña de un endpoint.

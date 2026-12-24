@@ -44,7 +44,7 @@ test("detecta solo DESIGN.md", () => {
     version: 1,
     design: "DESIGN.md",
     product: null,
-    paths: { endpointDocs: "docs/endpoints", core: null },
+    paths: { endpointDocs: "docs/endpoints", core: "src/core" },
   });
 });
 
@@ -65,7 +65,7 @@ test("sin MD → nulls", () => {
     version: 1,
     design: null,
     product: null,
-    paths: { endpointDocs: "docs/endpoints", core: null },
+    paths: { endpointDocs: "docs/endpoints", core: "src/core" },
   });
 });
 
@@ -114,6 +114,18 @@ test("re-run sin cambios → wroteConfig false", () => {
   assert.equal(r.createdDir, false);
   assert.equal(r.wroteConfig, false);
   assert.equal(r.config.design, "DESIGN.md");
+});
+
+test("sin carpeta core usa src/core por defecto", () => {
+  const root = tmpProject({});
+  assert.equal(detectPaths(root).core, "src/core");
+  assert.equal(ensureHauiDeck(root).config.paths.core, "src/core");
+});
+
+test("detecta core de monorepo", () => {
+  const root = tmpProject({});
+  fs.mkdirSync(path.join(root, "packages/common/src/core"), { recursive: true });
+  assert.equal(detectPaths(root).core, "packages/common/src/core");
 });
 
 test("detecta core y conserva paths editados", () => {

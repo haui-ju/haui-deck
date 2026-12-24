@@ -29,6 +29,7 @@ npx skills update
 | Skill | Slash | Qué hace |
 |-------|-------|----------|
 | `deck-front-rules` | `/deck-front-rules` | Copia las reglas de código a `.claude/rules/` |
+| `deck-front-tooling` | `/deck-front-tooling` | oxlint, prettier y test de arquitectura (vitest) |
 | `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
 | `deck-front-core-make` | `/deck-front-core-make` | `.md` de endpoint → `core/<recurso>/<versión>/<acción>.<método>/` |
 | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas (`index.yml`, `pending.yml`, `find`) |
@@ -42,8 +43,5 @@ npx skills update
 
 ## Docs
 
-[`docs/SOLUTIONS.md`](docs/SOLUTIONS.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md)
+[`docs/SOLUTIONS.md`](docs/SOLUTIONS.md) (decisiones) · [`docs/ROADMAP.md`](docs/ROADMAP.md) (plan)
 
-## Draft
-
-[`draft.md`](draft.md)

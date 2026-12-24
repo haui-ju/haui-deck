@@ -14,10 +14,32 @@ export function walk(dir, accept = () => true) {
   });
 }
 
+function findUp(start, marker) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
+}
+
 export function loadConfig(root) {
   const file = path.join(root, ".haui-deck", "config.json");
-  const paths = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")).paths ?? {}) : {};
-  return { core: paths.core ?? null, endpointDocs: paths.endpointDocs ?? "docs/endpoints" };
+  let paths = {};
+  if (fs.existsSync(file)) {
+    try {
+      paths = JSON.parse(fs.readFileSync(file, "utf8")).paths ?? {};
+    } catch {
+      throw new Error(".haui-deck/config.json no es JSON válido: corrígelo o ejecuta /deck-core-init");
+    }
+  }
+  return { core: paths.core ?? "src/core", endpointDocs: paths.endpointDocs ?? "docs/endpoints" };
 }
 
 export const shape = (apiPath) =>
@@ -49,15 +71,21 @@ const CALL = new RegExp(`\\.(${METHODS.join("|")})\\s*(?:<[^>]*>)?\\(\\s*([\`'"]
 export function scanCore(coreDir, root) {
   const files = walk(coreDir, (f) => SOURCE.test(f) && !/\.(test|spec)\./.test(f));
   const calls = [];
+  const unrecognized = [];
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
+    for (const m of text.matchAll(DYNAMIC_CALL)) {
+      unrecognized.push(`${path.relative(root, file)}:${text.slice(0, m.index).split("\n").length}`);
+    }
     for (const m of text.matchAll(CALL)) {
       const apiPath = m[3].replace(/\$\{[^}]*\}/g, "{param}").split("?")[0];
       calls.push({ file: path.relative(root, file), dir: path.dirname(file), method: m[1].toUpperCase(), apiPath });
     }
   }
-  return { files, calls };
+  return { files, calls, unrecognized };
 }
+
+const DYNAMIC_CALL = new RegExp(`\\bApi\\.(?:${METHODS.join("|")})\\s*(?:<[^>]*>)?\\(\\s*(?![\`'"\\s])`, "g");
 
 const HOOK = /export\s+(?:const|function)\s+(use[A-Z]\w*)/g;
 
@@ -82,11 +110,11 @@ export function viewsUsing(root, coreDir, hookNames) {
 
 export function buildIndex(root) {
   const { core, endpointDocs } = loadConfig(root);
-  if (!core) throw new Error("paths.core es null en .haui-deck/config.json: ejecuta /deck-core-init o define la ruta");
   const coreDir = path.resolve(root, core);
+  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en .haui-deck/config.json`);
   const docsDir = path.resolve(root, endpointDocs);
   const docs = scanDocs(docsDir);
-  const { calls } = scanCore(coreDir, root);
+  const { calls, unrecognized } = scanCore(coreDir, root);
 
   const byKey = new Map(docs.map((d) => [d.key, d]));
   const byUnversioned = new Map(docs.map((d) => [`${d.method} ${shape(withoutVersion(d.apiPath))}`, d]));
@@ -115,7 +143,7 @@ export function buildIndex(root) {
 
   const covered = new Set(items.map((i) => i.doc).filter(Boolean));
   const uncovered = docs.filter((d) => !covered.has(d.doc)).map((d) => ({ endpoint: `${d.method} ${d.apiPath}`, doc: d.doc })).sort((a, b) => a.endpoint.localeCompare(b.endpoint));
-  return { items, uncovered, docsDir };
+  return { items, uncovered, docsDir, unrecognized };
 }
 
 const q = (v) => (v === null ? "null" : JSON.stringify(v));

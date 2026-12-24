@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+/**
+ * Escenarios adversos del MVP1 (ver project/pruebas/mvp1/playwright.md, ronda 2).
+ * Cada prueba ejecuta los scripts de las skills como lo haría Claude: por línea de comandos.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const script = (rel) => path.join(repo, "suit", rel);
+const INIT = script("core/deck-core-init/scripts/ensure-haui-deck.mjs");
+const READING = script("core/deck-core-init/scripts/install-reading.mjs");
+const RULES = script("front/deck-front-rules/scripts/apply-rules.mjs");
+const TOOLING = script("front/deck-front-tooling/scripts/apply-tooling.mjs");
+const DOC = script("front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs");
+const INDEX = script("front/deck-front-endpoint-index/scripts/index-endpoints.mjs");
+const FIND = script("front/deck-front-endpoint-index/scripts/endpoint-find.mjs");
+
+const env = { ...process.env };
+delete env.CLAUDE_PROJECT_DIR;
+
+function project(files = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "scn-"));
+  for (const [name, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), body);
+  }
+  return root;
+}
+
+const run = (file, args = [], cwd) => spawnSync("node", [file, ...args], { cwd, env, encoding: "utf8" });
+const json = (result) => JSON.parse(result.stdout);
+
+const SPEC = JSON.stringify({ openapi: "3.0.0", paths: { "/v2/items/list": { get: { responses: { 200: { description: "ok" } } } } } });
+const CORE_FILE = "src/core/items/v2/list.get/getItems.ts";
+const CORE_BODY = "export const getItems = () => Api.get('/v2/items/list');\n";
+
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`ok - ${name}`);
+  } catch (err) {
+    console.error(`not ok - ${name}`);
+    console.error(err);
+    process.exitCode = 1;
+  }
+}
+
+test("S1 sin init: el índice funciona con los valores por defecto", () => {
+  const root = project({ [CORE_FILE]: CORE_BODY, "spec.json": SPEC });
+  assert.equal(run(DOC, ["--url", "spec.json", "--service", "api", "--endpoint", "/v2/items/list"], root).status, 0);
+  const result = run(INDEX, [], root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(json(result).pending, 0);
+  assert.match(run(FIND, ["items"], root).stdout, /doc: api\/v2\/items\/list\.get\.md/);
+});
+
+test("S1 sin init: reglas y tooling se instalan solos e informan qué falta", () => {
+  const root = project({ "package.json": "{}" });
+  assert.equal(run(RULES, [], root).status, 0);
+  const tooling = json(run(TOOLING, [], root));
+  assert.ok(tooling.missing.includes("oxc-parser"));
+  assert.ok(fs.existsSync(path.join(root, "tests/architecture/support.ts")));
+  assert.ok(!fs.existsSync(path.join(root, "tests/architecture/support.ts.tmpl")));
+});
+
+test("S2 config.json inválido: mensaje claro, no traza", () => {
+  const root = project({ ".haui-deck/config.json": "{ no json", "src/core/.keep": "" });
+  const result = run(INDEX, [], root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /config\.json no es JSON válido/);
+  assert.ok(!/at .*node:internal/.test(result.stderr));
+});
+
+test("S2 init sobre config inválido lo reescribe", () => {
+  const root = project({ ".haui-deck/config.json": "{ no json" });
+  assert.equal(run(INIT, [root]).status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, ".haui-deck/config.json"), "utf8")).version, 1);
+});
+
+test("S2 settings.json con comentarios: no se toca y el error dice qué archivo", () => {
+  const settings = '{ // nota\n "x": 1 }';
+  const root = project({ ".claude/settings.json": settings });
+  const result = run(READING, [root]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /\.claude\/settings\.json no es JSON válido/);
+  assert.equal(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8"), settings);
+});
+
+test("S2 install-reading conserva lo que ya hay en settings.json y es idempotente", () => {
+  const root = project({ ".claude/settings.json": JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] }] } }) });
+  assert.equal(json(run(READING, [root])).settingsHooksAdded, 3);
+  assert.equal(json(run(READING, [root])).settingsHooksAdded, 0);
+  const settings = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8"));
+  assert.deepEqual(settings.permissions.allow, ["Bash(ls)"]);
+  assert.equal(settings.hooks.PreToolUse.length, 2);
+});
+
+test("S2 un hook borrado no hace fallar la edición (comando protegido)", () => {
+  const root = project({});
+  run(READING, [root]);
+  const settings = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8"));
+  const command = settings.hooks.PreToolUse[0].hooks[0].command;
+  fs.rmSync(path.join(root, ".claude/hooks/haui-domain-first.mjs"));
+  const result = spawnSync("bash", ["-c", command], { env: { ...env, CLAUDE_PROJECT_DIR: root }, input: "{}", encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("S2 el comando antiguo de hooks se migra al protegido", () => {
+  const old = 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/haui-domain-first.mjs';
+  const root = project({ ".claude/settings.json": JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: old, timeout: 10 }] }] } }) });
+  run(READING, [root]);
+  const text = fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8");
+  assert.ok(!text.includes(old));
+  assert.equal((text.match(/haui-domain-first/g) ?? []).length >= 2, true);
+});
+
+test("S2 migrar los tres hooks antiguos escribe settings.json aunque no falte ninguno", () => {
+  const legacy = (name) => `node "$CLAUDE_PROJECT_DIR"/.claude/hooks/haui-${name}.mjs`;
+  const hook = (matcher, name) => ({ matcher, hooks: [{ type: "command", command: legacy(name), timeout: 10 }] });
+  const root = project({
+    ".claude/settings.json": JSON.stringify({
+      hooks: {
+        PreToolUse: [hook("Edit|Write|MultiEdit", "domain-first")],
+        PostToolUse: [hook("Read", "domain-first"), hook("Edit|Write|MultiEdit", "refresh-index")],
+      },
+    }),
+  });
+  const result = json(run(READING, [root]));
+  assert.equal(result.settingsHooksAdded, 0);
+  assert.equal(result.settingsHooksMigrated, 3);
+  const text = fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8");
+  assert.equal((text.match(/if \[ -f/g) ?? []).length, 3);
+  assert.ok(!text.includes(legacy("domain-first")));
+});
+
+test("S2 paths.core inexistente: error explícito", () => {
+  const root = project({ ".haui-deck/config.json": JSON.stringify({ paths: { core: "nope/core" } }) });
+  const result = run(INDEX, [], root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /paths\.core no existe: nope\/core/);
+});
+
+test("S3 desde un subdirectorio se usa la raíz del proyecto", () => {
+  const root = project({ ".git/HEAD": "ref", "src/views/users/.keep": "" });
+  const sub = path.join(root, "src/views/users");
+  run(RULES, [], sub);
+  run(INIT, [], sub);
+  assert.ok(fs.existsSync(path.join(root, ".claude/rules/code-quality.md")));
+  assert.ok(fs.existsSync(path.join(root, ".haui-deck/config.json")));
+  assert.ok(!fs.existsSync(path.join(sub, ".claude")));
+  assert.ok(!fs.existsSync(path.join(sub, ".haui-deck")));
+});
+
+test("S3 Swagger 2.0 se rechaza con un aviso claro", () => {
+  const root = project({ "sw2.json": JSON.stringify({ swagger: "2.0", paths: { "/v2/u": { post: { responses: {} } } } }) });
+  const result = run(DOC, ["--url", "sw2.json", "--service", "api", "--endpoint", "/v2/u"], root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Swagger 2\.0.*OpenAPI 3\.x/);
+  assert.ok(!fs.existsSync(path.join(root, "docs")));
+});
+
+test("S3 regenerar conserva «## Notas» y no reescribe si solo cambió la fecha", () => {
+  const root = project({ "spec.json": SPEC });
+  const args = ["--url", "spec.json", "--service", "api", "--endpoint", "/v2/items/list"];
+  run(DOC, args, root);
+  const doc = path.join(root, "docs/endpoints/api/v2/items/list.get.md");
+  fs.writeFileSync(doc, `${fs.readFileSync(doc, "utf8").replace(/Generado: .*/, "Generado: 2020-01-01")}\n## Notas\n\nMi nota manual\n`);
+  const result = json(run(DOC, args, root));
+  assert.deepEqual(result.written, []);
+  assert.equal(result.unchanged.length, 1);
+  assert.match(fs.readFileSync(doc, "utf8"), /Mi nota manual/);
+});
+
+test("S3 un path no literal se informa en unrecognized", () => {
+  const root = project({ "src/core/items/v2/list.get/getItems.ts": "const URL = '/v2/items/list';\nexport const a = () => Api.get(URL);\nexport const b = () => Api.get<X>(`/v2/ok`);\n" });
+  const result = json(run(INDEX, [], root));
+  assert.deepEqual(result.unrecognized, ["src/core/items/v2/list.get/getItems.ts:2"]);
+  assert.equal(result.endpoints, 1);
+});
+
+test("S3 el tooling no pisa lo editado y respeta --force", () => {
+  const root = project({});
+  run(TOOLING, [], root);
+  fs.writeFileSync(path.join(root, ".oxlintrc.json"), "{}");
+  assert.equal(json(run(TOOLING, [], root)).results[".oxlintrc.json"], "skipped");
+  assert.equal(json(run(TOOLING, ["--force"], root)).results[".oxlintrc.json"], "updated");
+});
+
+test("S3 ninguna skill contiene tests ni .ts/.tsx sin sufijo .tmpl", () => {
+  const dir = path.join(repo, "suit");
+  const files = execFileSync("find", [dir, "-type", "f"], { encoding: "utf8" }).split("\n").filter(Boolean);
+  const offenders = files.filter((f) => !f.endsWith(".tmpl") && !f.includes("/references/") && /\.test\.|\.(ts|tsx)$/.test(f));
+  assert.deepEqual(offenders, []);
+});
+
+if (!process.exitCode) console.log("\nAll tests passed");

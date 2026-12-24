@@ -5,6 +5,7 @@
  * Usage:
  *   node make-endpoint-doc.mjs --url <spec|swagger-ui> --service <nombre> --endpoint '/v2/users/{id}' [--endpoint …] [--method get,put] [--out docs/endpoints] [--dry-run]
  *
+ * Requiere OpenAPI 3.x. Si el doc ya existe, conserva todo lo que haya bajo un encabezado `## Notas` y no lo reescribe si solo cambió la fecha.
  * --url acepta el JSON del spec, un archivo local o la URL de Swagger UI (se prueban -json, /openapi.json y /docs-json).
  * Sin dependencias; requiere Node 18+.
  */
@@ -35,7 +36,18 @@ export function typeOf(schema) {
 }
 
 const escape = (text) => String(text ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-const example = (schema) => (schema?.example === undefined ? "" : `\`${JSON.stringify(schema.example)}\``);
+export function pickExample(node) {
+  if (!node) return undefined;
+  if (node.example !== undefined) return node.example;
+  if (Array.isArray(node.examples)) return node.examples[0];
+  if (node.examples && typeof node.examples === "object") return Object.values(node.examples)[0]?.value;
+  return undefined;
+}
+
+const example = (...nodes) => {
+  const found = nodes.map(pickExample).find((value) => value !== undefined);
+  return found === undefined ? "" : `\`${JSON.stringify(found)}\``;
+};
 
 function table(rows) {
   if (!rows.length) return "";
@@ -71,8 +83,14 @@ function collectRefs(spec, schema, seen = new Map()) {
 export function sampleOf(spec, schema, depth = 0) {
   if (!schema || depth > 6) return null;
   if (schema.$ref) return sampleOf(spec, resolveRef(spec, schema.$ref), depth + 1);
-  if (schema.example !== undefined) return schema.example;
+  const given = pickExample(schema);
+  if (given !== undefined) return given;
   if (schema.enum) return schema.enum[0];
+  const variants = schema.anyOf ?? schema.oneOf;
+  if (variants) {
+    const first = variants.find((v) => v.type !== "null") ?? variants[0];
+    return sampleOf(spec, first, depth + 1);
+  }
   if (schema.type === "array") return [sampleOf(spec, schema.items, depth + 1)];
   if (schema.properties || schema.type === "object") {
     return Object.fromEntries(
@@ -98,7 +116,7 @@ export function renderEndpointDoc(spec, endpoint, method, source, today = new Da
   const op = spec.paths?.[endpoint]?.[method];
   if (!op) return null;
   const params = [...(spec.paths[endpoint].parameters ?? []), ...(op.parameters ?? [])].map((p) => (p.$ref ? resolveRef(spec, p.$ref) : p));
-  const rowOf = (p) => ({ name: p.name, type: typeOf(p.schema), description: p.description, example: example(p.schema ?? p), required: Boolean(p.required) });
+  const rowOf = (p) => ({ name: p.name, type: typeOf(p.schema), description: p.description, example: example(p, p.schema), required: Boolean(p.required) });
   const pathParams = params.filter((p) => p.in === "path").map(rowOf);
   const queryParams = params.filter((p) => p.in === "query").map(rowOf);
 
@@ -140,6 +158,16 @@ export function renderEndpointDoc(spec, endpoint, method, source, today = new Da
       .join("\n\n"),
   );
 
+  const errors = Object.entries(op.responses ?? {}).filter(([code]) => !/^2/.test(code));
+  const errorSection = errors.length
+    ? section(
+        "Otras respuestas",
+        `| Código | Descripción | Schema |\n| :--- | :--- | :--- |\n${errors
+          .map(([code, r]) => `| \`${code}\` | ${escape(r.description)} | ${typeOf(Object.values(r.content ?? {})[0]?.schema ?? null) === "unknown" ? "—" : typeOf(Object.values(r.content ?? {})[0]?.schema)} |`)
+          .join("\n")}`,
+      )
+    : "";
+
   const schemaSection = refs.size
     ? section(
         "Esquemas",
@@ -149,11 +177,53 @@ export function renderEndpointDoc(spec, endpoint, method, source, today = new Da
       )
     : "";
 
-  return `${head}${summary}${description}${info}${pathSection}${bodySection}${querySection}${responseSection}${schemaSection}`.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  return `${head}${summary}${description}${info}${pathSection}${bodySection}${querySection}${responseSection}${errorSection}${schemaSection}`.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
+
+function findUp(start, marker) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
+}
+
+export function assertOpenApi3(spec, source) {
+  if (typeof spec.openapi === "string" && spec.openapi.startsWith("3")) return spec;
+  const found = spec.swagger ? `Swagger ${spec.swagger}` : "un documento sin campo openapi";
+  throw new Error(`${source} es ${found}: se necesita OpenAPI 3.x (expórtalo o conviértelo antes de documentar)`);
+}
+
+const NOTES_HEADING = "\n## Notas\n";
+const withoutHeader = (text) => text.split("\n").slice(1).join("\n");
+
+export function mergeWithExisting(next, existing) {
+  const at = existing?.indexOf(NOTES_HEADING) ?? -1;
+  if (at === -1) return next;
+  return `${next.trimEnd()}\n${existing.slice(at)}`;
+}
+
+export function sameBody(next, existing) {
+  return existing !== null && withoutHeader(next) === withoutHeader(existing);
+}
+
+function parseJson(text, source) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${source} no es JSON válido`);
+  }
 }
 
 async function loadSpec(url) {
-  if (fs.existsSync(url)) return JSON.parse(fs.readFileSync(url, "utf8"));
+  if (fs.existsSync(url)) return assertOpenApi3(parseJson(fs.readFileSync(url, "utf8"), url), url);
   const origin = new URL(url).origin;
   const candidates = [url, `${url}-json`, `${url.replace(/\/$/, "")}/openapi.json`, `${origin}/openapi.json`, `${origin}/docs-json`];
   for (const candidate of candidates) {
@@ -161,9 +231,9 @@ async function loadSpec(url) {
       const res = await fetch(candidate, { headers: { "ngrok-skip-browser-warning": "true" } });
       if (!res.ok) continue;
       const json = await res.json();
-      if (json.paths) return json;
-    } catch {
-      continue;
+      if (json.paths) return assertOpenApi3(json, candidate);
+    } catch (error) {
+      if (String(error?.message).includes("OpenAPI 3.x")) throw error;
     }
   }
   throw new Error(`No se pudo obtener el OpenAPI desde ${url}`);
@@ -192,25 +262,32 @@ async function main() {
   if (!args.url || !args.service || !args.endpoint.length) {
     throw new Error("Uso: --url <spec> --service <nombre> --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
   }
-  const root = process.cwd();
+  const root = resolveRoot();
   const out = path.resolve(root, args.out ?? defaultOut(root));
   const spec = await loadSpec(args.url);
   const written = [];
+  const unchanged = [];
   const missing = [];
   for (const endpoint of args.endpoint) {
     const methods = (args.method.length ? args.method : METHODS).filter((m) => spec.paths?.[endpoint]?.[m]);
     if (!methods.length) missing.push(endpoint);
     for (const method of methods) {
-      const md = renderEndpointDoc(spec, endpoint, method, args.url);
       const file = path.join(out, docRelativePath(args.service, endpoint, method));
+      const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+      const md = mergeWithExisting(renderEndpointDoc(spec, endpoint, method, args.url), existing);
+      const rel = path.relative(root, file);
+      if (sameBody(md, existing)) {
+        unchanged.push(rel);
+        continue;
+      }
       if (!args.dryRun) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, md, "utf8");
       }
-      written.push(path.relative(root, file));
+      written.push(rel);
     }
   }
-  console.log(JSON.stringify({ dryRun: Boolean(args.dryRun), written, notFound: missing }, null, 2));
+  console.log(JSON.stringify({ dryRun: Boolean(args.dryRun), written, unchanged, notFound: missing }, null, 2));
   if (missing.length) process.exitCode = 1;
 }
 

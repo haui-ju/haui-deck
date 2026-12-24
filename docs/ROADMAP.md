@@ -1,6 +1,16 @@
 # haui-deck — roadmap
 
-Un MVP a la vez; cada uno cierra con su criterio de salida probado en `project/example` antes de empezar el siguiente. Las características (`F{mvp}.{n}`) están en [FEATURES.md](FEATURES.md); las decisiones, en [SOLUTIONS.md](SOLUTIONS.md). Cada MVP se trabaja con changes de OpenSpec que citan sus IDs.
+Única fuente del plan. Un MVP a la vez; cada uno cierra con su criterio de salida probado en `project/example` antes de empezar el siguiente. Cada característica lleva un ID `F{mvp}.{n}` y un estado (✅ hecho · ⬜ pendiente); todo change de OpenSpec cita los IDs que implementa y no agrega funciones que no estén aquí (primero se agregan aquí). Las decisiones están en [SOLUTIONS.md](SOLUTIONS.md).
+
+## Principios que aplican a todos los MVPs
+
+| Principio | Qué significa |
+| --- | --- |
+| Claude Code primero y único | Skills, reglas y hooks en `.claude/` |
+| Una sola fuente | Los estándares viven en `suit/`; el proyecto recibe copias |
+| No pisar al usuario | Una regla editada a mano nunca se sobrescribe sin `--force` |
+| Lo determinista en scripts | Rutas, índices y config con Node sin dependencias; lo demás, prosa corta |
+| Se prueba en `project/example` | Ninguna característica cierra sin correr instalada |
 
 ## Vista general
 
@@ -8,7 +18,7 @@ Un MVP a la vez; cada uno cierra con su criterio de salida probado en `project/e
 | --- | --- | --- | --- | --- |
 | 1 | Front: código y endpoints | Un proyecto nuevo recibe tus reglas de código y el flujo de endpoints con dos comandos | Nada | F1.1–F1.17 |
 | 2 | Front: UI base | `/deck-add button` instala un componente con tokens `--st-*`, Tailwind y shadcn, en `base` o `periodo` | MVP1 | F2.1–F2.9 |
-| 3 | Diseño y UX | Las reglas de sensación, movimiento y accesibilidad se aplican y se auditan | MVP2 | F3.1–F3.6 |
+| 3 | Diseño y UX | Las reglas de sensación, movimiento y accesibilidad se aplican, se auditan y se prueban en navegador | MVP2 | F3.1–F3.7 |
 | 4 | Librerías y variantes | Tus librerías reutilizables y las diferencias de Next y Preact, en un solo lugar | MVP2 | F4.1–F4.8 |
 | 5 | Back, infra, hooks y plugins | Las mismas reglas para tus backends, Docker, AWS, hooks y MCP | MVP1 | F5.1–F5.7 |
 | 6 | Ideate | Definir una idea antes de la solución | MVP1 | F6.1–F6.3 |
@@ -19,26 +29,49 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP1 — Front: código y endpoints
 
-**Estado:** en curso. F1.1–F1.12, F1.15 y F1.16 construidos y probados con un spec de ejemplo; faltan F1.13, F1.14 y F1.17.
+**Estado:** cerrado el 2026-12-23. F1.1–F1.17 construidos y probados en 3 rondas (flujo feliz, escenarios adversos, regresión); 28 hallazgos corregidos (26 del deck, 2 de las propias pruebas). Informe: [project/pruebas/mvp1/playwright.md](../project/pruebas/mvp1/playwright.md).
 
 **Qué se construye:** reglas de código y arquitectura, el flujo `OpenAPI → doc → core → traza → DOMAIN.md` y su configuración con hooks.
 
-| Bloque | Resultado |
-| --- | --- |
-| Reglas | `code-quality`, `architecture`, `state-and-data`, `commits`, `core` (F1.1–F1.6) |
-| Init y lectura | Config con `paths`, reglas de lectura y hooks (F1.7, F1.8) |
-| Endpoints | Doc, core, traza y `DOMAIN.md` (F1.9–F1.12) |
-| Cumplimiento | Test de arquitectura y plantillas de lint y formato (F1.13, F1.14) |
-| Decisiones cerradas | Regla de `<recurso>` anidado y plantilla de `lib/api` (F1.15, F1.16) |
-| Prueba real | Flujo completo con un OpenAPI real (F1.17) |
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F1.1 | Regla `code-quality` | Comentarios, ternarios, un símbolo por archivo, cajas negras, TypeScript, idioma, higiene | ✅ |
+| F1.2 | Regla `architecture` | Layout `src/{views,core,components,lib,store}`, capas, vistas, componentes `FC<Props>` | ✅ |
+| F1.3 | Regla `state-and-data` | zustand + React Query, lectura al nivel más bajo, reset al desmontar | ✅ |
+| F1.4 | Regla `commits` | Conventional Commits + gitmoji; Claude no toca git | ✅ |
+| F1.5 | Regla `core` | Un endpoint = una carpeta `<recurso>/<versión>/<acción>.<método>/` | ✅ |
+| F1.6 | `/deck-front-rules` | Copia las reglas a `.claude/rules/` sin pisar ediciones locales | ✅ |
+| F1.7 | `/deck-core-init` | `.haui-deck/config.json` con `paths` (docs de endpoints, core) | ✅ |
+| F1.8 | Reglas de lectura y hooks | `DOMAIN.md` primero, no abrir índices generados; hooks `domain-first` y `refresh-index` | ✅ |
+| F1.9 | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` | ✅ |
+| F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
+| F1.11 | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; `pending`, `uncovered`, `find` | ✅ |
+| F1.12 | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core | ✅ |
+| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas, falla si no hay código | ✅ |
+| F1.14 | Plantillas de lint y formato | `.oxlintrc.json` (no-ternary, no-console, max-depth, any, ciclos) y `.prettierrc` | ✅ |
+| F1.15 | Regla de `<recurso>` en paths anidados | Último segmento estático antes del parámetro final; sin `company/{id}` | ✅ |
+| F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |
+| F1.17 | Validación con backend real | Flujo completo sobre FastAPI (OpenAPI 3.1) con app React y Playwright; ver [playwright.md](../project/pruebas/mvp1/playwright.md) | ✅ |
 
-**Criterio de salida:** en `project/example`, con un backend real: `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
+**Criterio de salida (cumplido):** en un proyecto limpio (`project/pruebas/mvp1/app`), con un backend real (FastAPI): `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
 
-**Changes:** `f1-cumplimiento-lint-y-arquitectura` (F1.13, F1.14), `f1-flujo-endpoints-backend-real` (F1.15–F1.17).
+**Changes (archivados):** `f1-cumplimiento-lint-y-arquitectura` (F1.13, F1.14), `f1-flujo-endpoints-backend-real` (F1.15–F1.17).
 
 ## MVP2 — Front: UI base
 
 **Qué se construye:** tokens `--st-*` (basados en los de rupert, renombrados), Tailwind, shadcn, `/deck-add`, variante `base` y variante `periodo` (tokens + estilos de componente), y los patrones de UI de rupert.
+
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F2.1 | Tokens CSS `--st-*` | Colores, radios, sombras, tipografía, espaciado y movimiento | ⬜ |
+| F2.2 | Config de Tailwind | Tema enlazado a los tokens | ⬜ |
+| F2.3 | Config de shadcn | `components.json` y utilidades (`cn`) | ⬜ |
+| F2.4 | `/deck-add` | Copia un componente del deck (`base` o variante) al proyecto | ⬜ |
+| F2.5 | Variante `base` | Componentes normales: Button, Input, Select, Card, Dialog, Toast, Tooltip | ⬜ |
+| F2.6 | Variante `periodo` | Tokens + estilos de componente que cambian el look | ⬜ |
+| F2.7 | Componente `Text` | Tipografía solo con `Text.*`, jerarquía de pesos y HTML semántico | ⬜ |
+| F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
+| F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
 
 **Criterio de salida:** `/deck-add button` copia Button con sus tokens a un proyecto limpio; cambiar a `periodo` cambia el look sin tocar el código del componente de la vista; el test de arquitectura sigue en verde.
 
@@ -46,11 +79,32 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 **Qué se construye:** reglas de sensación (cada elemento se entiende con la mirada), movimiento, view transitions, WCAG y COGA, y una auditoría.
 
-**Criterio de salida:** `/deck-design-audit` sobre una vista de `project/example` detecta incumplimientos conocidos y no da falsos positivos sobre una vista que cumple.
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F3.1 | Reglas de sensación | Cómo debe sentirse y verse una app; que cada elemento se entienda con la mirada | ⬜ |
+| F3.2 | Reglas de movimiento | Animaciones y transiciones fluidas, duraciones y curvas | ⬜ |
+| F3.3 | View transitions | Cuándo y cómo usarlas entre rutas y estados | ⬜ |
+| F3.4 | Accesibilidad WCAG | Contraste, foco, teclado, semántica | ⬜ |
+| F3.5 | Accesibilidad cognitiva COGA | Claridad, previsibilidad, carga cognitiva | ⬜ |
+| F3.6 | `/deck-design-audit` | Revisa una vista contra las reglas de diseño y lista fallos | ⬜ |
+| F3.7 | `/deck-front-playwright` | Pasada E2E sobre una vista (basada en `rpx-playwright` de rupert): flujos felices + intento de romperla (8 áreas) + auditoría UI/UX contra las reglas. Genera `PLAYWRIGHT-TESTS.md`, `UI-UX-TASKS.md` y `BACKEND-AND-OTHER-ROLES-TASKS.md` (solo lo abierto), un registro de lo cerrado en `playwright/tasks/` y evidencia fuera de git; reutiliza specs y re-verifica solo lo que falló | ⬜ |
+
+**Criterio de salida:** `/deck-design-audit` sobre una vista de `project/example` detecta incumplimientos conocidos y no da falsos positivos sobre una vista que cumple; `/deck-front-playwright` sobre esa vista genera los tres reportes y vuelve a probar solo lo que falló.
 
 ## MVP4 — Librerías y variantes de stack
 
 **Qué se construye:** catálogo con la decisión de cada librería, plantillas de `arrow`, workers, `fflate`, `howler` y React Query, y las variantes Next y Preact.
+
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F4.1 | Catálogo de librerías | Qué librería para qué, con la decisión y el motivo | ⬜ |
+| F4.2 | Plantilla `arrow` | Lectura de Arrow IPC tras una clase estática | ⬜ |
+| F4.3 | Plantilla de web workers | `BaseWorker`, `useWorker`, `useSingletonWorker` | ⬜ |
+| F4.4 | Plantilla `fflate` y `howler` | Compresión y audio tras clases propias | ⬜ |
+| F4.5 | Plantilla de React Query | Provider y defaults del proyecto (`retry: 1`) | ⬜ |
+| F4.6 | `/deck-add-lib` | Copia una plantilla de librería al `lib/` del proyecto | ⬜ |
+| F4.7 | Variante Next.js | Reglas y diferencias de rutas, server/client, datos | ⬜ |
+| F4.8 | Variante Preact | Diferencias de zustand, compat y tamaño | ⬜ |
 
 **Criterio de salida:** `/deck-add-lib arrow` deja la librería lista tras su clase estática en `project/example`, con su prueba.
 
@@ -58,14 +112,38 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 **Qué se construye:** reglas para Hono, Express, NestJS, FastAPI y Django; OpenAPI como contrato; Docker y AWS; hooks genéricos y recetas de MCP.
 
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F5.1 | Reglas de back TypeScript | Hono, Express y NestJS: módulos controller/service, validación, errores | ⬜ |
+| F5.2 | Reglas de back Python | FastAPI y Django: estructura, tipos, validación | ⬜ |
+| F5.3 | OpenAPI como contrato | Cada back expone OpenAPI para `/deck-front-endpoint-doc` | ⬜ |
+| F5.4 | Docker | Reglas y plantillas de Dockerfile y compose | ⬜ |
+| F5.5 | AWS | Reglas y plantillas de despliegue | ⬜ |
+| F5.6 | Hooks genéricos | Lint al editar, guard de bash | ⬜ |
+| F5.7 | Recetas de plugins | miro, postgres y otros MCP que usas | ⬜ |
+
 **Criterio de salida:** un backend de ejemplo con las reglas instaladas expone OpenAPI que `/deck-front-endpoint-doc` consume sin cambios.
 
 ## MVP6 — Ideate
 
 **Qué se construye:** `/deck-idea` y su paso a `docs/SOLUTIONS.md`; luego el pipeline de `docs/DEFINIR.md` adaptado a Claude.
 
+| ID | Característica | Qué hace | Estado |
+| --- | --- | --- | --- |
+| F6.1 | `/deck-idea` | Entrevista y deja `docs/IDEA.md` | ⬜ |
+| F6.2 | De idea a solución | `docs/IDEA.md` alimenta `docs/SOLUTIONS.md` | ⬜ |
+| F6.3 | Pipeline de ideación | `project-init` y `theme-ideate` de `docs/DEFINIR.md` adaptados a Claude | ⬜ |
+
 **Criterio de salida:** una idea cruda termina en `docs/IDEA.md` y de ahí en un `docs/SOLUTIONS.md` utilizable.
 
 ---
 
-Después del MVP6: variantes visuales adicionales, más frameworks de back y las skills de `rupert` que aún no se estandarizaron.
+## Backlog (sin MVP asignado)
+
+- [ ] Post-install automático si el CLI de skills lo soporta algún día (hoy: `/deck-core-init` manual)
+- [ ] Wrapper de Impeccable
+- [ ] Skill que genere o actualice `DESIGN.md` desde el código
+- [ ] CLI propia (`deck add …`)
+- [ ] Paquetes npm `@haui-deck/*`
+- [ ] Variantes visuales adicionales y más frameworks de back
+- [ ] Skills de rupert que aún no se estandarizaron

@@ -13,9 +13,14 @@ const file = input.tool_input?.file_path ?? "";
 
 const configPath = join(root, ".haui-deck", "config.json");
 const script = join(root, ".claude", "skills", "deck-front-endpoint-index", "scripts", "index-endpoints.mjs");
-if (!existsSync(configPath) || !existsSync(script)) process.exit(0);
+if (!existsSync(script)) process.exit(0);
 
-const core = JSON.parse(readFileSync(configPath, "utf8")).paths?.core;
+let core = "src/core";
+try {
+  core = JSON.parse(readFileSync(configPath, "utf8")).paths?.core ?? core;
+} catch {
+  core = "src/core";
+}
 if (!core || !/\.tsx?$/.test(file) || !resolve(file).startsWith(`${resolve(root, core)}/`)) process.exit(0);
 
 try {

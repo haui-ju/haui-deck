@@ -4,10 +4,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, parseIndex } from "./scan.mjs";
+import { loadConfig, parseIndex, resolveRoot } from "./scan.mjs";
 
 const MAX = 20;
-const root = process.cwd();
+const root = resolveRoot();
 const args = process.argv.slice(2);
 const file = path.join(path.resolve(root, loadConfig(root).endpointDocs), "index.yml");
 

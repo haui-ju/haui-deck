@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { renderEndpointDoc, docRelativePath, sampleOf } = await import(
+const { renderEndpointDoc, docRelativePath, sampleOf, pickExample } = await import(
   pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs")).href
 );
 
@@ -64,6 +64,27 @@ test("PUT incluye Body con ejemplo", () => {
   const md = renderEndpointDoc(spec, "/v2/users/{id}", "put", "spec.json");
   assert.match(md, /## Cuerpo \(Body\)/);
   assert.match(md, /"name": "Ana"/);
+});
+
+test("OpenAPI 3.1: usa examples[0] y la variante no nula de anyOf", () => {
+  const s31 = {
+    paths: { "/v2/x/{id}": { get: {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer", examples: [7] } }],
+      responses: {
+        200: { description: "ok", content: { "application/json": { schema: { type: "object", properties: { email: { anyOf: [{ type: "string", examples: ["a@b.c"] }, { type: "null" }] } } } } } },
+        404: { description: "No existe" },
+        422: { description: "Validation Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Err" } } } },
+      },
+    } } },
+    components: { schemas: { Err: { type: "object", properties: { detail: { type: "string" } } } } },
+  };
+  const md = renderEndpointDoc(s31, "/v2/x/{id}", "get", "s");
+  assert.match(md, /`id` \* \| integer \|  \| `7`/);
+  assert.match(md, /"email": "a@b.c"/);
+  assert.match(md, /## Otras respuestas/);
+  assert.match(md, /\| `404` \| No existe \| — \|/);
+  assert.match(md, /\| `422` \| Validation Error \| `Err` \|/);
+  assert.equal(pickExample({ examples: { a: { value: 3 } } }), 3);
 });
 
 test("endpoint o verbo inexistente → null", () => {

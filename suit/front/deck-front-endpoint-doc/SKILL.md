@@ -26,7 +26,9 @@ node "${CLAUDE_SKILL_DIR}/scripts/make-endpoint-doc.mjs" --url <url> --service <
 4. Si `notFound` no está vacío: el path no coincide letra por letra con `paths` del spec (nombres de `{param}` incluidos). Revisa el spec; no inventes el path.
 5. Lee un `.md` generado y comprueba: los GET no traen Body; hay tabla y ejemplo de respuesta; los esquemas aparecen.
 6. Si existe `deck-front-endpoint-index`, corre su `index-endpoints.mjs` para actualizar `index.yml` y `pending.yml`.
-7. Responde con la lista de archivos escritos.
+7. Responde con los archivos escritos (`written`) y los que ya estaban al día (`unchanged`).
+
+Si un `.md` ya existe, se regenera conservando lo que haya bajo un encabezado `## Notas` al final; el resto se reemplaza. Una nota manual va siempre ahí. Solo funciona con OpenAPI 3.x (Swagger 2.0 se rechaza con un aviso).
 
 Ruta de salida: `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md`. Una versión por carpeta; un endpoint en v1 y v2 tiene un archivo en cada una. Path sin versión → `unversioned`. Los `{param}` conservan sus llaves.
 

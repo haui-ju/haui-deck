@@ -1,6 +1,6 @@
 # Plantillas de core
 
-Los services usan la librería `Api` (`lib/api`, clase estática; plantilla en `assets/lib/api/index.ts`, se copia si el proyecto no la tiene). Un símbolo principal por archivo; el nombre del archivo es el del símbolo. Sin comentarios; JSDoc en español solo sobre el service y la query (API pública). Sin ternarios. Ajusta los alias al proyecto.
+Los services usan la librería `Api` (`lib/api`, clase estática; plantilla en `assets/lib/api/index.ts.tmpl`, se copia si el proyecto no la tiene). Un símbolo principal por archivo; el nombre del archivo es el del símbolo. Sin comentarios; JSDoc en español solo sobre el service y la query (API pública). Sin ternarios. Ajusta los alias al proyecto.
 
 TOC: [Estructura](#estructura) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Keys](#keys) · [Index](#index)
 
@@ -12,12 +12,12 @@ core/<resource>/<version>/
     <verb><Resource>.ts        service (HTTP)
     use<Verb><Resource>.ts     query o mutación
     <action>.type.ts           Input / Output / Mapped
-    <action>.mapper.ts         (+ __test__/ si no es trivial)
+    map<Thing>.ts              mapper (+ __test__/ si no es trivial)
   <resource>.keys.ts
   index.ts
 ```
 
-Ejemplo `GET /v2/users/list` → `core/users/v2/list.get/{getUsersList,useGetUsersList}.ts`, `list.type.ts`, `list.mapper.ts`.
+Ejemplo `GET /v2/users/list` → `core/users/v2/list.get/{getUsersList,useGetUsersList,mapUsersList}.ts` y `list.type.ts`. Cada archivo se llama como su símbolo; solo `*.type.ts` (solo tipos) y `*.keys.ts` (constantes) llevan nombre de rol.
 
 ## Nombre del recurso en paths anidados
 
@@ -36,7 +36,7 @@ Si la carpeta resultante ya pertenece a un path distinto (dos padres con un hijo
 
 ```ts
 import { Api } from '../../../../lib/api';
-import mapUsersList from './list.mapper';
+import mapUsersList from './mapUsersList';
 import type { UsersListInput, UsersListMapped, UsersListOutput } from './list.type';
 
 /**
@@ -113,6 +113,8 @@ export interface UsersListMapped {
 Los campos del backend se mapean a inglés en el mapper; `Output` conserva los nombres del contrato.
 
 ## Mapper
+
+`map<Thing>.ts`, un mapper por archivo, con `export default`.
 
 ```ts
 import type { UsersListMapped, UsersListOutput } from './list.type';

@@ -32,9 +32,34 @@ El documento SHALL contener, en este orden: fuente y fecha, título `[MÉTODO] /
 - **WHEN** la respuesta referencia `User`, que referencia `Role`
 - **THEN** `### User` aparece antes que `### Role`
 
+### Requirement: Ejemplos y respuestas de error
+El documento SHALL usar `example` o el primer valor de `examples` (OpenAPI 3.0 y 3.1) en la columna «Ejemplo» y en el JSON de ejemplo, elegir la variante no nula de `anyOf`/`oneOf`, y listar las respuestas no 2xx (código, descripción y schema) en «Otras respuestas».
+
+#### Scenario: OpenAPI 3.1 con examples
+- **WHEN** un parámetro declara `examples: [7]`
+- **THEN** la columna «Ejemplo» muestra `7`
+
+#### Scenario: Respuestas de error
+- **WHEN** el endpoint declara `404` y `422`
+- **THEN** el documento incluye «Otras respuestas» con ambos códigos
+
 ### Requirement: No inventar
 El sistema MUST NOT escribir campos que no estén en el spec, y SHALL informar los endpoints no encontrados en `notFound` con código de salida 1.
 
 #### Scenario: Endpoint inexistente
 - **WHEN** el path no existe en `paths` del spec
 - **THEN** no se escribe archivo y `notFound` lista el path
+
+### Requirement: Solo OpenAPI 3.x
+El sistema MUST rechazar un documento que no sea OpenAPI 3.x (por ejemplo Swagger 2.0) indicando la versión encontrada, sin escribir archivos.
+
+#### Scenario: Swagger 2.0
+- **WHEN** el spec declara `swagger: "2.0"`
+- **THEN** el comando falla con un mensaje que menciona `Swagger 2.0` y `OpenAPI 3.x`, y no se crea `docs/`
+
+### Requirement: Regenerar sin perder notas
+Al regenerar un documento existente el sistema SHALL conservar todo lo que esté bajo un encabezado `## Notas` y SHALL NOT reescribir el archivo si solo cambió la línea de fuente y fecha.
+
+#### Scenario: Nota manual
+- **WHEN** el documento tiene `## Notas` con texto del usuario y el contrato no cambió
+- **THEN** el comando informa el archivo como `unchanged` y la nota sigue ahí

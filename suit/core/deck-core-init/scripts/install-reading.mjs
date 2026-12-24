@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets");
-const command = (name) => `node "$CLAUDE_PROJECT_DIR"/.claude/hooks/haui-${name}.mjs`;
+const hookFile = (name) => `"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-${name}.mjs"`;
+const command = (name) => `if [ -f ${hookFile(name)} ]; then node ${hookFile(name)}; fi`;
 
 const HOOKS = [
   { event: "PreToolUse", matcher: "Edit|Write|MultiEdit", name: "domain-first", timeout: 10 },
@@ -38,11 +39,25 @@ export function installReading(root) {
   const hooks = copyDir(path.join(ASSETS, "hooks"), path.join(claudeDir, "hooks"), (n) => `haui-${n}`);
 
   const settingsPath = path.join(claudeDir, "settings.json");
-  const settings = fs.existsSync(settingsPath) ? JSON.parse(fs.readFileSync(settingsPath, "utf8")) : {};
+  let settings = {};
+  if (fs.existsSync(settingsPath)) {
+    try {
+      settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    } catch {
+      throw new Error(`${path.relative(absRoot, settingsPath)} no es JSON válido (¿comentarios o comas sobrantes?). No se modificó nada: corrígelo y vuelve a ejecutar`);
+    }
+  }
   settings.hooks ??= {};
   let added = 0;
+  let migrated = 0;
   for (const { event, matcher, name, timeout } of HOOKS) {
     const groups = (settings.hooks[event] ??= []);
+    const legacy = `node "$CLAUDE_PROJECT_DIR"/.claude/hooks/haui-${name}.mjs`;
+    groups.forEach((g) => g.hooks?.forEach((h) => {
+      if (h.command !== legacy) return;
+      h.command = command(name);
+      migrated += 1;
+    }));
     const exists = groups.some(
       (g) => g.matcher === matcher && g.hooks?.some((h) => h.command === command(name)),
     );
@@ -50,8 +65,23 @@ export function installReading(root) {
     groups.push({ matcher, hooks: [{ type: "command", command: command(name), timeout }] });
     added += 1;
   }
-  if (added) fs.writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
-  return { rules, hooks, settingsHooksAdded: added };
+  if (added || migrated) fs.writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
+  return { rules, hooks, settingsHooksAdded: added, settingsHooksMigrated: migrated };
+}
+
+function findUp(start, marker) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, marker))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 const isMain =
@@ -60,7 +90,7 @@ const isMain =
 
 if (isMain) {
   try {
-    console.log(JSON.stringify(installReading(process.argv[2] ?? process.cwd()), null, 2));
+    console.log(JSON.stringify(installReading(process.argv[2] ?? resolveRoot()), null, 2));
   } catch (err) {
     console.error(String(err?.message ?? err));
     process.exit(1);

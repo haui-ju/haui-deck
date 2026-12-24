@@ -13,7 +13,7 @@ allowed-tools: Bash(node *index-endpoints.mjs*), Bash(node *endpoint-find.mjs*)
 
 # Deck endpoint index
 
-Determinista, sin LLM. Lee `paths.core` y `paths.endpointDocs` de `.haui-deck/config.json` (si `core` es `null` → `/deck-core-init`).
+Determinista, sin LLM. Lee `paths.core` y `paths.endpointDocs` de `.haui-deck/config.json`; sin config usa `src/core` y `docs/endpoints`. Se ejecuta bien desde cualquier subcarpeta del proyecto.
 
 ## Instructions
 
@@ -27,7 +27,7 @@ Desde la raíz del proyecto, según `$ARGUMENTS`:
 | `pending` | `node "${CLAUDE_SKILL_DIR}/scripts/endpoint-find.mjs" --pending` |
 | `uncovered` | `node "${CLAUDE_SKILL_DIR}/scripts/endpoint-find.mjs" --uncovered` |
 
-Responde con el resumen o los resultados tal cual.
+Responde con el resumen o los resultados tal cual. Si `unrecognized` no está vacío, lista esos `archivo:línea`: son llamadas a `Api.<método>(…)` con un path que no es literal y no entran al índice; hay que dejar el path literal.
 
 ## Reglas
 

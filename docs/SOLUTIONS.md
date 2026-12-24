@@ -48,6 +48,12 @@ Fuentes: pickprompt, see-it-grab, rupert.
 | Estructura de core | Carpeta por endpoint; nombre semántico de acción; la traza sale del path literal del service, no del nombre |
 | DOMAIN.md | En vistas y en recursos de core; un hook bloquea editar hasta leerlo |
 | `/deck-core-init` | Config (`paths`) + reglas de lectura + hooks (domain-first, refresh-index) |
+| Cumplimiento automático | `deck-front-tooling` copia `.oxlintrc.json`, `.prettierrc` y un test de arquitectura (vitest + `oxc-parser`); las plantillas viajan como `*.tmpl` para que ninguna herramienta del proyecto las recoja |
+| Nombres de archivo | El archivo se llama como su símbolo: `mapUsersList.ts`, `useUsersViewStore.ts`; solo `*.type.ts` y `*.keys.ts` llevan nombre de rol |
+| Hooks | Comando protegido (`if [ -f … ]; then node …; fi`) y migración automática del formato anterior |
+| Raíz del proyecto | Los scripts usan `CLAUDE_PROJECT_DIR`, o el ancestro con `.haui-deck` o `.git`; funcionan desde subcarpetas |
+| Docs de endpoints | Solo OpenAPI 3.x; al regenerar se conserva `## Notas`; sin cambios de contenido no se reescribe |
+| Mutaciones | Bloqueo con `useRef` contra doble envío; `QueryClient` con `retry: 1` |
 | Variantes visuales | `base` + variantes (p. ej. `periodo`): tokens CSS **y** estilos de componente |
 | Tokens CSS | Prefijo `--st-*` |
 
@@ -55,7 +61,7 @@ Fuentes: pickprompt, see-it-grab, rupert.
 
 | Pieza | Cómo |
 | --- | --- |
-| Plan | `docs/FEATURES.md` (IDs `F{mvp}.{n}`) + `docs/ROADMAP.md` (MVPs con criterio de salida) |
+| Plan | `docs/ROADMAP.md` (única fuente: MVPs, características con IDs `F{mvp}.{n}` y criterio de salida) |
 | Trabajo | Changes de OpenSpec que citan sus IDs y no agregan funciones fuera de la lista |
 | Lo ya construido | Specs retroactivos en `openspec/specs/`, sin changes archivados |
 | Prueba | Cada característica corre instalada en `project/example` antes de cerrar su MVP |

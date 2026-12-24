@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-domain-first.mjs\" ]; then node \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-domain-first.mjs\"; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-domain-first.mjs\" ]; then node \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-domain-first.mjs\"; fi",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-refresh-index.mjs\" ]; then node \"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-refresh-index.mjs\"; fi",
+            "timeout": 40
+          }
+        ]
+      }
+    ]
+  }
+}

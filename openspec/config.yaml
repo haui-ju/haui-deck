@@ -10,8 +10,7 @@ context: |
   preferences (code quality, architecture, endpoints, UI, design) so they are installed in any project
   instead of being repeated in every chat. Claude Code is the only supported agent.
 
-  Source of truth for scope: docs/SOLUTIONS.md (decisions), docs/FEATURES.md (features by MVP, IDs F{mvp}.{n}),
-  docs/ROADMAP.md (MVPs and exit criteria). Documentation lives in docs/, source in suit/<suit>/<skill>/,
+  Source of truth for scope: docs/SOLUTIONS.md (decisions), docs/ROADMAP.md (single source of the plan: MVPs, features with IDs F{mvp}.{n}, exit criteria). Documentation lives in docs/, source in suit/<suit>/<skill>/,
   repo tests in tests/, install tests in project/example.
   Every change must reference the feature IDs it implements and must not add features that are not listed there.
 
@@ -50,7 +49,7 @@ rules:
 operations:
   apply:
     guidance:
-      - Read docs/FEATURES.md and docs/ROADMAP.md before implementing
+      - Read docs/ROADMAP.md before implementing
       - Edit sources under suit/, then reinstall in project/example to verify
       - Do not run git commands
   archive:

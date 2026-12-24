@@ -7,13 +7,13 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { buildIndex, dumpIndex, dumpPending } from "./scan.mjs";
+import { buildIndex, dumpIndex, dumpPending, resolveRoot } from "./scan.mjs";
 
-const root = process.cwd();
+const root = resolveRoot();
 const check = process.argv.includes("--check");
 
 try {
-  const { items, uncovered, docsDir } = buildIndex(root);
+  const { items, uncovered, docsDir, unrecognized } = buildIndex(root);
   const outputs = {
     [path.join(docsDir, "index.yml")]: dumpIndex(items, uncovered),
     [path.join(docsDir, "pending.yml")]: dumpPending(items),
@@ -28,7 +28,7 @@ try {
       fs.writeFileSync(file, content, "utf8");
     }
   }
-  const summary = { endpoints: items.length, pending: items.filter((i) => !i.doc).length, uncovered: uncovered.length, [check ? "stale" : "written"]: stale };
+  const summary = { endpoints: items.length, pending: items.filter((i) => !i.doc).length, uncovered: uncovered.length, unrecognized, [check ? "stale" : "written"]: stale };
   console.log(JSON.stringify(summary, null, 2));
   if (check && stale.length) process.exit(1);
 } catch (err) {
