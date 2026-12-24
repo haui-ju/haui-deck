@@ -35,25 +35,12 @@ export function detectContext(root) {
   return found;
 }
 
-export function buildConfig(found, { memory } = {}) {
-  const config = {
+export function buildConfig(found) {
+  return {
     version: 1,
     design: found.design ?? null,
     product: found.product ?? null,
   };
-  if (memory !== undefined) {
-    config.memory = memory;
-  }
-  return config;
-}
-
-export function readExistingConfig(configPath) {
-  if (!fs.existsSync(configPath)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(configPath, "utf8"));
-  } catch {
-    return null;
-  }
 }
 
 export function ensureHauiDeck(root, { write = true } = {}) {
@@ -65,12 +52,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
   const found = detectContext(absRoot);
   const dir = path.join(absRoot, ".haui-deck");
   const configPath = path.join(dir, "config.json");
-  const prevCfg = readExistingConfig(configPath);
-  const memory =
-    prevCfg && Object.prototype.hasOwnProperty.call(prevCfg, "memory")
-      ? prevCfg.memory
-      : undefined;
-  const config = buildConfig(found, { memory });
+  const config = buildConfig(found);
 
   const result = {
     root: absRoot,

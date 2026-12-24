@@ -10,7 +10,7 @@ Reglas para **haui-deck**.
   - meta/mantenedores: `suit/meta/<skill>/` (p. ej. `review-skill`)
 - Nunca dejar skills en la raíz del repo.
 - Tras editar source: `npx skills add ./suit/<suit> --skill <name> -y` o `npx skills update`.
-- **`npx skills add` no ejecuta post-install.** Tras suit `design` → **`/deck-init`** una vez. Tras suit `graphify` → **`/deck-graphify-init`**.
+- **`npx skills add` no ejecuta post-install.** Tras suit `design` → **`/deck-init`** una vez.
 - Antes de mergear: **`/review-skill`**.
 - SKILL.md lean; rúbricas en `references/`.
 
@@ -18,7 +18,6 @@ Reglas para **haui-deck**.
 
 ```bash
 npx skills add haui-ju/haui-deck/suit/design
-npx skills add haui-ju/haui-deck/suit/graphify
 npx skills add haui-ju/haui-deck/suit/meta
 npx skills add haui-ju/haui-deck --skill <skill> --full-depth
 npx skills remove <skill> …
@@ -27,10 +26,8 @@ npx skills update
 
 ## Contexto
 
-- `/deck-init` → `ensure-haui-deck.mjs` → `.haui-deck/config.json` (preserva `memory` si ya existe).
+- `/deck-init` → `ensure-haui-deck.mjs` → `.haui-deck/config.json`.
 - `/deck-make-button` solo lee config (si falta → `/deck-init`).
-- Memoria: `/deck-graphify-*`. Si `enabled=false`: noop en init/refresh/open/query; status/remove/clear siguen. Si `memory` null → pedir init.
-- Graphify CLI se instala en el **consumidor**, no como dep de haui-deck.
 - Tests en `tests/`: `pnpm test`.
 
 ## Autoría
@@ -39,4 +36,4 @@ create-skill: `name` = carpeta, description WHAT+WHEN, slash → `disable-model-
 
 ## Git
 
-No commit/push salvo pedido explícito. Ignorar `**/graphify-out/`.
+No commit/push salvo pedido explícito.

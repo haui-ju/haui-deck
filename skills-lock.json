@@ -1,36 +1,6 @@
 {
   "version": 1,
   "skills": {
-    "deck-graphify-clear": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "6c337510bc61c6b1e60dd5ace64c8796ef431eb92a8b39d3972acdae1fd5466f"
-    },
-    "deck-graphify-init": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "86b26a02481a7dfb3e1cc4fbb7c073c89280c7563e97f054bfc6d47d11c74405"
-    },
-    "deck-graphify-open": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "4897a974c49048880f0182ea1ba230737c46df233f5c92c11a23cd07cde75055"
-    },
-    "deck-graphify-refresh": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "2d36c732b0199f16d5ed6533b26eb264da51fb90c360d3a6704f3010681db9c0"
-    },
-    "deck-graphify-remove": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "b9f7d60c63910b30500b94d695b181cd6cdbecbf76aaecc85354f906c5c61adf"
-    },
-    "deck-graphify-status": {
-      "source": "./suit/graphify",
-      "sourceType": "local",
-      "computedHash": "2f564bcac1b6fd1d914753332f0f982c97dcb632210bfbd03aee716f80ec13d9"
-    },
     "deck-init": {
       "source": "./suit/design",
       "sourceType": "local",
