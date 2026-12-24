@@ -11,12 +11,27 @@ Apply when the target is under this repository.
 | Local install (runtime) | `.claude/skills/<skill>/` via `npx skills add -a claude-code` — not source |
 
 Never place skills at repo root. 
+## Suit `core` (current)
+
+| Skill | Job | May touch |
+|-------|-----|-----------|
+| `deck-init` | Write `.haui-deck/config.json` (`design`, `product`, `paths`), install reading rules + hooks via `scripts/` | `.haui-deck/`, `.claude/rules`, `.claude/hooks`, `.claude/settings.json` (merge, idempotent). Never invent DESIGN/PRODUCT |
+
 ## Suit `design` (current)
 
-| Skill | Job | May touch `.haui-deck` / DESIGN / PRODUCT |
-|-------|-----|------------------------------------------|
-| `deck-init` | Detect MD → write `.haui-deck/config.json` via `scripts/ensure-haui-deck.mjs` | Yes (create config only; never invent MD) |
-| `deck-make-button` | Create button; default label `boton` | Read config only; if missing → `/deck-init` |
+| Skill | Job |
+|-------|-----|
+| `deck-make-button` | Create button; default label `boton`; read config only, missing → `/deck-init` |
+
+## Suit `front` (current)
+
+| Skill | Job |
+|-------|-----|
+| `deck-front-rules` | Copy `assets/rules/*.md` to project `.claude/rules/` via `scripts/apply-rules.mjs` |
+| `deck-endpoint-doc` | OpenAPI → `docs/endpoints/…md` via `scripts/make-endpoint-doc.mjs` |
+| `deck-core-make` | Endpoint doc → `core/<resource>/<version>/<action>.<method>/` from `references/templates.md` |
+| `deck-endpoint-index` | `index-endpoints.mjs` / `endpoint-find.mjs` read `paths.*` from config |
+| `deck-domain-doc` | Write/refresh `DOMAIN.md` of a view or core resource |
 
 ## Suit `meta` (current)
 
@@ -26,12 +41,13 @@ Never place skills at repo root.
 
 ## Consumer project contract
 
-- `.haui-deck/config.json`: `design` / `product`.
+- `.haui-deck/config.json`: `design` / `product` / `paths.endpointDocs` / `paths.core`.
 - Shared with Impeccable-style workflows: root `DESIGN.md`, `PRODUCT.md`.
 
 ## Install paths
 
 ```bash
-npx skills add haui-ju/haui-deck/suit/design -a claude-code
+npx skills add haui-ju/haui-deck/suit/core -a claude-code
+npx skills add haui-ju/haui-deck/suit/front -a claude-code
 npx skills add haui-ju/haui-deck/suit/meta -a claude-code
 ```
