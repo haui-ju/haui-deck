@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react';
 import type { FC } from 'react';
 import Button from '@components/Button';
+import { useT } from '@hooks/useT';
 import { useCreateUser } from '@core/users/v2';
 import NameField from './blocks/NameField';
+import { i18n } from './i18n';
 
 /**
  * Cabecera de usuarios con el formulario para crear uno.
  */
 const HeaderUsers: FC = () => {
+  const t = useT(i18n);
   const [name, setName] = useState('');
   const createUser = useCreateUser();
   const locked = useRef(false);
@@ -28,12 +31,12 @@ const HeaderUsers: FC = () => {
 
   return (
     <header>
-      <h1>Usuarios</h1>
-      <NameField value={name} onChange={setName} />
+      <h1>{t('title')}</h1>
+      <NameField label={t('name')} value={name} onChange={setName} />
       <Button loading={createUser.isPending} disabled={!name} onClick={submit}>
-        Crear usuario
+        {t('create')}
       </Button>
-      {createUser.isError && <p role="alert">No se pudo crear el usuario</p>}
+      {createUser.isError && <p role="alert">{t('createError')}</p>}
     </header>
   );
 };

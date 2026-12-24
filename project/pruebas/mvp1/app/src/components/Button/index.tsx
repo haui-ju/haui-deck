@@ -7,12 +7,11 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 /**
  * Botón genérico.
  *
- * @param loading - `boolean`. Si es true, deshabilita el botón y muestra «Cargando…».
+ * @param loading - `boolean`. Si es true, deshabilita el botón y lo marca como ocupado (`aria-busy`).
  */
 const Button: FC<Props> = ({ loading, disabled, children, ...props }) => (
-  <button type="button" disabled={disabled || loading} {...props}>
-    {loading && 'Cargando…'}
-    {!loading && children}
+  <button type="button" disabled={disabled || loading} aria-busy={loading} {...props}>
+    {children}
   </button>
 );
 

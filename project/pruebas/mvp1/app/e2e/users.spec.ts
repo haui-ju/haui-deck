@@ -146,4 +146,106 @@ test.describe('vista de usuarios', () => {
     await page.getByRole('button', { name: 'Alternar vista' }).click();
     await expect(page.getByTestId('page')).toContainText('Página 1');
   });
+
+  test('F-05 cambiar a inglés repinta la vista, se recuerda al recargar y vuelve a español', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+    await expect(page.getByTestId('page')).toContainText('Page 1 of');
+    await expect(page.getByRole('button', { name: 'Toggle view' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+    await page.getByRole('button', { name: 'ES', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+  });
+
+  test('F-06 el total elige el texto por regla numérica sin condicionales en el render', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('total')).toHaveText('3 usuarios');
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(page.getByTestId('total')).toHaveText('3 users');
+  });
+
+  test('F-07 al cambiar de idioma nunca se ve el idioma anterior (sin parpadeo)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+    const seen = await page.evaluate(
+      () =>
+        new Promise<string[]>(resolve => {
+          const titles: string[] = [];
+          const read = () => titles.push(document.querySelector('h1')?.textContent ?? '');
+          const observer = new MutationObserver(read);
+          observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+          const button = [...document.querySelectorAll('button')].find(b => b.textContent === 'EN');
+          button?.click();
+          setTimeout(() => {
+            observer.disconnect();
+            resolve(titles);
+          }, 600);
+        })
+    );
+    expect(seen.filter(title => title === 'Usuarios').length).toBe(0);
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+  });
+
+  test('F-08 al recargar con inglés guardado arranca ya en inglés', async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem('locale', JSON.stringify({ state: { locale: 'en' }, version: 0 }))
+    );
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+    const spanish = await page.getByRole('heading', { name: 'Usuarios' }).count();
+    expect(spanish).toBe(0);
+  });
+
+  test('F-09 t.rich muestra cada variable con su renderer y sigue el idioma', async ({ page }) => {
+    await page.goto('/');
+    const shown = page.getByTestId('shown');
+    await expect(shown).toContainText('Mostrando 2 de');
+    await expect(shown.locator('strong')).toHaveCount(2);
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(shown).toContainText('Showing 2 of');
+    await expect(shown.locator('strong')).toHaveCount(2);
+  });
+
+  test('F-10 <html lang> sigue al idioma activo', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+});
+
+test.describe('primera visita (detect)', () => {
+  test.use({ locale: 'en-US' });
+
+  test('F-11 sin idioma guardado arranca en el idioma del navegador', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+
+  test('F-12 el idioma elegido por el usuario manda sobre el del navegador', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'ES', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+  });
+});
+
+test.describe('idioma del navegador sin traducción', () => {
+  test.use({ locale: 'fr-FR' });
+
+  test('F-13 usa el idioma principal', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
+  });
 });

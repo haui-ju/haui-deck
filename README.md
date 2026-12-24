@@ -26,6 +26,7 @@ npx skills update
 | 5 | front | `deck-front-core-make` | `/deck-front-core-make` | Doc de un endpoint → `core/<recurso>/<versión>/<acción>.<método>/` |
 | 6 | front | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; instala el hook que la mantiene al día |
 | 7 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
+| 8 | front | `deck-front-i18n` | `/deck-front-i18n` | Opcional: valida `libs.i18n`, instala `lib/i18n` y `useT` y genera los demás idiomas desde el principal |
 | — | meta | `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría de las skills de este repo antes de mergear (solo mantenedores) |
 
 ## Documentos

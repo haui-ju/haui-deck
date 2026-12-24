@@ -25,13 +25,18 @@
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
+    "deck-front-i18n": {
+      "computedHash": "95b286f636ddc61ca0967d3442c19e5b826560be2c2db6cc2c8e7739736be2a5",
+      "source": "../../../../suit/front",
+      "sourceType": "local"
+    },
     "deck-front-rules": {
-      "computedHash": "28009c861fbebdd711932a5a0a923708688525a9de34d393684990cd1119200c",
+      "computedHash": "3e76884991a1507b80374f81265439169ca274aa48cfa8ced943117eb73a6889",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "ebf5c91a7fd7700ed7ec749ff49ee90a8cd96d66f16739fa17419daf2fd41353",
+      "computedHash": "7ee027b884980b818e25956dcfcafbaf2886268dc5bd32cb2877edba514a38ec",
       "source": "../../../../suit/front",
       "sourceType": "local"
     }

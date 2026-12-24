@@ -7,3 +7,5 @@ coverage
 .haui-deck
 docs/endpoints
 **/DOMAIN.md
+**/*.locale.ts
+**/i18n/index.ts

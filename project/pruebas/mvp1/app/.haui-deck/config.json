@@ -5,5 +5,16 @@
   "paths": {
     "endpointDocs": "docs/endpoints",
     "core": "src/core"
+  },
+  "libs": {
+    "i18n": {
+      "locales": [
+        "es",
+        "en"
+      ],
+      "main": "es",
+      "detect": true,
+      "htmlLang": true
+    }
   }
 }

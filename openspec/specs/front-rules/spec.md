@@ -169,3 +169,56 @@ La estructura de ejemplo SHALL mostrar `src/styles/globals.css` (Tailwind, token
 #### Scenario: Variante visual
 - **WHEN** se agrega la variante `periodo`
 - **THEN** vive en `src/styles/variants/periodo.css` y cambia los tokens
+
+### Requirement: Regla de i18n opcional
+`deck-front-rules` SHALL instalar `i18n.md`, que establece que aplica solo si el config tiene `libs.i18n`, que entonces ningún texto de interfaz va literal en el JSX, que el diccionario vive por ámbito en `<ámbito>/i18n/<locale>.locale.ts` con el idioma principal como fuente, y que `useT` se importa de `@hooks/useT` sin ser global.
+
+#### Scenario: Sin configuración
+- **WHEN** el config no tiene `libs.i18n`
+- **THEN** la regla indica que el texto va directo en el JSX y que no existen los archivos de i18n
+
+#### Scenario: Con configuración
+- **WHEN** el config tiene `libs.i18n { locales: ["es","en"], main: "es" }`
+- **THEN** la regla exige `es.locale.ts` escrito por el usuario y `en.locale.ts` generado
+
+### Requirement: Formas de valor del diccionario
+La regla SHALL definir cuatro formas: texto, inserción de valores con `{nombre}` repetible, selección por valor exacto con `other`, y reglas numéricas con operadores `=`, `<`, `<=`, `>`, `>=` evaluadas de arriba hacia abajo con `{value}` y `other`.
+
+#### Scenario: Regla numérica
+- **WHEN** `items` define `=0`, `=1` y `>10`
+- **THEN** `t('items', 0)` usa el texto de `=0` y `t('items', 12)` el de `>10`
+
+### Requirement: Carga de idiomas
+La regla SHALL establecer que el idioma principal se incluye en el bundle y los demás se cargan bajo demanda.
+
+#### Scenario: Cambio de idioma
+- **WHEN** el usuario cambia a `en`
+- **THEN** `en.locale.ts` se carga en ese momento
+
+### Requirement: Componente raíz con diccionario propio
+`i18n.md` SHALL indicar que no hay un diccionario global compartido y que el componente raíz tiene el suyo en `src/i18n/`.
+
+#### Scenario: Texto de App
+- **WHEN** `App` tiene un texto de interfaz
+- **THEN** vive en `src/i18n/es.locale.ts`
+
+### Requirement: Carga de i18n sin parpadeo
+`i18n.md` SHALL establecer que `I18n.define` registra los diccionarios, que `setLocale` carga el idioma nuevo antes de cambiar y que `main.tsx` espera `I18n.ready()` antes del primer render.
+
+#### Scenario: Arranque
+- **WHEN** se lee la regla
+- **THEN** incluye el ejemplo de `main.tsx` con `I18n.ready()`
+
+### Requirement: Regla de t.rich
+`i18n.md` SHALL describir `t.rich(clave, datos, renderers)` con su ejemplo: renderer por variable, uso en cada aparición, variable sin renderer como texto y retorno como nodo de React.
+
+#### Scenario: Lectura
+- **WHEN** se lee `i18n.md`
+- **THEN** incluye el ejemplo de `t.rich` con un renderer en negrita
+
+### Requirement: Claves detect y htmlLang
+`i18n.md` SHALL documentar las claves opcionales `detect` y `htmlLang` de `libs.i18n`, su valor por defecto (`true`) y su efecto.
+
+#### Scenario: Lectura
+- **WHEN** se lee `i18n.md`
+- **THEN** una tabla describe `detect` y `htmlLang`

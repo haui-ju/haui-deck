@@ -1,0 +1,70 @@
+{
+  "src/i18n": {
+    "en": {
+      "toggleView": {
+        "src": "3f95891d21429e94460553a61bd2304eb1e284120fa73240f0f5ad1e31b411d9",
+        "out": "5bd14a6a31a2099d198f395645611c216e7fd5a36a2b7e28b5587a366061a004"
+      }
+    }
+  },
+  "src/views/users/components/HeaderUsers/i18n": {
+    "en": {
+      "title": {
+        "src": "9ddcf3009961cbacfa123875f12d4194dfb5c66abbe110f197eb986215d1947f",
+        "out": "36473045ab7978d4bb81de48c9deb6801176e2f682c19db0912fd68d10be1c65"
+      },
+      "name": {
+        "src": "8403a67a457f8578677deb21c6039f5a23bbc7db8b9f176057d7474f6c98f1cb",
+        "out": "6cc5df35f0338e230e9e633ead9991f08f62cab45a3264978daedc6747867305"
+      },
+      "create": {
+        "src": "96f2512e4f3c219f9a42fee4cdcf782d192bc1bbaa677afd1d9db148d57dc3a2",
+        "out": "e4f954778ec612662652c54328709c951da96257f418fb68b2bfbeb5d928473a"
+      },
+      "createError": {
+        "src": "92514a300d75f7ee355a614b8e0f27dd20469e3520db3787f7ee9b098ff4e72e",
+        "out": "bc0f0701cfea4eba12cfd2e1e6a90ac1e9d1b0d5eb4013fbed0c64d0e56df727"
+      }
+    }
+  },
+  "src/views/users/components/MainContentUsers/i18n": {
+    "en": {
+      "loading": {
+        "src": "3b20318e3fc3ab5feccd2cdcff1fdff4f3972688236e966e19e13c2033714a6c",
+        "out": "fcd843ccefefe454298be489600da2eb614b7eb6d7714b2e2bbdabbdf5bffd1f"
+      },
+      "loadError": {
+        "src": "95e08f1e727cf3132e0a17fa43fc68bdb4db6b5fda8e07c036c95f6115e80455",
+        "out": "4526b9aadd81b61260414b29e835b712c738f09a120387a937bbefaa5e1ec8dc"
+      },
+      "inactive": {
+        "src": "cf96f573599dd00e43b06365ad7c4a1080f362aebb8f4c50bea2fca3ce2d0269",
+        "out": "061f32d9feced2a59afcd33c1e688224c5b68f25cbd2efaf4e3acbf65602f0ac"
+      },
+      "remove": {
+        "src": "6f1a59c1c22196cb1a2153e64f84621b481bcb0a93a9c046e6431b90cb56604d",
+        "out": "555240ffcca4423330c6eea5459f71a86a29fba6f120d27e9ef0c9722c1ce5ac"
+      },
+      "previous": {
+        "src": "8c93e6e64d6acf2b4b32ad23d1207ffe3f9ec081264fb3756877a2e208adcbc8",
+        "out": "2d3a261467ff6b323d4eb50dd09e7a54144f11fc3871b048a3bd4160fe6eea5c"
+      },
+      "next": {
+        "src": "6aaad62fbf567b6f59876663ed519468942e24e30ec8dbd00085b5410b8e9f58",
+        "out": "9a8bb238dc855a1c76baa30a147707c5b5b7694f779cc96228b3da99468efec8"
+      },
+      "page": {
+        "src": "576284ecea43426d0470c0fab663dd0d0ed1cefc836c56b24e3999aed35506cb",
+        "out": "8b4ba4a635187274ef7135fda66e8b3584b55b581361a71b8036b2cd87579526"
+      },
+      "shown": {
+        "src": "fb088bf3728fc8ec828251c1f5773fd6cb951dc1577ba5dcbd7fd8390960b135",
+        "out": "455de0055b6b2bcfe1ad4e738a7ab8ecd2fc408943f25e5b76579e6c3c5e3f94"
+      },
+      "total": {
+        "src": "96fb81c613dfeae753c9e702667aea986aa298cf6bed59668276a3529f63bd1b",
+        "out": "2de621b4791f4d0a5c90bc610a68741ebe9cc47bfbe1d6bad5d96484591c5240"
+      }
+    }
+  }
+}

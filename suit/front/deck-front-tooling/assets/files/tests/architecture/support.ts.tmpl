@@ -15,7 +15,8 @@ export const ALLOWED_IMPORTS: Record<Layer, readonly Layer[]> = {
   views: ['views', 'core', 'app', 'components', 'hooks', 'lib', 'store'],
 };
 
-const IGNORED_FILES = /(\.test\.|\.spec\.|\.d\.ts$|\.stories\.|\/__test__\/|\/__tests__\/)/;
+const IGNORED_FILES =
+  /(\.test\.|\.spec\.|\.d\.ts$|\.locale\.ts$|\.stories\.|\/__test__\/|\/__tests__\/)/;
 const SOURCE_FILES = /\.(ts|tsx)$/;
 const ENTRY_FILES = /^(main|index|vite-env)\.(ts|tsx)$/;
 

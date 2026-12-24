@@ -17,7 +17,7 @@
 | MVP | Nombre | Objetivo en una frase | Depende de | Características |
 | --- | --- | --- | --- | --- |
 | 1 | Front: código y endpoints | Un proyecto nuevo recibe tus reglas de código y el flujo de endpoints con dos comandos | Nada | F1.1–F1.17 |
-| 2 | Front: UI base | `/deck-add button` instala un componente con tokens `--st-*`, Tailwind y shadcn, en `base` o `periodo` | MVP1 | F2.1–F2.11 |
+| 2 | Front: UI base | `/deck-add button` instala un componente con tokens `--st-*`, Tailwind y shadcn, en `base` o `periodo` | MVP1 | F2.1–F2.12 |
 | 3 | Diseño y UX | Las reglas de sensación, movimiento y accesibilidad se aplican, se auditan y se prueban en navegador | MVP2 | F3.1–F3.7 |
 | 4 | Librerías y variantes | Tus librerías reutilizables y las diferencias de Next y Preact, en un solo lugar | MVP2 | F4.1–F4.8 |
 | 5 | Back, infra, hooks y plugins | Las mismas reglas para tus backends, Docker, AWS, hooks y MCP | MVP1 | F5.1–F5.7 |
@@ -72,8 +72,9 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F2.7 | Componente `Text` | Tipografía solo con `Text.*`, jerarquía de pesos y HTML semántico | ⬜ |
 | F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
 | F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
-| F2.10 | i18n opcional | Config `libs.i18n: { locales, main }` en `.haui-deck/config.json`; un diccionario por ámbito (`<ámbito>/i18n/<locale>.locale.*`) donde el idioma principal es la fuente y `useT` lo consume: inserción de valores, selección por valor y reglas numéricas, sin `if` ni ternarios en el render (propuesta pendiente de aprobación) | ⬜ |
-| F2.11 | `/deck-front-i18n` | Genera y mantiene los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas, valida que se conserven los `{valores}` y respeta las ediciones manuales (propuesta pendiente de aprobación) | ⬜ |
+| F2.10 | Regla de i18n opcional | `i18n.md`: config `libs.i18n { locales, main }`, un diccionario `.ts` `as const` por ámbito con texto, inserción, selección por valor y reglas numéricas; `useT` tipado | ✅ |
+| F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas, respeta las correcciones a mano y genera el `index.ts` de cada ámbito | ✅ |
+| F2.12 | Plantilla de `lib/i18n` y `useT` | Clase `I18n` (con `I18n.define`) y el hook `useT` con tipado de claves, variables y selección; carga del principal en el bundle y de los demás bajo demanda; la instala `/deck-front-i18n` | ✅ |
 
 **Criterio de salida:** `/deck-add button` copia Button con sus tokens a un proyecto limpio; cambiar a `periodo` cambia el look sin tocar el código del componente de la vista; el test de arquitectura sigue en verde.
 
