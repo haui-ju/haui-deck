@@ -1,0 +1,58 @@
+schema: spec-driven
+
+context: |
+  Language: Spanish
+  All artifacts must be written in Spanish.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Code, identifiers, file and folder names are written in English. User-facing text is Spanish.
+
+  Project: haui-deck. A deck of Claude Code skills, rules and hooks that standardize Fer's programming
+  preferences (code quality, architecture, endpoints, UI, design) so they are installed in any project
+  instead of being repeated in every chat. Claude Code is the only supported agent.
+
+  Source of truth for scope: docs/SOLUTIONS.md (decisions), docs/FEATURES.md (features by MVP, IDs F{mvp}.{n}),
+  docs/ROADMAP.md (MVPs and exit criteria). Documentation lives in docs/, source in suit/<suit>/<skill>/,
+  repo tests in tests/, install tests in project/example.
+  Every change must reference the feature IDs it implements and must not add features that are not listed there.
+
+  Hard constraints:
+  - Skills are authored under suit/ and installed with `npx skills add … -a claude-code`; .claude/skills/ is a copy, never edited by hand.
+  - SKILL.md stays lean; rubrics and templates live in references/ or assets/.
+  - Deterministic work (filesystem, config, indexes) goes in scripts/ with no dependencies beyond Node; judgment goes in short prose.
+  - Slash skills with side effects set disable-model-invocation: true.
+  - Installed rules never overwrite files the user edited (hash manifest).
+  - Every feature is proven in project/example before its MVP closes.
+
+  Stack: Node (ESM, no build step) for scripts, Markdown for skills and rules, node:assert tests run with `pnpm test`.
+
+  Standards the deck ships (decided, see docs/SOLUTIONS.md): no comments except TODO and tool directives, Spanish JSDoc on public API,
+  no ternaries, FC<Props> + export default, libs as static classes, src/{views,core,components,lib,store}, core mirrors the backend
+  per endpoint, zustand + React Query, oxlint + prettier + vitest + architecture test, Conventional Commits + gitmoji, Claude never touches git.
+
+  Git: the user handles all git operations (commits, branches, push, PRs). Never run them.
+
+rules:
+  proposal:
+    - State which MVP and which feature IDs (F{mvp}.{n}) the change implements
+    - Always state what is out of scope
+    - Keep proposals short and concrete
+  specs:
+    - Each requirement uses SHALL or MUST and has at least one verifiable scenario
+    - Scenarios that touch the filesystem or config name the exact path
+  design:
+    - Compare at least two options for any decision that changes folder structure, installed files or a standard rule
+    - Record what the user decided and when
+  tasks:
+    - Break tasks into chunks of at most 2 hours
+    - Include a verification step for each task (repo test or run in project/example)
+    - Include the task that proves the MVP exit criterion
+
+operations:
+  apply:
+    guidance:
+      - Read docs/FEATURES.md and docs/ROADMAP.md before implementing
+      - Edit sources under suit/, then reinstall in project/example to verify
+      - Do not run git commands
+  archive:
+    guidance:
+      - Summarize which feature IDs were completed and which remain
