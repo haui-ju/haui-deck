@@ -41,8 +41,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.4 | Regla `commits` | Conventional Commits + gitmoji; Claude no toca git | ✅ |
 | F1.5 | Regla `core` | Un endpoint = una carpeta `<recurso>/<versión>/<acción>.<método>/` | ✅ |
 | F1.6 | `/deck-front-rules` | Copia las reglas a `.claude/rules/` sin pisar ediciones locales | ✅ |
-| F1.7 | `/deck-core-init` | `.haui-deck/config.json` con `paths` (docs de endpoints, core) | ✅ |
-| F1.8 | Reglas de lectura y hooks | `DOMAIN.md` primero, no abrir índices generados; hooks `domain-first` y `refresh-index` | ✅ |
+| F1.7 | `/deck-core-init` | `.haui-deck/config.json` (`design`, `product`); conserva las claves de otras suits | ✅ |
+| F1.8 | Reglas de lectura y hooks | `DOMAIN.md` primero con su hook (core); traza de endpoints (`endpoint-trace.md`) y hook `refresh-index` (front) | ✅ |
 | F1.9 | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` | ✅ |
 | F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
 | F1.11 | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; `pending`, `uncovered`, `find` | ✅ |

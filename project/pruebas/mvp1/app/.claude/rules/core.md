@@ -33,11 +33,6 @@ core/<resource>/<version>/
 - Las vistas consumen **queries/mutaciones**, nunca services ni `Api` directo. Los services usan `Api` (`lib/api`, clase estática).
 - El service devuelve datos **mapeados**; los nombres del backend viven solo en `Output` y en el mapper.
 - Las mutaciones invalidan las keys del recurso en `onSuccess`; el feedback (Toast) lo pone la vista.
-- No se inventan campos: el `.md` del endpoint manda. Si el backend cambió, se regenera el doc primero.
 - Un mapper no trivial lleva test; mocks de payload reales solo locales (gitignored).
 - Un recurso con reglas de negocio no obvias tiene `DOMAIN.md`; se lee antes de editar (hook).
-- Al editar `core/`, un hook regenera `docs/endpoints/index.yml` y `pending.yml`; no se abren completos, se consultan con `endpoint-find`.
-
-## Skills
-
-`/deck-front-endpoint-doc` (contrato) → `/deck-front-core-make` (carpeta) → `/deck-front-endpoint-index` (traza) · `/deck-front-domain-doc` (DOMAIN.md).
+- La traza de endpoints y el contrato en `docs/endpoints/` se usan según `endpoint-trace.md`.

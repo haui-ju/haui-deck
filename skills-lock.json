@@ -1,17 +1,12 @@
 {
   "skills": {
     "deck-core-init": {
-      "computedHash": "2ff3f0759c3a64db12190b01d969123e944d0cb302bfecb34781666844f4e8ab",
+      "computedHash": "2504a1f605dbcdfe0ff5d00532db0922248b97ed069b901330b7ad8c0529abc2",
       "source": "./suit/core",
       "sourceType": "local"
     },
-    "deck-design-make-button": {
-      "computedHash": "01e1f70fe4a411ee03f9c74b7e06338b9c4227f4a53733dbb87dcd3599c56e7a",
-      "source": "./suit/design",
-      "sourceType": "local"
-    },
     "deck-meta-review-skill": {
-      "computedHash": "71a4e665ede95580f70e3eca0bd9134d654baac5ddd90aed82a32f03553e2d80",
+      "computedHash": "45b436b9730fb254b229141884e2f45d369d081d5976e1495450bf7d5eb65534",
       "source": "./suit/meta",
       "sourceType": "local"
     },

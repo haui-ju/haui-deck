@@ -1,27 +1,16 @@
 # Plantillas de core
 
-Los services usan la librería `Api` (`lib/api`, clase estática; plantilla en `assets/lib/api/index.ts.tmpl`, se copia si el proyecto no la tiene). Un símbolo principal por archivo; el nombre del archivo es el del símbolo. Sin comentarios; JSDoc en español solo sobre el service y la query (API pública). Sin ternarios. Ajusta los alias al proyecto.
+Código de partida para `deck-front-core-make`. Las reglas (estructura, nombres, qué consume cada capa) están en `core.md` y `code-quality.md` del proyecto; aquí solo hay plantillas y ejemplos. Los services usan la librería `Api` (`lib/api`, plantilla en `assets/lib/api/index.ts.tmpl`; se copia si el proyecto no la tiene). Ajusta los alias al proyecto.
 
-TOC: [Estructura](#estructura) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Keys](#keys) · [Index](#index)
+TOC: [Estructura de ejemplo](#estructura-de-ejemplo) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Keys](#keys) · [Index](#index)
 
-## Estructura
+## Estructura de ejemplo
 
-```
-core/<resource>/<version>/
-  <action>.<method>/
-    <verb><Resource>.ts        service (HTTP)
-    use<Verb><Resource>.ts     query o mutación
-    <action>.type.ts           Input / Output / Mapped
-    map<Thing>.ts              mapper (+ __test__/ si no es trivial)
-  <resource>.keys.ts
-  index.ts
-```
-
-Ejemplo `GET /v2/users/list` → `core/users/v2/list.get/{getUsersList,useGetUsersList,mapUsersList}.ts` y `list.type.ts`. Cada archivo se llama como su símbolo; solo `*.type.ts` (solo tipos) y `*.keys.ts` (constantes) llevan nombre de rol.
+`GET /v2/users/list` → `core/users/v2/list.get/{getUsersList,useGetUsersList,mapUsersList}.ts` y `list.type.ts`, más `core/users/v2/users.keys.ts` e `index.ts`. La estructura completa y la regla de nombres están en `core.md`.
 
 ## Nombre del recurso en paths anidados
 
-`<recurso>` es el **último segmento estático antes del parámetro final**; el prefijo de tenant `company/{companyId}` se ignora.
+La regla de `<recurso>` está en `core.md`. Ejemplos:
 
 | Endpoint | Carpeta |
 | --- | --- |

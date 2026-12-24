@@ -17,14 +17,13 @@ Hostile reviewer. Prefer FAIL over soft PASS. Do not praise. Do not edit unless 
 
 ## Load order (token discipline)
 
-1. Read repo `CLAUDE.md` (raíz del proyecto).
+1. Read repo `CLAUDE.md` (repo conventions) and `README.md` (the only skill catalog).
 2. Inventory target skill dir (files only; do not dump unrelated suits).
 3. Read target `SKILL.md` fully.
 4. Read [references/checklist.md](references/checklist.md) and apply every row.
 5. Open other refs **only if needed**:
    - [references/standards.md](references/standards.md) — external standards summary
    - [references/anti-patterns.md](references/anti-patterns.md) — failure modes
-   - [references/haui-deck.md](references/haui-deck.md) — this repo’s layout rules
 6. Read `scripts/`, `references/`, `assets/` in the target only when checklist items require them.
 
 Do not load this skill’s entire `references/` tree up front.

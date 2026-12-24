@@ -1,76 +1,76 @@
 # SOLUTIONS — haui-deck
 
-Un solo lugar para los estándares de programación de Fer: se instalan en cualquier proyecto con Claude Code en vez de repetirlos en cada chat.
+Registro de decisiones del deck. **No repite el contenido de las reglas**: cada fila dice qué se decidió, cuándo y dónde está la fuente. Si una regla y este documento se contradicen, manda la regla. El plan está en [ROADMAP.md](ROADMAP.md); cómo instalar y qué skills hay, en [README.md](../README.md); cómo se trabaja en el repo, en [CLAUDE.md](../CLAUDE.md).
 
-## Nombres
+Propósito: un solo lugar para los estándares de programación de Fer, que se instalan en cualquier proyecto con Claude Code en vez de repetirlos en cada chat.
 
-Toda skill se llama `deck-<categoría>-<nombre>` y la categoría es su suit: `deck-core-init`, `deck-front-rules`, `deck-front-endpoint-doc`, `deck-design-make-button`, `deck-meta-review-skill`.
+## Quién es dueño de qué
+
+Cada concepto vive en un solo lugar.
+
+| Concepto | Fuente única |
+| --- | --- |
+| Cómo se escribe el código frontend | `suit/front/deck-front-rules/assets/rules/*.md` |
+| Qué hace cada skill y cómo se invoca | su `SKILL.md` (el catálogo ordenado está en el README) |
+| Comportamiento verificable de cada skill | `openspec/specs/` |
+| Plan, orden y estado | `docs/ROADMAP.md` |
+| Convenciones del repo y de autoría de skills | `CLAUDE.md` |
+| Por qué se decidió algo | este documento |
+
+| Suit | Dueña de |
+| --- | --- |
+| `core` | Lo transversal a cualquier suit: `.haui-deck/config.json` (`design`, `product`), la regla de leer `DOMAIN.md` primero y su hook |
+| `front` | Todo lo del frontend: reglas, tooling, y el flujo de endpoints (doc → core → traza → `DOMAIN.md`) con su hook y sus `paths` en el config |
+| `meta` | Herramientas del mantenedor |
+| `back`, `infra`, `ideate`, `design` | Por construir (ver ROADMAP) |
 
 ## Cómo se entrega
 
 | Pieza | Mecanismo |
 | --- | --- |
-| Reglas | Una skill por suit copia `assets/rules/*.md` a `.claude/rules/` del proyecto (con `paths:` para cargarse solo en los archivos que corresponden). No pisa reglas editadas a mano (manifiesto de hashes). |
-| Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm. |
-| Hooks / plugins | Skills que escriben `settings.json` y recetas MCP. |
-| Pruebas | `project/example/` instala el deck con `npx skills add ../../suit/<suit> -a claude-code`. |
+| Reglas | Una skill copia `assets/rules/*.md` a `.claude/rules/` del proyecto (con `paths:` para cargarse solo donde corresponde); manifiesto de hashes: no pisa lo editado |
+| Código de plantilla | Archivos `*.tmpl` dentro de la skill; al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja |
+| Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
+| Hooks | Cada suit instala los suyos; comando protegido con `if [ -f … ]` y migración del formato anterior |
+| Pruebas | `pnpm test` en el repo; instalación real en `project/pruebas/` (informe del MVP1: [playwright.md](../project/pruebas/mvp1/playwright.md)) |
 
-## Suits
+## Decisiones de código frontend
 
-| Suit | Contenido |
-| --- | --- |
-| `core` | `deck-core-init`: config (`paths`), reglas de lectura y hooks (`DOMAIN.md` primero, refresco de índices). |
-| `front` | Endpoints (`deck-front-endpoint-doc`, `deck-front-core-make`, `deck-front-endpoint-index`), `deck-front-domain-doc`, reglas de código y arquitectura, patrones de UI, diseño/UX, componentes, tokens `--st-*`, Tailwind + shadcn. TypeScript con React (a veces Next o Preact). |
-| `back` | Hono, Express, NestJS, FastAPI, Django. |
-| `infra` | Docker y AWS. |
-| `ideate` | Definir una idea o tema antes de la solución (`docs/DEFINIR.md`). |
-| `meta` | Herramientas del mantenedor (`deck-meta-review-skill`). |
+Fuentes de origen: pickprompt, see-it-grab, rupert.
 
-## Decisiones tomadas (front, código)
+| Tema | Regla | Decidido |
+| --- | --- | --- |
+| Comentarios y JSDoc | `code-quality.md` §1 | 2026-12-23 |
+| Un símbolo por archivo; el archivo se llama como su símbolo | `code-quality.md` §2, `core.md` | 2026-12-23 |
+| Simplicidad: sin ternarios, sin cadenas `if/else if` | `code-quality.md` §4 | 2026-12-23 |
+| Librerías propias como clases estáticas | `code-quality.md` §5 | 2026-12-23 |
+| Idioma | `code-quality.md` §7 | 2026-12-23 |
+| Herramientas que hacen cumplir cada regla | `code-quality.md` §9, skill `deck-front-tooling` | 2026-12-23 |
+| Layout, capas e imports | `architecture.md` | 2026-12-23 |
+| Componentes: `FC<Props>`, tres formas | `architecture.md` § Componentes | 2026-12-23 |
+| Contrato de caja negra y los 5 tipos de componente | `architecture.md` § Tipos de componente | 2026-12-24 |
+| Componentes de app (`components/app`, ≥2 vistas) | `architecture.md` | 2026-12-23 |
+| Vistas | `architecture.md` § `views/<feature>/` | 2026-12-23 |
+| `core` espejo del backend, una carpeta por endpoint | `core.md` | 2026-12-23 |
+| `<recurso>` en paths anidados | `core.md` | 2026-12-23 |
+| `lib/api`: clase estática `Api` | `core.md`, plantilla en `deck-front-core-make` | 2026-12-23 |
+| Estado: zustand + React Query | `state-and-data.md` | 2026-12-23 |
+| Mutaciones: bloqueo contra doble envío; `retry: 1` | `state-and-data.md` | 2026-12-23 |
+| Traza de endpoints | `endpoint-trace.md`, spec `endpoint-index` | 2026-12-23 |
+| `DOMAIN.md` (vistas y recursos de core) | `reading.md` (suit core), skill `deck-front-domain-doc` | 2026-12-23 |
+| Git: Conventional Commits + gitmoji; Claude no toca git | `commits.md` | 2026-12-23 |
+| Docs de endpoints: OpenAPI 3.x, `## Notas` se conserva | spec `endpoint-doc` | 2026-12-23 |
+| Raíz del proyecto en los scripts | specs `endpoint-index`, `deck-init` | 2026-12-23 |
+| Frontera core/front: core es lo transversal; cada suit instala lo suyo | tabla «Quién es dueño de qué» | 2026-12-24 |
 
-Fuentes: pickprompt, see-it-grab, rupert.
+## Decisiones aún sin regla escrita
 
 | Tema | Decisión |
 | --- | --- |
-| Comentarios | Ninguno salvo `// TODO` y directivas; JSDoc en español, uno por archivo, solo en API pública, sin JSDoc sobre tipos |
-| Ternarios | Prohibidos todos |
-| Componentes | `FC<Props>` + `export default`, extienden `*HTMLAttributes` |
-| Librerías propias | Clase con métodos estáticos (`Format.percent()`) en `lib/<nombre>/` |
-| Layout | `src/{views,core,components,lib,store}`; monorepo = mismo orden en `apps/` + `packages/` |
-| Vistas | Como rupert: `index.tsx` solo compone secciones; `blocks/hooks/utils` con ≥2 consumidores; `common/` con prueba de caja negra |
-| `core` | Espejo del backend por recurso y versión (`core/users/v2/`), no por feature; las vistas consumen queries |
-| Estado | zustand (`create` + `persist`), React Query para servidor, sin slices ni Context de negocio |
-| Herramientas | oxlint + prettier + vitest + test de arquitectura |
-| Git | Conventional Commits + gitmoji en español; Claude no toca git sin pedido |
-| Endpoints | OpenAPI → `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md` → `core/<recurso>/<versión>/<acción>.<método>/` (service, query, type, mapper) → traza `index.yml`/`pending.yml` + `endpoint-find` |
-| `<recurso>` anidado | Último segmento estático antes del parámetro final; se ignora `company/{companyId}`; si choca con otro path, se pregunta (2026-12-23) |
-| HTTP | `lib/api`: clase estática `Api` (`Api.get/post/put/patch/delete`, `Api.configure`); plantilla en `deck-front-core-make` (2026-12-23) |
-| Estructura de core | Carpeta por endpoint; nombre semántico de acción; la traza sale del path literal del service, no del nombre |
-| DOMAIN.md | En vistas y en recursos de core; un hook bloquea editar hasta leerlo |
-| `/deck-core-init` | Config (`paths`) + reglas de lectura + hooks (domain-first, refresh-index) |
-| Cumplimiento automático | `deck-front-tooling` copia `.oxlintrc.json`, `.prettierrc` y un test de arquitectura (vitest + `oxc-parser`); las plantillas viajan como `*.tmpl` para que ninguna herramienta del proyecto las recoja |
-| Tipos de componente | Todo componente es una caja negra (contrato = props de entrada y lo que pinta o devuelve). 5 tipos por alcance: genérico, de app, común, de vista, de sección (2026-12-24) |
-| Componentes de app | `components/app/<Nombre>/`: conocen la app (hooks, store, `core`), agrupan genéricos y se usan en ≥2 vistas; con 1 sola vista viven en `views/<feature>/components/`. El test de arquitectura lo comprueba (2026-12-23) |
-| Nombres de archivo | El archivo se llama como su símbolo: `mapUsersList.ts`, `useUsersViewStore.ts`; solo `*.type.ts` y `*.keys.ts` llevan nombre de rol |
-| Hooks | Comando protegido (`if [ -f … ]; then node …; fi`) y migración automática del formato anterior |
-| Raíz del proyecto | Los scripts usan `CLAUDE_PROJECT_DIR`, o el ancestro con `.haui-deck` o `.git`; funcionan desde subcarpetas |
-| Docs de endpoints | Solo OpenAPI 3.x; al regenerar se conserva `## Notas`; sin cambios de contenido no se reescribe |
-| Mutaciones | Bloqueo con `useRef` contra doble envío; `QueryClient` con `retry: 1` |
 | Variantes visuales | `base` + variantes (p. ej. `periodo`): tokens CSS **y** estilos de componente |
 | Tokens CSS | Prefijo `--st-*` |
-
-## Proceso
-
-| Pieza | Cómo |
-| --- | --- |
-| Plan | `docs/ROADMAP.md` (única fuente: MVPs, características con IDs `F{mvp}.{n}` y criterio de salida) |
-| Trabajo | Changes de OpenSpec que citan sus IDs y no agregan funciones fuera de la lista |
-| Lo ya construido | Specs retroactivos en `openspec/specs/`, sin changes archivados |
-| Prueba | Cada característica corre instalada en `project/example` antes de cerrar su MVP |
 
 ## Preguntas abiertas
 
 - ¿`// TODO` se queda o los pendientes van solo a `docs/ROADMAP.md`?
-- Plantillas del test de arquitectura y de `.oxlintrc.json` (copiables).
-- Reglas de rupert de patrones de UI (Toast en mutaciones, Dialog, skeleton/empty/error, KPIs, búsqueda, copy) por traer.
-- Rol final de `/deck-core-init` (hoy solo detecta `DESIGN.md`/`PRODUCT.md`).
+- Reglas de rupert de patrones de UI (Toast en mutaciones, Dialog, skeleton/empty/error, KPIs, búsqueda, copy) por traer (F2.9).

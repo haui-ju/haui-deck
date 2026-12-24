@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
- * Instala en el proyecto las reglas de lectura y los hooks del deck:
+ * Instala en el proyecto la regla de lectura y el hook transversal del deck (DOMAIN.md primero):
  *  - assets/rules/*.md  → .claude/rules/
  *  - assets/hooks/*.mjs → .claude/hooks/haui-<nombre>.mjs
  *  - registra los hooks en .claude/settings.json (idempotente, conserva lo existente)
  *
- * Usage: node install-reading.mjs [projectRoot]
+ * La regla no pisa ediciones locales (manifiesto de hashes compartido con deck-front-rules); --force la sobrescribe.
+ *
+ * Usage: node install-reading.mjs [projectRoot] [--force]
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,8 +21,41 @@ const command = (name) => `if [ -f ${hookFile(name)} ]; then node ${hookFile(nam
 const HOOKS = [
   { event: "PreToolUse", matcher: "Edit|Write|MultiEdit", name: "domain-first", timeout: 10 },
   { event: "PostToolUse", matcher: "Read", name: "domain-first", timeout: 10 },
-  { event: "PostToolUse", matcher: "Edit|Write|MultiEdit", name: "refresh-index", timeout: 40 },
 ];
+
+const MANIFEST = ".haui-deck.json";
+const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
+
+function installRules(from, to, force) {
+  fs.mkdirSync(to, { recursive: true });
+  const manifestPath = path.join(to, MANIFEST);
+  let manifest = {};
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch {
+    manifest = {};
+  }
+  const results = fs.readdirSync(from).map((name) => {
+    const next = fs.readFileSync(path.join(from, name), "utf8");
+    const dest = path.join(to, name);
+    const current = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
+    if (current === null) {
+      fs.writeFileSync(dest, next, "utf8");
+      manifest[name] = hash(next);
+      return { file: name, status: "created" };
+    }
+    if (current === next) {
+      manifest[name] = hash(next);
+      return { file: name, status: "unchanged" };
+    }
+    if (manifest[name] !== hash(current) && !force) return { file: name, status: "skipped" };
+    fs.writeFileSync(dest, next, "utf8");
+    manifest[name] = hash(next);
+    return { file: name, status: "updated" };
+  });
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  return results;
+}
 
 function copyDir(from, to, rename = (n) => n) {
   fs.mkdirSync(to, { recursive: true });
@@ -32,10 +68,10 @@ function copyDir(from, to, rename = (n) => n) {
   });
 }
 
-export function installReading(root) {
+export function installReading(root, { force = false } = {}) {
   const absRoot = path.resolve(root);
   const claudeDir = path.join(absRoot, ".claude");
-  const rules = copyDir(path.join(ASSETS, "rules"), path.join(claudeDir, "rules"));
+  const rules = installRules(path.join(ASSETS, "rules"), path.join(claudeDir, "rules"), force);
   const hooks = copyDir(path.join(ASSETS, "hooks"), path.join(claudeDir, "hooks"), (n) => `haui-${n}`);
 
   const settingsPath = path.join(claudeDir, "settings.json");
@@ -90,7 +126,9 @@ const isMain =
 
 if (isMain) {
   try {
-    console.log(JSON.stringify(installReading(process.argv[2] ?? resolveRoot()), null, 2));
+    const args = process.argv.slice(2);
+    const root = args.find((a) => !a.startsWith("--")) ?? resolveRoot();
+    console.log(JSON.stringify(installReading(root, { force: args.includes("--force") }), null, 2));
   } catch (err) {
     console.error(String(err?.message ?? err));
     process.exit(1);

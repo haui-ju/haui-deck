@@ -6,25 +6,6 @@ Preparar un proyecto: configuración con rutas, reglas de lectura y hooks (F1.7,
 
 ## Requirements
 
-### Requirement: Config con rutas
-El sistema SHALL escribir `.haui-deck/config.json` con `design`, `product` y `paths.endpointDocs` (por defecto `docs/endpoints`) y `paths.core` (detectado en `src/core` o `packages/common/src/core`; `src/core` por defecto si ninguno existe).
-
-#### Scenario: Core detectado
-- **WHEN** existe `src/core/` en el proyecto
-- **THEN** `paths.core` vale `"src/core"`
-
-#### Scenario: Proyecto nuevo sin core
-- **WHEN** no existe ninguna carpeta de core
-- **THEN** `paths.core` vale `"src/core"`
-
-#### Scenario: Ruta editada por el usuario
-- **WHEN** el usuario cambió `paths.endpointDocs` y se re-ejecuta init
-- **THEN** el valor editado se conserva
-
-#### Scenario: Re-ejecución sin cambios
-- **WHEN** nada cambió
-- **THEN** el estado no escribe el config (`wroteConfig` es `false`)
-
 ### Requirement: No inventar contexto
 El sistema MUST NOT crear `DESIGN.md` ni `PRODUCT.md`; solo registra los que existen.
 
@@ -33,11 +14,15 @@ El sistema MUST NOT crear `DESIGN.md` ni `PRODUCT.md`; solo registra los que exi
 - **THEN** `design` y `product` valen `null`
 
 ### Requirement: Reglas de lectura y hooks
-El sistema SHALL instalar `.claude/rules/reading.md` y los hooks `haui-domain-first.mjs` y `haui-refresh-index.mjs` en `.claude/hooks/`, y registrarlos en `.claude/settings.json` sin duplicar ni borrar lo existente.
+El sistema SHALL instalar `.claude/rules/reading.md` y el hook `haui-domain-first.mjs` en `.claude/hooks/`, y registrarlo en `.claude/settings.json` sin duplicar ni borrar lo existente. MUST NOT instalar hooks ni reglas de otras suits.
 
 #### Scenario: Registro idempotente
 - **WHEN** se ejecuta `install-reading.mjs` dos veces
-- **THEN** la segunda no agrega hooks (`settingsHooksAdded` es 0)
+- **THEN** la primera registra 2 entradas (Pre y Post de `domain-first`) y la segunda 0
+
+#### Scenario: Sin hook de endpoints
+- **WHEN** se ejecuta `install-reading.mjs`
+- **THEN** no existe `.claude/hooks/haui-refresh-index.mjs`
 
 ### Requirement: Leer DOMAIN.md antes de editar
 El hook `domain-first` SHALL denegar `Edit|Write|MultiEdit` sobre un archivo cuyo directorio ancestro (dentro del proyecto) tenga un `DOMAIN.md` no leído en la sesión.
@@ -58,8 +43,8 @@ Los comandos de hook registrados en `.claude/settings.json` SHALL ejecutarse sol
 - **THEN** el comando termina con código 0 y sin trazas
 
 #### Scenario: Migración sin hooks nuevos
-- **WHEN** los tres hooks existen con el comando antiguo
-- **THEN** `settingsHooksAdded` es 0, `settingsHooksMigrated` es 3 y `settings.json` queda con el comando nuevo
+- **WHEN** las dos entradas de `domain-first` existen con el comando antiguo
+- **THEN** `settingsHooksAdded` es 0, `settingsHooksMigrated` es 2 y `settings.json` queda con el comando nuevo
 
 ### Requirement: settings.json inválido
 Si `.claude/settings.json` no es JSON válido, el sistema MUST NOT modificarlo y SHALL indicar el archivo y la causa probable (comentarios o comas sobrantes).
@@ -67,3 +52,14 @@ Si `.claude/settings.json` no es JSON válido, el sistema MUST NOT modificarlo y
 #### Scenario: settings con comentarios
 - **WHEN** `settings.json` contiene `// nota`
 - **THEN** el comando falla con un mensaje que nombra `.claude/settings.json` y el archivo queda intacto
+
+### Requirement: Config del deck
+El sistema SHALL escribir `.haui-deck/config.json` con `version`, `design` y `product`, y SHALL conservar sin cambios cualquier otra clave que ya exista (por ejemplo `paths`, definida por otras suits).
+
+#### Scenario: Clave de otra suit
+- **WHEN** el config contiene `paths: { core: "app/core" }` y se re-ejecuta init
+- **THEN** el config conserva `paths` tal cual
+
+#### Scenario: Proyecto nuevo
+- **WHEN** no existe el config
+- **THEN** se crea con `version`, `design` y `product` y sin `paths`

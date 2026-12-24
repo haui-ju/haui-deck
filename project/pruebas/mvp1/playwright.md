@@ -2,6 +2,8 @@
 
 Registro de las pruebas de las skills y reglas del MVP1 (F1.1–F1.17). Se prueban en un proyecto limpio (`app/`: React + Vite, instalado con `npx skills add … -a claude-code`) contra un backend real (`backend/`: FastAPI, OpenAPI 3.1, puerto 8199). Las pruebas de navegador usan Playwright (`app/e2e/`).
 
+> Nota (2026-12-24): este informe es de la fecha de las pruebas. Después, `deck-core-init` dejó de escribir `paths` y de instalar el hook `refresh-index`; ahora los instala `deck-front-endpoint-index` (`/deck-front-endpoint-index hook`) y la regla `endpoint-trace.md` la instala `deck-front-rules`. Las pruebas correspondientes se actualizaron y la batería sigue en verde.
+
 Severidad: S1 bloquea el flujo · S2 el resultado es incorrecto · S3 molesta o falta pulido.
 
 ## Ronda 1 — flujo feliz, reglas y navegador

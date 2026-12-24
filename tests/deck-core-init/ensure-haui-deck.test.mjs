@@ -15,7 +15,7 @@ const scriptPath = path.resolve(
   "../../suit/core/deck-core-init/scripts/ensure-haui-deck.mjs",
 );
 const mod = await import(pathToFileURL(scriptPath).href);
-const { detectContext, detectPaths, buildConfig, ensureHauiDeck } = mod;
+const { detectContext, buildConfig, ensureHauiDeck } = mod;
 
 function tmpProject(files = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "haui-deck-"));
@@ -44,7 +44,6 @@ test("detecta solo DESIGN.md", () => {
     version: 1,
     design: "DESIGN.md",
     product: null,
-    paths: { endpointDocs: "docs/endpoints", core: "src/core" },
   });
 });
 
@@ -65,7 +64,6 @@ test("sin MD → nulls", () => {
     version: 1,
     design: null,
     product: null,
-    paths: { endpointDocs: "docs/endpoints", core: "src/core" },
   });
 });
 
@@ -116,30 +114,21 @@ test("re-run sin cambios → wroteConfig false", () => {
   assert.equal(r.config.design, "DESIGN.md");
 });
 
-test("sin carpeta core usa src/core por defecto", () => {
-  const root = tmpProject({});
-  assert.equal(detectPaths(root).core, "src/core");
-  assert.equal(ensureHauiDeck(root).config.paths.core, "src/core");
-});
-
-test("detecta core de monorepo", () => {
-  const root = tmpProject({});
-  fs.mkdirSync(path.join(root, "packages/common/src/core"), { recursive: true });
-  assert.equal(detectPaths(root).core, "packages/common/src/core");
-});
-
-test("detecta core y conserva paths editados", () => {
-  const root = tmpProject({});
-  fs.mkdirSync(path.join(root, "src/core"), { recursive: true });
-  assert.equal(detectPaths(root).core, "src/core");
+test("conserva las claves que agregan otras suits", () => {
+  const root = tmpProject({ "DESIGN.md": "# d\n" });
   ensureHauiDeck(root);
   const file = path.join(root, ".haui-deck", "config.json");
   const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-  cfg.paths.endpointDocs = "contracts";
+  cfg.paths = { core: "app/core", endpointDocs: "contracts" };
   fs.writeFileSync(file, JSON.stringify(cfg));
   const r = ensureHauiDeck(root);
-  assert.equal(r.config.paths.endpointDocs, "contracts");
-  assert.equal(r.config.paths.core, "src/core");
+  assert.deepEqual(r.config.paths, { core: "app/core", endpointDocs: "contracts" });
+  assert.equal(r.config.design, "DESIGN.md");
+});
+
+test("no escribe paths por su cuenta", () => {
+  const root = tmpProject({});
+  assert.equal("paths" in ensureHauiDeck(root).config, false);
 });
 
 if (process.exitCode) {

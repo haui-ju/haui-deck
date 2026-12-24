@@ -35,7 +35,7 @@ La skill SHALL detenerse si ya existe una carpeta cuyo service llama ese método
 - **THEN** no crea una segunda carpeta e indica la existente
 
 ### Requirement: Nombre del recurso en paths anidados
-La skill SHALL derivar `<recurso>` del último segmento estático del path antes del parámetro final, ignorando el prefijo de tenant `company/{companyId}`, y MUST preguntar al usuario si dos endpoints distintos darían la misma carpeta.
+La skill SHALL derivar `<recurso>` según la regla `core.md` del proyecto (ejemplos en `references/templates.md`) y MUST preguntar al usuario si dos endpoints distintos darían la misma carpeta.
 
 #### Scenario: Path anidado
 - **WHEN** se implementa `GET /v2/company/{companyId}/roles/{roleId}`

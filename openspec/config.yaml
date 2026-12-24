@@ -24,9 +24,7 @@ context: |
 
   Stack: Node (ESM, no build step) for scripts, Markdown for skills and rules, node:assert tests run with `pnpm test`.
 
-  Standards the deck ships (decided, see docs/SOLUTIONS.md): no comments except TODO and tool directives, Spanish JSDoc on public API,
-  no ternaries, FC<Props> + export default, libs as static classes, src/{views,core,components,lib,store}, core mirrors the backend
-  per endpoint, zustand + React Query, oxlint + prettier + vitest + architecture test, Conventional Commits + gitmoji, Claude never touches git.
+  The standards themselves live only in suit/front/deck-front-rules/assets/rules/ (never restate them here, in docs or in specs).
 
   Git: the user handles all git operations (commits, branches, push, PRs). Never run them.
 

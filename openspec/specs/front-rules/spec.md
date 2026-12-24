@@ -67,3 +67,10 @@ La regla SHALL definir cinco tipos —genérico, de app, común, de vista y de s
 #### Scenario: Componente usado por dos vistas que conoce la app
 - **WHEN** un componente común pasa a usarlo una segunda vista y usa `core` o un store
 - **THEN** la regla indica moverlo a `components/app/`
+
+### Requirement: Regla de traza de endpoints
+`deck-front-rules` SHALL instalar `endpoint-trace.md`, que indica usar `endpoint-find.mjs` para consultar la traza, no abrir completos `index.yml` ni `pending.yml`, y tratar el `.md` del endpoint como contrato.
+
+#### Scenario: Instalación
+- **WHEN** se ejecuta `apply-rules.mjs` en un proyecto nuevo
+- **THEN** `.claude/rules/endpoint-trace.md` queda creado

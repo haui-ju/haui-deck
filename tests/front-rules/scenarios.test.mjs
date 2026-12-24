@@ -14,6 +14,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const script = (rel) => path.join(repo, "suit", rel);
 const INIT = script("core/deck-core-init/scripts/ensure-haui-deck.mjs");
 const READING = script("core/deck-core-init/scripts/install-reading.mjs");
+const HOOK = script("front/deck-front-endpoint-index/scripts/install-hook.mjs");
 const RULES = script("front/deck-front-rules/scripts/apply-rules.mjs");
 const TOOLING = script("front/deck-front-tooling/scripts/apply-tooling.mjs");
 const DOC = script("front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs");
@@ -93,7 +94,7 @@ test("S2 settings.json con comentarios: no se toca y el error dice qué archivo"
 
 test("S2 install-reading conserva lo que ya hay en settings.json y es idempotente", () => {
   const root = project({ ".claude/settings.json": JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] }] } }) });
-  assert.equal(json(run(READING, [root])).settingsHooksAdded, 3);
+  assert.equal(json(run(READING, [root])).settingsHooksAdded, 2);
   assert.equal(json(run(READING, [root])).settingsHooksAdded, 0);
   const settings = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8"));
   assert.deepEqual(settings.permissions.allow, ["Bash(ls)"]);
@@ -119,7 +120,7 @@ test("S2 el comando antiguo de hooks se migra al protegido", () => {
   assert.equal((text.match(/haui-domain-first/g) ?? []).length >= 2, true);
 });
 
-test("S2 migrar los tres hooks antiguos escribe settings.json aunque no falte ninguno", () => {
+test("S2 migrar los hooks antiguos escribe settings.json aunque no falte ninguno", () => {
   const legacy = (name) => `node "$CLAUDE_PROJECT_DIR"/.claude/hooks/haui-${name}.mjs`;
   const hook = (matcher, name) => ({ matcher, hooks: [{ type: "command", command: legacy(name), timeout: 10 }] });
   const root = project({
@@ -130,12 +131,58 @@ test("S2 migrar los tres hooks antiguos escribe settings.json aunque no falte ni
       },
     }),
   });
-  const result = json(run(READING, [root]));
-  assert.equal(result.settingsHooksAdded, 0);
-  assert.equal(result.settingsHooksMigrated, 3);
+  const reading = json(run(READING, [root]));
+  assert.equal(reading.settingsHooksAdded, 0);
+  assert.equal(reading.settingsHooksMigrated, 2);
+  const front = json(run(HOOK, [root]));
+  assert.equal(front.settingsHooksAdded, 0);
+  assert.equal(front.settingsHooksMigrated, 1);
   const text = fs.readFileSync(path.join(root, ".claude/settings.json"), "utf8");
   assert.equal((text.match(/if \[ -f/g) ?? []).length, 3);
-  assert.ok(!text.includes(legacy("domain-first")));
+  assert.ok(!text.includes(legacy("domain-first")) && !text.includes(legacy("refresh-index")));
+});
+
+test("S2 reading.md no pisa ediciones locales y respeta --force", () => {
+  const root = project({});
+  const rule = path.join(root, ".claude/rules/reading.md");
+  assert.equal(json(run(READING, [root])).rules[0].status, "created");
+  fs.writeFileSync(rule, "mío\n");
+  assert.equal(json(run(READING, [root])).rules[0].status, "skipped");
+  assert.equal(fs.readFileSync(rule, "utf8"), "mío\n");
+  assert.equal(json(run(READING, [root, "--force"])).rules[0].status, "updated");
+});
+
+test("S2 el hook de endpoints lo instala front y core no lo instala", () => {
+  const root = project({});
+  run(READING, [root]);
+  assert.ok(!fs.existsSync(path.join(root, ".claude/hooks/haui-refresh-index.mjs")));
+  const first = json(run(HOOK, [root]));
+  assert.equal(first.hookFile, "created");
+  assert.equal(first.settingsHooksAdded, 1);
+  assert.equal(json(run(HOOK, [root])).settingsHooksAdded, 0);
+  assert.ok(fs.existsSync(path.join(root, ".claude/hooks/haui-refresh-index.mjs")));
+});
+
+test("S2 el hook refresh-index regenera el índice al editar core", () => {
+  const root = project({ [CORE_FILE]: CORE_BODY, "docs/endpoints/api/v2/items/list.get.md": "# x" });
+  run(HOOK, [root]);
+  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint-index"), { recursive: true });
+  fs.cpSync(script("front/deck-front-endpoint-index/scripts"), path.join(root, ".claude/skills/deck-front-endpoint-index/scripts"), { recursive: true });
+  const edited = path.join(root, CORE_FILE);
+  const result = spawnSync("node", [path.join(root, ".claude/hooks/haui-refresh-index.mjs")], {
+    env: { ...env, CLAUDE_PROJECT_DIR: root },
+    input: JSON.stringify({ tool_input: { file_path: edited } }),
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(fs.existsSync(path.join(root, "docs/endpoints/index.yml")));
+});
+
+test("S2 el init de core no escribe paths y respeta los de otras suits", () => {
+  const root = project({ ".haui-deck/config.json": JSON.stringify({ version: 1, design: null, product: null, paths: { core: "app/core" } }) });
+  run(INIT, [root]);
+  const cfg = JSON.parse(fs.readFileSync(path.join(root, ".haui-deck/config.json"), "utf8"));
+  assert.deepEqual(cfg.paths, { core: "app/core" });
 });
 
 test("S2 paths.core inexistente: error explícito", () => {

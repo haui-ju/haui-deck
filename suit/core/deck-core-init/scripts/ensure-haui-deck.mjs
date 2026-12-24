@@ -5,10 +5,10 @@
  * Orden fijo:
  * 1) Validar qué archivos de contexto existen en la raíz del proyecto
  * 2) Crear .haui-deck/ si falta
- * 3) Escribir config.json enrutando SOLO paths que existen
+ * 3) Escribir config.json con version, design y product (solo los documentos que existen)
  *
  * No crea DESIGN.md ni PRODUCT.md.
- * paths: endpointDocs y core (detectado); lo que el usuario edite en paths se conserva.
+ * Escribe solo version, design y product; las claves que agreguen otras suits (p. ej. paths) se conservan.
  * No crea index/components/tokens.
  *
  * Usage:
@@ -51,32 +51,22 @@ export function detectContext(root) {
   return found;
 }
 
-const CORE_CANDIDATES = ["src/core", "packages/common/src/core"];
-const DEFAULT_CORE = "src/core";
-const DEFAULT_PATHS = { endpointDocs: "docs/endpoints", core: DEFAULT_CORE };
+const OWNED_KEYS = ["version", "design", "product"];
 
-export function detectPaths(root) {
-  const core = CORE_CANDIDATES.find((rel) => {
-    const abs = path.join(root, rel);
-    return fs.existsSync(abs) && fs.statSync(abs).isDirectory();
-  });
-  return { ...DEFAULT_PATHS, core: core ?? DEFAULT_CORE };
-}
-
-export function buildConfig(found, paths = DEFAULT_PATHS) {
+export function buildConfig(found, extra = {}) {
   return {
     version: 1,
     design: found.design ?? null,
     product: found.product ?? null,
-    paths,
+    ...extra,
   };
 }
 
-function readPreviousPaths(configPath) {
+function readForeignKeys(configPath) {
   if (!fs.existsSync(configPath)) return {};
   try {
-    const prev = JSON.parse(fs.readFileSync(configPath, "utf8")).paths ?? {};
-    return Object.fromEntries(Object.entries(prev).filter(([, v]) => v != null));
+    const prev = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    return Object.fromEntries(Object.entries(prev).filter(([key]) => !OWNED_KEYS.includes(key)));
   } catch {
     return {};
   }
@@ -91,8 +81,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
   const found = detectContext(absRoot);
   const dir = path.join(absRoot, ".haui-deck");
   const configPath = path.join(dir, "config.json");
-  const paths = { ...detectPaths(absRoot), ...readPreviousPaths(configPath) };
-  const config = buildConfig(found, paths);
+  const config = buildConfig(found, readForeignKeys(configPath));
 
   const result = {
     root: absRoot,

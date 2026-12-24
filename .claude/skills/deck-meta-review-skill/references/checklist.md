@@ -76,14 +76,14 @@ Any **Critical** miss ⇒ overall FAIL.
 | L1 | Product skills under `suit/<suit>/<skill>/` (not repo root) | Critical |
 | L2 | Maintainer skills under `suit/meta/<skill>/` (e.g. `deck-meta-review-skill`) | Critical |
 | L3 | No orphan `SKILL.md`, half-deleted trees, or stale paths in docs | Critical |
-| L4 | Suit README lists exactly the skills that exist | Warning |
-| L5 | haui-deck design rules in [haui-deck.md](haui-deck.md) applied when reviewing `suit/design/*` | Critical |
+| L4 | Root `README.md` catalog lists exactly the skills that exist, in reading order | Warning |
+| L5 | Single source of truth: standards only in `assets/rules/`, catalog only in README, plan only in ROADMAP, repo conventions only in CLAUDE.md. A concept restated elsewhere is a finding | Critical |
 | L6 | No skill source directories at repository root | Critical |
 
 ## 8. Docs sync
 
 | ID | Check | Sev |
 |----|--------|-----|
-| O1 | Root README skill table matches reality | Warning |
+| O1 | Root README catalog matches reality (every skill, no ghost skills or empty suits) | Warning |
 | O2 | `CLAUDE.md` matches current init/action/token rules | Warning |
 | O3 | `docs/ROADMAP.md` is the only plan: no second backlog or feature list elsewhere; planned items are not described as shipped | Warning |

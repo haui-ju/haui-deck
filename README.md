@@ -1,47 +1,35 @@
 # haui-deck
 
-Agent Skills por **suit**. IA: Claude Code. Runtime: `.claude/skills/`. Ver [`CLAUDE.md`](CLAUDE.md).
+Skills, reglas y hooks de Claude Code que estandarizan cómo programa Fer: se instalan en cualquier proyecto en vez de repetir los estándares en cada chat. Convenciones del repo: [`CLAUDE.md`](CLAUDE.md).
 
-## Uso
+## Instalación
 
 ```bash
 npx skills add haui-ju/haui-deck/suit/core -a claude-code
 npx skills add haui-ju/haui-deck/suit/front -a claude-code
-# luego /deck-core-init una vez y /deck-front-rules
-
+npx skills add haui-ju/haui-deck/suit/meta -a claude-code     # solo mantenedores
 npx skills update
 ```
 
-## Suit `core`
+`npx skills add` no ejecuta nada después de instalar: hay que correr `/deck-core-init` y `/deck-front-rules` una vez.
 
-| Skill | Slash | Qué hace |
-|-------|-------|----------|
-| `deck-core-init` | `/deck-core-init` | `.haui-deck/config.json` (rutas), reglas de lectura y hooks (`DOMAIN.md` primero, refresco de índices) |
+## Catálogo (en el orden en que se usan y se leen)
 
-## Suit `design`
+Única tabla del repo con todas las skills; cada `SKILL.md` es la fuente de lo que hace.
 
-| Skill | Slash | Qué hace |
-|-------|-------|----------|
-| `deck-design-make-button` | `/deck-design-make-button [label]` | Botón de prueba (sin texto → `boton`) |
+| # | Suit | Skill | Slash | Qué hace |
+|---|------|-------|-------|----------|
+| 1 | core | `deck-core-init` | `/deck-core-init` | Crea `.haui-deck/config.json` e instala la regla y el hook de «`DOMAIN.md` primero» |
+| 2 | front | `deck-front-rules` | `/deck-front-rules` | Copia las reglas de código a `.claude/rules/` sin pisar ediciones |
+| 3 | front | `deck-front-tooling` | `/deck-front-tooling` | oxlint, prettier y test de arquitectura que hacen cumplir las reglas |
+| 4 | front | `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
+| 5 | front | `deck-front-core-make` | `/deck-front-core-make` | Doc de un endpoint → `core/<recurso>/<versión>/<acción>.<método>/` |
+| 6 | front | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; instala el hook que la mantiene al día |
+| 7 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
+| — | meta | `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría de las skills de este repo antes de mergear (solo mantenedores) |
 
-## Suit `front`
+## Documentos
 
-| Skill | Slash | Qué hace |
-|-------|-------|----------|
-| `deck-front-rules` | `/deck-front-rules` | Copia las reglas de código a `.claude/rules/` |
-| `deck-front-tooling` | `/deck-front-tooling` | oxlint, prettier y test de arquitectura (vitest) |
-| `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
-| `deck-front-core-make` | `/deck-front-core-make` | `.md` de endpoint → `core/<recurso>/<versión>/<acción>.<método>/` |
-| `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas (`index.yml`, `pending.yml`, `find`) |
-| `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
-
-## Suit `meta`
-
-| Skill | Slash | Qué hace |
-|-------|-------|----------|
-| `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría hostil |
-
-## Docs
-
-[`docs/SOLUTIONS.md`](docs/SOLUTIONS.md) (decisiones) · [`docs/ROADMAP.md`](docs/ROADMAP.md) (plan)
-
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): el plan (MVPs, características, estado).
+- [`docs/SOLUTIONS.md`](docs/SOLUTIONS.md): decisiones y quién es dueño de qué.
+- Las reglas viven en [`suit/front/deck-front-rules/assets/rules/`](suit/front/deck-front-rules/assets/rules/).
