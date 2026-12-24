@@ -5,8 +5,11 @@
   "tests/architecture/layers.test.ts": "e762aad47ecbf38cc026b8247dfdf3caf6a525fffda8f0d967899f396c6ab7e1",
   "tests/architecture/no-comments.test.ts": "6f36b98b0d081a1c5490fc3cc01daf13b6816c8187ad5b7964ca25666d30a28e",
   "tests/architecture/one-main-symbol.test.ts": "cffb76a682faed68f8eaebaf409d5593099330d305d2bbe405b30cafdb3e96d3",
-  "tests/architecture/support.ts": "972349815ed34018d94a6965b400745c64c938e5f7407d3de3f2d5c23df943b0",
+  "tests/architecture/support.ts": "598f43993e181042fb1ad422733136c36e279b89292977d0ebd73dff806735e0",
   "tests/architecture/source-found.test.ts": "9418abc0539ecf087166ed92b8287c8ecbb677d06b492773832016b0bc7a9aa1",
   ".prettierignore": "90457428399f1630b39bf4bd71f5472daeb7e1ad483286153d74314374f7d7ae",
-  "tests/architecture/app-components.test.ts": "5426115801d8490a69f0bf6b5e8d487573571adba964ae40c1d204371a3cff7d"
+  "tests/architecture/app-components.test.ts": "5426115801d8490a69f0bf6b5e8d487573571adba964ae40c1d204371a3cff7d",
+  "tests/architecture/block-rules.test.ts": "7c8e10baf950b6618fc611d4da666eeb028ca9a0afb1feaa42878524a6d35c10",
+  "tests/architecture/folder-size.test.ts": "c5a074a8420c0d3a41b3e055de43142f85d4b286ba5acc4f53d19fd362229f79",
+  "tests/architecture/scope-placement.test.ts": "df82e2dd04e9292c3442918b61c54a4c960ceb61cba9bfb253f848d521a345e0"
 }

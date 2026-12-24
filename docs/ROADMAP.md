@@ -36,7 +36,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | ID | Característica | Qué hace | Estado |
 | --- | --- | --- | --- |
 | F1.1 | Regla `code-quality` | Comentarios, ternarios, un símbolo por archivo, cajas negras, TypeScript, idioma, higiene | ✅ |
-| F1.2 | Regla `architecture` | Layout `src/{views,core,components,lib,store}` + `components/app` (componentes de app usados en ≥2 vistas), capas, vistas, componentes `FC<Props>` y glosario de 5 tipos con contrato de caja negra | ✅ |
+| F1.2 | Regla `architecture` | Layout `src/{views,core,components,lib,store}` + `components/app` (componentes de app usados en ≥2 vistas), capas, vistas, componentes `FC<Props>` glosario de 5 tipos con contrato de caja negra y regla de ámbito (ancestro común más bajo, bloques, límite de 10) | ✅ |
 | F1.3 | Regla `state-and-data` | zustand + React Query, lectura al nivel más bajo, reset al desmontar | ✅ |
 | F1.4 | Regla `commits` | Conventional Commits + gitmoji; Claude no toca git | ✅ |
 | F1.5 | Regla `core` | Un endpoint = una carpeta `<recurso>/<versión>/<acción>.<método>/` | ✅ |
@@ -47,7 +47,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
 | F1.11 | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; `pending`, `uncovered`, `find` | ✅ |
 | F1.12 | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core | ✅ |
-| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), falla si no hay código | ✅ |
+| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), ámbito de hooks/lib/store/común, reglas de bloque, máx. 10 elementos por carpeta, falla si no hay código | ✅ |
 | F1.14 | Plantillas de lint y formato | `.oxlintrc.json` (no-ternary, no-console, max-depth, any, ciclos) y `.prettierrc` | ✅ |
 | F1.15 | Regla de `<recurso>` en paths anidados | Último segmento estático antes del parámetro final; sin `company/{id}` | ✅ |
 | F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |

@@ -40,7 +40,7 @@ DELETE /v2/users/{id} → removeUser → useRemoveUser → invalida USERS_KEYS.a
 
 | Campo | Escribe | Lee | Para qué | Reset |
 | --- | --- | --- | --- | --- |
-| `page` | `setPage` (botones Anterior/Siguiente) | `MainContentUsers` | Página actual | Sí: `reset()` al desmontar, vía `useUsersView` |
+| `page` (`components/MainContentUsers/store/useUsersViewStore.ts`) | `setPage` (botones Anterior/Siguiente) | `MainContentUsers` | Página actual | Sí: `reset()` al desmontar, vía `useUsersView` |
 
 ## Superficies UI
 
@@ -66,7 +66,7 @@ DELETE /v2/users/{id} → removeUser → useRemoveUser → invalida USERS_KEYS.a
 | Cambiar el tamaño de página | `components/MainContentUsers/index.tsx` (`PAGE_SIZE`) |
 | Editar un usuario | Usar `useGetUserDetail` y `useUpdateUser` de `core/users/v2` (ya existen); falta la UI |
 | Otro campo en la lista | `core/users/v2/list.get/list.type.ts` y `mapUsersList.ts`, luego la fila de `MainContentUsers` |
-| Que la página sobreviva al salir de la vista | Quitar el `reset` de `hooks/useUsersView.ts` (rompe R-05 de Playwright) |
+| Que la página sobreviva al salir de la vista | Quitar el `reset` de `components/MainContentUsers/hooks/useUsersView.ts` (rompe R-05 de Playwright) |
 
 ## Vecinos y no mezclar
 

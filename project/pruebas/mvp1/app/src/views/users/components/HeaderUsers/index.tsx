@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FC } from 'react';
 import Button from '../../../../components/Button';
 import { useCreateUser } from '../../../../core/users/v2';
+import NameField from './blocks/NameField';
 
 /**
  * Cabecera de usuarios con el formulario para crear uno.
@@ -28,7 +29,7 @@ const HeaderUsers: FC = () => {
   return (
     <header>
       <h1>Usuarios</h1>
-      <input aria-label="Nombre" value={name} onChange={event => setName(event.target.value)} />
+      <NameField value={name} onChange={setName} />
       <Button loading={createUser.isPending} disabled={!name} onClick={submit}>
         Crear usuario
       </Button>

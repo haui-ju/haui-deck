@@ -2,16 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'oxc-parser';
 
-export const LAYERS = ['views', 'core', 'app', 'components', 'lib', 'store'] as const;
+export const LAYERS = ['views', 'core', 'app', 'components', 'hooks', 'lib', 'store'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 export const ALLOWED_IMPORTS: Record<Layer, readonly Layer[]> = {
   lib: ['lib'],
-  components: ['components', 'lib'],
-  app: ['app', 'components', 'lib', 'store', 'core'],
+  hooks: ['hooks', 'lib', 'store'],
+  components: ['components', 'hooks', 'lib'],
+  app: ['app', 'components', 'hooks', 'lib', 'store', 'core'],
   store: ['store', 'lib'],
   core: ['core', 'lib', 'store'],
-  views: ['views', 'core', 'app', 'components', 'lib', 'store'],
+  views: ['views', 'core', 'app', 'components', 'hooks', 'lib', 'store'],
 };
 
 const IGNORED_FILES = /(\.test\.|\.spec\.|\.d\.ts$|\.stories\.|\/__test__\/|\/__tests__\/)/;
@@ -219,3 +220,15 @@ export function exportsOf(source: SourceFile): ExportInfo[] {
   }
   return result;
 }
+
+export const importersByTarget = (files: SourceFile[]) => {
+  const map = new Map<string, SourceFile[]>();
+  for (const source of files) {
+    for (const item of source.imports) {
+      const target = resolveImport(source, item.specifier);
+      if (!target || target === source.file) continue;
+      map.set(target, [...(map.get(target) ?? []), source]);
+    }
+  }
+  return map;
+};

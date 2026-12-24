@@ -1,8 +1,8 @@
 import type { FC } from 'react';
 import Button from '../../../../components/Button';
 import { useGetUsersList, useRemoveUser } from '../../../../core/users/v2';
-import { useUsersView } from '../../hooks/useUsersView';
-import { useUsersViewStore } from '../../store/useUsersViewStore';
+import { useUsersView } from './hooks/useUsersView';
+import { useUsersViewStore } from './store/useUsersViewStore';
 
 const PAGE_SIZE = 2;
 

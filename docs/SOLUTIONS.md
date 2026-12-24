@@ -50,6 +50,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Componentes: `FC<Props>`, tres formas | `architecture.md` § Componentes | 2026-12-23 |
 | Contrato de caja negra y los 5 tipos de componente | `architecture.md` § Tipos de componente | 2026-12-24 |
 | Componentes de app (`components/app`, ≥2 vistas) | `architecture.md` | 2026-12-23 |
+| Ámbito de las piezas: ancestro común más bajo; componente recursivo; bloque como unidad mínima; `src/hooks/`; máx. 10 elementos por carpeta | `architecture.md` § Ámbito | 2026-12-24 |
 | Vistas | `architecture.md` § `views/<feature>/` | 2026-12-23 |
 | `core` espejo del backend, una carpeta por endpoint | `core.md` | 2026-12-23 |
 | `<recurso>` en paths anidados | `core.md` | 2026-12-23 |

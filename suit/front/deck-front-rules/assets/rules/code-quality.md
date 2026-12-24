@@ -37,7 +37,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 ## 5. Cajas negras y librerías
 
 - Una utilidad recibe entradas y devuelve una salida; no lee DOM, almacenamiento, reloj ni variables globales salvo que ese sea su único propósito.
-- **Cada librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`; nunca `utils/`, `helpers/` ni `misc/`.
+- **Cada librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`, en el ámbito que le toca (`architecture.md`); nunca `utils/`, `helpers/` ni `misc/`.
 - Una librería de terceros se esconde tras una función o clase propia con nombre por lo que hace: cambiarla toca un solo archivo.
 - Antes de escribir infraestructura propia, buscar una librería mantenida y liviana; si se descarta, se justifica en `docs/`.
 
