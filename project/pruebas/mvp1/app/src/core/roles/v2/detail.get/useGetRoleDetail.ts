@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ROLES_KEYS } from '../roles.keys';
+import { ROLES_KEYS } from '@core/roles/v2/roles.keys';
 import { getRoleDetail } from './getRoleDetail';
 
 /**

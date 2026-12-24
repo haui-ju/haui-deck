@@ -17,6 +17,7 @@ const SOURCE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const MANIFEST = path.join(".haui-deck", "tooling.json");
 const REQUIRED_DEV_DEPS = ["oxlint", "prettier", "vitest", "oxc-parser", "typescript", "@types/node"];
 const TEMPLATE_SUFFIX = ".tmpl";
+const ALIASES = ["core", "store", "lib", "hooks", "components", "views"];
 
 const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
@@ -80,7 +81,14 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR } = {
   const pkg = readJson(path.join(absRoot, "package.json"));
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = REQUIRED_DEV_DEPS.filter((name) => !(name in declared));
-  return { root: absRoot, results, missing };
+  const tsconfig = path.join(absRoot, "tsconfig.json");
+  const warnings = [];
+  const text = fs.existsSync(tsconfig) ? fs.readFileSync(tsconfig, "utf8") : "";
+  const missingAliases = ALIASES.filter((name) => !text.includes(`"@${name}/*"`));
+  if (missingAliases.length) {
+    warnings.push(`tsconfig.json no define los alias ${missingAliases.map((n) => `@${n}/*`).join(", ")} (en compilerOptions.paths, p. ej. "@core/*": ["./src/core/*"], con el "./"). Las reglas de imports los usan; defínelos también en el bundler y en vitest`);
+  }
+  return { root: absRoot, results, missing, warnings };
 }
 
 function findUp(start, marker) {

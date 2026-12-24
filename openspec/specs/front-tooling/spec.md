@@ -7,7 +7,7 @@ Instalar en un proyecto la configuración de lint y formato y el test de arquite
 ## Requirements
 
 ### Requirement: Instalar plantillas de cumplimiento
-La skill `deck-front-tooling` SHALL copiar `.oxlintrc.json`, `.prettierrc` y `tests/architecture/` al proyecto, registrando hashes y sin pisar archivos editados salvo con `--force`.
+La skill `deck-front-tooling` SHALL copiar `.oxlintrc.json`, `.prettierrc`, `.prettierignore` y `tests/architecture/` al proyecto, registrando hashes y sin pisar archivos editados salvo con `--force`, y SHALL informar en `warnings` los alias de ámbito que `tsconfig.json` no define.
 
 #### Scenario: Primera instalación
 - **WHEN** se ejecuta en un proyecto sin esas configuraciones
@@ -16,6 +16,10 @@ La skill `deck-front-tooling` SHALL copiar `.oxlintrc.json`, `.prettierrc` y `te
 #### Scenario: Archivo editado
 - **WHEN** el usuario editó `.oxlintrc.json`
 - **THEN** el estado es `skipped` y el archivo no cambia
+
+#### Scenario: Sin alias
+- **WHEN** `tsconfig.json` no define `@core/*`
+- **THEN** `warnings` lista los alias que faltan y cómo definirlos
 
 ### Requirement: Lint de las reglas de código
 La plantilla de oxlint SHALL activar `no-ternary`, `no-console`, `max-depth` (2), la prohibición de `any`, `import type` y la detección de ciclos.
@@ -104,11 +108,15 @@ El test de arquitectura SHALL tratar `src/hooks/` como la capa `hooks`, que pued
 - **THEN** el test falla indicando que `hooks` no puede importar de `core`
 
 ### Requirement: Tamaño de carpetas
-El test SHALL fallar si una carpeta de código tiene más de 10 elementos directos (configurable con `ARCH_MAX_ENTRIES`), sin contar `index`, tests, `*.type.ts`, `*.keys.ts` ni la carpeta `core/`.
+El test SHALL imprimir un aviso cuando una carpeta de código tiene más de 10 elementos directos y fallar cuando tiene más de 20 (configurables con `ARCH_WARN_ENTRIES` y `ARCH_MAX_ENTRIES`), sin contar `index`, tests, `*.type.ts`, `*.keys.ts` ni la carpeta `core/`.
 
 #### Scenario: Once componentes en una carpeta
 - **WHEN** `views/c/` tiene 11 archivos de código
-- **THEN** el test falla indicando agrupar por tema o mover cada pieza a su ámbito
+- **THEN** el test pasa e imprime un aviso
+
+#### Scenario: Veintidós elementos
+- **WHEN** `views/w/` tiene 22 archivos de código
+- **THEN** el test falla indicando mover cada pieza a su ámbito o agrupar por tema
 
 ### Requirement: Reglas de bloque
 El test SHALL fallar si un bloque contiene `components/` o `blocks/`, o si un archivo de fuera del componente dueño importa uno de sus bloques.
@@ -127,3 +135,21 @@ El test SHALL fallar si una entrada de `hooks/`, `lib/`, `store/` o `common/` la
 #### Scenario: Hook compartido por dos secciones
 - **WHEN** `views/a/hooks/useShared.ts` lo usan `HeadA` y `MainA`
 - **THEN** el test no reporta violación
+
+### Requirement: Imports sin `../`
+El test de arquitectura SHALL fallar cuando un archivo importa con una ruta que empieza por `../`, indicando usar `./` dentro del componente o el alias del ámbito al cruzar ámbitos, y SHALL resolver los 6 alias de ámbito en las demás pruebas (capas, ámbito, exports).
+
+#### Scenario: Import con ../
+- **WHEN** `views/w/index.tsx` importa `../../lib/zz`
+- **THEN** el test falla señalando archivo, línea y el import
+
+#### Scenario: Capa a través de un alias
+- **WHEN** `components/G/index.tsx` importa `@core/q/v1/l.get/mapQ`
+- **THEN** el test de capas falla indicando que components no puede importar de core
+
+### Requirement: Pruebas obligatorias de mappers y libs
+El test SHALL fallar cuando un mapper (`core/**/map*.ts`) no tiene su prueba en el `__test__/` de su carpeta o una lib (`lib/<nombre>/index.ts`) no tiene al menos una prueba en su `__test__/`, indicando la ruta esperada.
+
+#### Scenario: Mapper sin prueba
+- **WHEN** existe `core/q/v1/l.get/mapQ.ts` sin `core/q/v1/l.get/__test__/mapQ.test.ts`
+- **THEN** el test falla con «falta core/q/v1/l.get/__test__/mapQ.test.ts»

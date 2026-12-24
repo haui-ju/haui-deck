@@ -1,4 +1,4 @@
-import { Api } from '../../../../lib/api';
+import { Api } from '@lib/api';
 import type { UserCreateInput } from './create.type';
 
 /**

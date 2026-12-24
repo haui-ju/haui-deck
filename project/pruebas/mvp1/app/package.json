@@ -6,6 +6,7 @@
     "dev": "vite --port 5199",
     "lint": "oxlint src",
     "format:check": "prettier --check src",
+    "test": "vitest run",
     "test:arch": "vitest run tests/architecture",
     "e2e": "playwright test"
   },

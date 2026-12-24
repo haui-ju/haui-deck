@@ -1,4 +1,4 @@
-import { Api } from '../../../../lib/api';
+import { Api } from '@lib/api';
 import type { UserUpdateInput } from './update.type';
 
 /**

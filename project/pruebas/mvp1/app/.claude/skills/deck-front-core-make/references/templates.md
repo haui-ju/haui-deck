@@ -2,7 +2,7 @@
 
 Código de partida para `deck-front-core-make`. Las reglas (estructura, nombres, qué consume cada capa) están en `core.md` y `code-quality.md` del proyecto; aquí solo hay plantillas y ejemplos. Los services usan la librería `Api` (`lib/api`, plantilla en `assets/lib/api/index.ts.tmpl`; se copia si el proyecto no la tiene). Ajusta los alias al proyecto.
 
-TOC: [Estructura de ejemplo](#estructura-de-ejemplo) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Keys](#keys) · [Index](#index)
+TOC: [Estructura de ejemplo](#estructura-de-ejemplo) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Prueba del mapper](#prueba-del-mapper) · [Keys](#keys) · [Index](#index)
 
 ## Estructura de ejemplo
 
@@ -24,7 +24,7 @@ Si la carpeta resultante ya pertenece a un path distinto (dos padres con un hijo
 ## Service
 
 ```ts
-import { Api } from '../../../../lib/api';
+import { Api } from '@lib/api';
 import mapUsersList from './mapUsersList';
 import type { UsersListInput, UsersListMapped, UsersListOutput } from './list.type';
 
@@ -46,7 +46,7 @@ export const getUsersList = async (params: UsersListInput): Promise<UsersListMap
 
 ```ts
 import { useQuery } from '@tanstack/react-query';
-import { USERS_KEYS } from '../users.keys';
+import { USERS_KEYS } from '@core/users/v2/users.keys';
 import { getUsersList } from './getUsersList';
 import type { UsersListInput } from './list.type';
 
@@ -66,7 +66,7 @@ export const useGetUsersList = (params: UsersListInput) =>
 
 ```ts
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { USERS_KEYS } from '../users.keys';
+import { USERS_KEYS } from '@core/users/v2/users.keys';
 import { createUser } from './createUser';
 
 export const useCreateUser = () => {
@@ -114,6 +114,23 @@ const mapUsersList = (output: UsersListOutput): UsersListMapped => ({
 });
 
 export default mapUsersList;
+```
+
+## Prueba del mapper
+
+Va en el `__test__/` de la carpeta del mapper (regla de pruebas en `code-quality.md`).
+
+```ts
+// core/users/v2/list.get/__test__/mapUsersList.test.ts
+import { describe, expect, it } from 'vitest';
+import mapUsersList from '@core/users/v2/list.get/mapUsersList';
+
+describe('mapUsersList', () => {
+  it('traduce los campos del backend', () => {
+    const mapped = mapUsersList({ data: [{ usuarioId: 1, nombre: 'Ana' }], totalCount: 1 });
+    expect(mapped).toEqual({ items: [{ id: 1, name: 'Ana' }], total: 1 });
+  });
+});
 ```
 
 ## Keys

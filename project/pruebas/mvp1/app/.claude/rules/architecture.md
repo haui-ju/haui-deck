@@ -7,24 +7,73 @@ paths:
 
 # Arquitectura del frontend
 
-## Layout
+## Estructura de ejemplo
 
-Proyecto de una app:
+Un proyecto de una app. Cada línea tiene el motivo al lado; las secciones de abajo desarrollan cada regla.
 
 ```
+.haui-deck/config.json             configuración del deck (design, product y claves de cada suit)
+docs/endpoints/<servicio>/<versión>/…   contratos de los endpoints (OpenAPI → .md); fuente de los tipos de core
+e2e/                               flujos de pantalla con Playwright
+tests/architecture/                test de arquitectura: hace cumplir estas reglas
 src/
-  views/<feature>/     pantallas
-  core/                reflejo del backend (services, queries, tipos, mappers)
-  components/          genéricos: reciben props, no conocen stores ni core
-  components/app/<X>/  de la app: se usan en más de una vista; pueden tener hooks, store y core
-  hooks/               hooks reutilizables usados por 2 o más vistas
-  lib/<nombre>/        cajas negras (clases estáticas)
-  store/               estado global
+  main.tsx                         entrada: monta providers y la app
+  styles/
+    globals.css                    Tailwind (@theme con los tokens --st-*), base y animaciones: el único css general
+    variants/periodo.css           variantes visuales: cambian los tokens (data-theme)
+  hooks/useDebounce.ts             hook usado por 2+ vistas        → Ámbito (proyecto)
+  lib/
+    api/
+      index.ts                     caja negra: clase estática con código (el index NO es solo un barrel)
+      __test__/Api.test.ts         pruebas de la lib, en el __test__/ de su carpeta
+    format/index.ts
+  store/useSessionStore.ts         estado global                   → state-and-data.md
+  core/                            espejo del backend              → core.md
+    users/v2/
+      list.get/                    un endpoint = una carpeta
+        getUsersList.ts            service (HTTP)
+        useGetUsersList.ts         query de React Query
+        mapUsersList.ts            mapper (el archivo se llama como su símbolo)
+        list.type.ts               tipos del contrato
+        __test__/mapUsersList.test.ts   pruebas de la carpeta (un __test__/ por carpeta, no un .test por archivo)
+      create.post/ …
+      users.keys.ts                query keys del recurso
+      index.ts                     API pública (queries y tipos): único barrel permitido
+  components/
+    Button/index.tsx               genérico: solo props, no conoce store ni core
+    form/Input/index.tsx           genéricos agrupados por tema al pasar de 20
+    app/ProductCard/               de app: lo usan 2+ vistas, conoce la app
+      index.tsx
+      hooks/useProductPrice.ts     privado de ProductCard
+      blocks/
+        Stock.tsx                  bloque simple: archivo
+        Price/                     bloque con lo suyo: carpeta
+          index.tsx
+          hooks/useDiscount.ts
+  views/
+    products/                      vista plana (por defecto)
+      index.tsx                    solo compone las secciones de primer nivel
+      DOMAIN.md                    negocio y decisiones; se lee antes de editar
+      dictionary.ts                etiquetas e iconos de enums
+      hooks/ lib/ store/           de la vista: los usan 2+ secciones
+      components/
+        HeaderProducts/            sección de primer nivel
+        MainContentProducts/
+          index.tsx
+          hooks/ store/ lib/       solo de esta sección
+          components/              recursivo: subcomponentes
+            ProductFilters/
+              index.tsx
+              blocks/PriceRange.tsx
+        common/                    componentes usados por 2+ secciones de la vista
+    billing/                       dominio: solo cuando agrupa 2+ vistas
+      invoices/                    cada vista con la misma estructura de arriba
+      payments/
 ```
 
 Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common,ui,styles}` (`core`+`lib`+`store` en `common`, `components` en `ui`). Subpaths en `exports`; nada nuevo solo en el barrel raíz.
 
-### Quién importa de quién
+## Quién importa de quién
 
 | Capa | Puede importar de |
 | --- | --- |
@@ -39,6 +88,28 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 `components` (genéricos) nunca importa de `components/app`.
 
 Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
+
+**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores).
+
+### Imports
+
+`./` solo para lo que vive dentro de la misma carpeta de componente (o el mismo archivo hermano); al cruzar ámbitos se usa el **alias de su ámbito**. Nunca `../`.
+
+Son 6 alias fijos, uno por carpeta de primer nivel de `src/`: `@core/*`, `@store/*`, `@lib/*`, `@hooks/*`, `@components/*` y `@views/*`. No hay un alias por vista: no crecen con el número de vistas.
+
+```tsx
+// dentro de ProductCard/
+import Price from './blocks/Price';
+import { useProductPrice } from './hooks/useProductPrice';
+
+// cruzando ámbitos
+import { Api } from '@lib/api';
+import { useGetUsersList } from '@core/users/v2';
+import Button from '@components/Button';
+import { useShared } from '@views/products/hooks/useShared';   // entre secciones de una misma vista
+```
+
+Así un componente se mueve como una carpeta autónoma y los imports que cruzan ámbitos no se rompen. Los alias se definen en `tsconfig.json` (`"paths": { "@core/*": ["./src/core/*"], … }`, con el `./`), en el bundler y en vitest.
 
 ## Tipos de componente
 
@@ -80,42 +151,19 @@ Un componente se arma con **componentes** (si es grande) y **bloques** (piezas d
 | Componente (sección o subcomponente) | `<Componente>/{hooks,lib,store}/` y `<Componente>/blocks/` | su propio `index.tsx` y 2 o más de sus partes |
 | Bloque | `<Bloque>/{hooks,lib,store}/` | solo ese bloque |
 
-```
-src/
-  hooks/useDebounce.ts                 usado por 2+ vistas
-  lib/format/                          clase estática global
-  store/useSessionStore.ts             estado global
-  components/
-    Button/                            genérico
-    app/ProductCard/                   de app (2+ vistas)
-      index.tsx
-      hooks/useProductPrice.ts         solo lo usa ProductCard
-      blocks/
-        Stock.tsx                      bloque simple (archivo)
-        Price/                         bloque con lo suyo (carpeta)
-          index.tsx
-          hooks/useDiscount.ts
-  views/products/
-    index.tsx
-    hooks/ lib/ store/                 solo de esta vista, usados por 2+ secciones
-    components/
-      MainContentProducts/
-        index.tsx
-        hooks/ store/ lib/             solo de esta sección
-        components/                    recursivo
-          ProductFilters/
-            index.tsx
-            blocks/PriceRange.tsx
-            blocks/BrandPicker.tsx
-```
+Ejemplo completo en «Estructura de ejemplo», arriba.
 
 - Una pieza **sube** cuando la usa un consumidor de otra rama, y **baja** si ya solo la usa una. No se deja arriba lo que se usa abajo.
 - Un store que no es global se reinicia al desmontar su componente (`state-and-data.md`).
-- **Máximo 10 elementos directos por carpeta** de código (archivos y carpetas; no cuentan `index`, tests, `*.type.ts`, `*.keys.ts` ni `core/`). Pasarse es la señal de que hay piezas de ámbitos distintos mezcladas: se agrupan por tema o se mueven a su ámbito.
+- **Tamaño de carpeta:** aviso a los 10 elementos directos y fallo a los 20 (archivos y carpetas de código; no cuentan `index`, tests, `*.type.ts`, `*.keys.ts` ni `core/`). Pasarse es la señal de que hay piezas de ámbitos distintos mezcladas: se mueven a su ámbito, o se agrupan por tema si son del mismo tipo (por ejemplo `components/form/Input`, `components/feedback/Toast` al pasar de 20 genéricos). Un proyecto grande crece en profundidad (`views/<dominio>/<feature>/`), no en anchura.
 
 ## `core/` — espejo del backend
 
 Una carpeta por endpoint bajo `core/<recurso>/<versión>/<acción>.<método>/`. El detalle (estructura, service, query, mapper, keys) está en `core.md`; se carga al editar `core/`.
+
+## `views/`
+
+**Plano por defecto** (`views/<feature>/`). Se agrupa por **dominio** (`views/<dominio>/<feature>/`) solo cuando 2 o más vistas pertenecen al mismo dominio; una vista suelta no crea carpeta de dominio.
 
 ## `views/<feature>/`
 

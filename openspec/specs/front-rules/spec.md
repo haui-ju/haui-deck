@@ -99,3 +99,73 @@ La regla SHALL fijar un máximo de 10 elementos directos por carpeta de código,
 #### Scenario: Carpeta con demasiados elementos
 - **WHEN** una carpeta tiene 11 archivos de código
 - **THEN** la regla indica agrupar por tema o mover cada pieza a su ámbito
+
+### Requirement: Estilo de imports
+La regla de arquitectura SHALL establecer `./` para lo que vive dentro de la misma carpeta de componente y, al cruzar ámbitos, uno de 6 alias fijos por ámbito (`@core`, `@store`, `@lib`, `@hooks`, `@components`, `@views`), sin alias por vista, y prohibir `../`, con ejemplo de cada caso.
+
+#### Scenario: Import entre ámbitos
+- **WHEN** un componente importa `lib/api`
+- **THEN** la regla indica `@lib/api` y no una ruta con `../`
+
+### Requirement: Política de pruebas
+`code-quality.md` SHALL fijar que los tests viven junto al código en un `__test__/` por carpeta (no un archivo de test por archivo), que son obligatorios para mappers, libs y hooks con lógica, y que los flujos de pantalla se cubren con Playwright.
+
+#### Scenario: Ruta de la prueba de un mapper
+- **WHEN** existe `src/core/users/v2/list.get/mapUsersList.ts`
+- **THEN** su prueba está en `src/core/users/v2/list.get/__test__/mapUsersList.test.ts`
+
+### Requirement: Validación con Zod
+`code-quality.md` SHALL limitar la validación con Zod a las entradas del usuario y del entorno (formularios, parámetros de URL, `localStorage`, variables de entorno) y a APIs de terceros, y establecer que las respuestas del backend propio se tipan desde el `.md` del endpoint sin validarse en ejecución.
+
+#### Scenario: Respuesta del backend propio
+- **WHEN** un service consume un endpoint del backend propio
+- **THEN** la respuesta se tipa con `Output` y no se parsea con Zod
+
+### Requirement: Tamaño de carpeta con aviso y fallo
+La regla SHALL fijar un aviso a los 10 elementos directos y un fallo a los 20, y establecer que se agrupa por tema solo si son del mismo tipo.
+
+#### Scenario: Carpeta de 12 elementos
+- **WHEN** una carpeta tiene 12 elementos directos de código
+- **THEN** la regla la trata como aviso y no como fallo
+
+### Requirement: Estructura de ejemplo al inicio
+`architecture.md` SHALL comenzar con una estructura de ejemplo anotada de un proyecto completo, con el motivo de cada carpeta o archivo clave, y SHALL ser el único árbol de ejemplo del documento.
+
+#### Scenario: Primer contenido
+- **WHEN** se abre `architecture.md`
+- **THEN** la primera sección es «Estructura de ejemplo» con el árbol anotado
+
+### Requirement: Vistas planas o por dominio
+La regla SHALL establecer que las vistas son planas por defecto y se agrupan por dominio solo cuando 2 o más vistas pertenecen al mismo dominio.
+
+#### Scenario: Una vista suelta
+- **WHEN** un dominio tiene una sola vista
+- **THEN** la vista vive en `views/<feature>/` sin carpeta de dominio
+
+### Requirement: El index lleva código
+La regla SHALL establecer que `index` contiene el código de su componente o lib y que solo es barrel en `core/<recurso>/<versión>/` y en colecciones de piezas independientes.
+
+#### Scenario: Lib
+- **WHEN** existe `lib/api/index.ts`
+- **THEN** contiene la clase `Api` y no solo reexportaciones
+
+### Requirement: Esquemas de formulario
+`code-quality.md` SHALL fijar que el esquema Zod de un formulario vive en `schema.ts` junto al componente, exporta `schema` y su tipo inferido.
+
+#### Scenario: Formulario con esquema
+- **WHEN** un componente tiene un formulario validado
+- **THEN** su esquema está en `schema.ts` en la carpeta del componente
+
+### Requirement: Libs de piezas independientes
+`code-quality.md` SHALL establecer que una librería de piezas independientes (los validadores) tiene un archivo por pieza con su nombre y un `index.ts` que las reexporta, y que las demás libs propias son clases estáticas.
+
+#### Scenario: Validadores
+- **WHEN** existen `lib/validate/email.ts` y `lib/validate/phone.ts`
+- **THEN** se importan con `import { email, phone } from '@lib/validate'` y el bundler descarta los no usados
+
+### Requirement: Estilos en un CSS general
+La estructura de ejemplo SHALL mostrar `src/styles/globals.css` (Tailwind, tokens y base) y `src/styles/variants/<nombre>.css` como único lugar de CSS general, sin un CSS por componente.
+
+#### Scenario: Variante visual
+- **WHEN** se agrega la variante `periodo`
+- **THEN** vive en `src/styles/variants/periodo.css` y cambia los tokens

@@ -45,12 +45,22 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Simplicidad: sin ternarios, sin cadenas `if/else if` | `code-quality.md` §4 | 2026-12-23 |
 | Librerías propias como clases estáticas | `code-quality.md` §5 | 2026-12-23 |
 | Idioma | `code-quality.md` §7 | 2026-12-23 |
-| Herramientas que hacen cumplir cada regla | `code-quality.md` §9, skill `deck-front-tooling` | 2026-12-23 |
+| Herramientas que hacen cumplir cada regla | `code-quality.md` §10, skill `deck-front-tooling` | 2026-12-23 |
 | Layout, capas e imports | `architecture.md` | 2026-12-23 |
 | Componentes: `FC<Props>`, tres formas | `architecture.md` § Componentes | 2026-12-23 |
 | Contrato de caja negra y los 5 tipos de componente | `architecture.md` § Tipos de componente | 2026-12-24 |
 | Componentes de app (`components/app`, ≥2 vistas) | `architecture.md` | 2026-12-23 |
-| Ámbito de las piezas: ancestro común más bajo; componente recursivo; bloque como unidad mínima; `src/hooks/`; máx. 10 elementos por carpeta | `architecture.md` § Ámbito | 2026-12-24 |
+| Ámbito de las piezas: ancestro común más bajo; componente recursivo; bloque como unidad mínima; `src/hooks/` | `architecture.md` § Ámbito | 2026-12-24 |
+| Tamaño de carpeta: aviso a 10, fallo a 20; agrupar por tema solo si son del mismo tipo | `architecture.md` § Ámbito | 2026-12-24 |
+| Estructura de ejemplo al inicio de `architecture.md` (anotada, un solo árbol) | `architecture.md` § Estructura de ejemplo | 2026-12-24 |
+| Vistas: planas por defecto; por dominio solo si 2+ vistas lo comparten | `architecture.md` § `views/` | 2026-12-24 |
+| `index` lleva código; barrel solo en `core/<recurso>/<versión>/` y colecciones de piezas independientes | `architecture.md` § Imports | 2026-12-24 |
+| `// TODO: …` se queda (decisión de Fer) | `code-quality.md` §1 | 2026-12-24 |
+| Esquemas Zod de formulario en `schema.ts` junto al componente | `code-quality.md` §6 | 2026-12-24 |
+| Imports: `./` dentro del componente, 6 alias fijos por ámbito (`@core`, `@store`, `@lib`, `@hooks`, `@components`, `@views`), nunca `../`, sin alias por vista | `architecture.md` § Imports | 2026-12-24 |
+| Zod solo en entradas del usuario y del entorno; respuestas del backend propio solo tipadas | `code-quality.md` §6 | 2026-12-24 |
+| Pruebas junto al código en un `__test__/` por carpeta; obligatorias en mappers, libs y hooks con lógica | `code-quality.md` §8 | 2026-12-24 |
+| Validadores: un archivo por pieza + `index.ts` que reexporta (excepción a «libs como clases») | `code-quality.md` §5 | 2026-12-24 |
 | Vistas | `architecture.md` § `views/<feature>/` | 2026-12-23 |
 | `core` espejo del backend, una carpeta por endpoint | `core.md` | 2026-12-23 |
 | `<recurso>` en paths anidados | `core.md` | 2026-12-23 |
@@ -70,8 +80,9 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | --- | --- |
 | Variantes visuales | `base` + variantes (p. ej. `periodo`): tokens CSS **y** estilos de componente |
 | Tokens CSS | Prefijo `--st-*` |
+| Estilos | Tailwind en el JSX; un solo CSS general en `src/styles/` (`globals.css` con tokens y base, `variants/<nombre>.css`); sin CSS por componente (2026-12-24) |
 
 ## Preguntas abiertas
 
-- ¿`// TODO` se queda o los pendientes van solo a `docs/ROADMAP.md`?
+- Estándar de i18n (F2.10): propuesta con código pendiente de aprobación de Fer.
 - Reglas de rupert de patrones de UI (Toast en mutaciones, Dialog, skeleton/empty/error, KPIs, búsqueda, copy) por traer (F2.9).

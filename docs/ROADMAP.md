@@ -17,7 +17,7 @@
 | MVP | Nombre | Objetivo en una frase | Depende de | Características |
 | --- | --- | --- | --- | --- |
 | 1 | Front: código y endpoints | Un proyecto nuevo recibe tus reglas de código y el flujo de endpoints con dos comandos | Nada | F1.1–F1.17 |
-| 2 | Front: UI base | `/deck-add button` instala un componente con tokens `--st-*`, Tailwind y shadcn, en `base` o `periodo` | MVP1 | F2.1–F2.9 |
+| 2 | Front: UI base | `/deck-add button` instala un componente con tokens `--st-*`, Tailwind y shadcn, en `base` o `periodo` | MVP1 | F2.1–F2.11 |
 | 3 | Diseño y UX | Las reglas de sensación, movimiento y accesibilidad se aplican, se auditan y se prueban en navegador | MVP2 | F3.1–F3.7 |
 | 4 | Librerías y variantes | Tus librerías reutilizables y las diferencias de Next y Preact, en un solo lugar | MVP2 | F4.1–F4.8 |
 | 5 | Back, infra, hooks y plugins | Las mismas reglas para tus backends, Docker, AWS, hooks y MCP | MVP1 | F5.1–F5.7 |
@@ -47,7 +47,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
 | F1.11 | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; `pending`, `uncovered`, `find` | ✅ |
 | F1.12 | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core | ✅ |
-| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), ámbito de hooks/lib/store/común, reglas de bloque, máx. 10 elementos por carpeta, falla si no hay código | ✅ |
+| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), ámbito de hooks/lib/store/común, reglas de bloque, tamaño de carpeta (aviso a 10, fallo a 20), imports `./` y `@/`, pruebas obligatorias de mappers y libs (en `__test__/` por carpeta), falla si no hay código | ✅ |
 | F1.14 | Plantillas de lint y formato | `.oxlintrc.json` (no-ternary, no-console, max-depth, any, ciclos) y `.prettierrc` | ✅ |
 | F1.15 | Regla de `<recurso>` en paths anidados | Último segmento estático antes del parámetro final; sin `company/{id}` | ✅ |
 | F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |
@@ -64,7 +64,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | ID | Característica | Qué hace | Estado |
 | --- | --- | --- | --- |
 | F2.1 | Tokens CSS `--st-*` | Colores, radios, sombras, tipografía, espaciado y movimiento | ⬜ |
-| F2.2 | Config de Tailwind | Tema enlazado a los tokens | ⬜ |
+| F2.2 | Config de Tailwind | `src/styles/globals.css` con Tailwind y los tokens; variantes en `src/styles/variants/` | ⬜ |
 | F2.3 | Config de shadcn | `components.json` y utilidades (`cn`) | ⬜ |
 | F2.4 | `/deck-add` | Copia un componente del deck (`base` o variante) al proyecto | ⬜ |
 | F2.5 | Variante `base` | Componentes normales: Button, Input, Select, Card, Dialog, Toast, Tooltip | ⬜ |
@@ -72,6 +72,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F2.7 | Componente `Text` | Tipografía solo con `Text.*`, jerarquía de pesos y HTML semántico | ⬜ |
 | F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
 | F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
+| F2.10 | i18n opcional | Config `libs.i18n: { locales, main }` en `.haui-deck/config.json`; un diccionario por ámbito (`<ámbito>/i18n/<locale>.locale.*`) donde el idioma principal es la fuente y `useT` lo consume: inserción de valores, selección por valor y reglas numéricas, sin `if` ni ternarios en el render (propuesta pendiente de aprobación) | ⬜ |
+| F2.11 | `/deck-front-i18n` | Genera y mantiene los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas, valida que se conserven los `{valores}` y respeta las ediciones manuales (propuesta pendiente de aprobación) | ⬜ |
 
 **Criterio de salida:** `/deck-add button` copia Button con sus tokens a un proyecto limpio; cambiar a `periodo` cambia el look sin tocar el código del componente de la vista; el test de arquitectura sigue en verde.
 
@@ -105,6 +107,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.6 | `/deck-add-lib` | Copia una plantilla de librería al `lib/` del proyecto | ⬜ |
 | F4.7 | Variante Next.js | Reglas y diferencias de rutas, server/client, datos | ⬜ |
 | F4.8 | Variante Preact | Diferencias de zustand, compat y tamaño | ⬜ |
+| F4.9 | Validadores reutilizables | `lib/validate`: un archivo por validador (correo, teléfono…) con Zod y un `index.ts` que los reexporta; se importa solo lo que se usa | ⬜ |
 
 **Criterio de salida:** `/deck-add-lib arrow` deja la librería lista tras su clase estática en `project/example`, con su prueba.
 

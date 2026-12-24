@@ -150,9 +150,12 @@ export const importedWorkspaceRoots = (files: SourceFile[]): Set<string> => {
 
 export const isEntry = (relative: string) => ENTRY_FILES.test(relative);
 
+const ALIAS = /^@(core|store|lib|hooks|components|views)\/(.+)$/;
+
 export function resolveImport(from: SourceFile, specifier: string): string | null {
-  const base = specifier.startsWith('@/')
-    ? path.join(from.root, specifier.slice(2))
+  const alias = specifier.match(ALIAS);
+  const base = alias
+    ? path.join(from.root, alias[1], alias[2])
     : specifier.startsWith('.')
       ? path.resolve(path.dirname(from.file), specifier)
       : null;

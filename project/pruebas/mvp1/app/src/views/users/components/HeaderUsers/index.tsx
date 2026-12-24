@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { FC } from 'react';
-import Button from '../../../../components/Button';
-import { useCreateUser } from '../../../../core/users/v2';
+import Button from '@components/Button';
+import { useCreateUser } from '@core/users/v2';
 import NameField from './blocks/NameField';
 
 /**

@@ -37,7 +37,8 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 ## 5. Cajas negras y librerías
 
 - Una utilidad recibe entradas y devuelve una salida; no lee DOM, almacenamiento, reloj ni variables globales salvo que ese sea su único propósito.
-- **Cada librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`, en el ámbito que le toca (`architecture.md`); nunca `utils/`, `helpers/` ni `misc/`.
+- **Una librería de piezas independientes** (los validadores: correo, teléfono…) es un archivo por pieza con su nombre (`email.ts` exporta `email`) y un `index.ts` que las reexporta, para importar solo lo que se usa.
+- **Cada otra librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`, en el ámbito que le toca (`architecture.md`); nunca `utils/`, `helpers/` ni `misc/`.
 - Una librería de terceros se esconde tras una función o clase propia con nombre por lo que hace: cambiarla toca un solo archivo.
 - Antes de escribir infraestructura propia, buscar una librería mantenida y liviana; si se descarta, se justifica en `docs/`.
 
@@ -45,7 +46,8 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 
 - `strict`; prohibido `any` (usar `unknown` y acotar). `import type` para lo que solo es tipo.
 - `interface` para formas de objetos y props; `type` para uniones, alias y mapped types.
-- Validar con Zod en los bordes (HTTP, archivos, entorno); dentro del código se confía en los tipos.
+- Los esquemas Zod de un formulario viven en `schema.ts` junto al componente (como `columns.tsx` en una tabla): exporta `schema` y su tipo (`export type FormValues = z.infer<typeof schema>`).
+- Validar con Zod las **entradas** que el tipado no garantiza: formularios, parámetros de URL, `localStorage` y variables de entorno. Las respuestas del backend propio se tipan desde el `.md` del endpoint y no se validan en ejecución; solo las de APIs de terceros.
 
 ## 7. Nombres e idioma
 
@@ -57,16 +59,22 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 
 - Nombres que dicen qué es o qué hace; sin abreviaturas crípticas.
 
-## 8. Higiene
+## 8. Pruebas
+
+- Los tests viven **junto al código, en un `__test__/` por carpeta** (la del endpoint, la lib, el componente), no un `.test` al lado de cada archivo: `core/users/v2/list.get/__test__/mapUsersList.test.ts`. Se importan con el alias del ámbito como el resto del código. `tests/architecture/` (raíz) es del tooling.
+- **Obligatorias:** mappers, libs (clases estáticas) y hooks con lógica. Los flujos de pantalla se cubren con Playwright (`e2e/`).
+- Prueban comportamiento observable, no detalles internos; sin esperas fijas cuando se puede esperar una condición.
+
+## 9. Higiene
 
 - Sin imports, variables, exports, props ni acciones de store sin uso. Borrar en vez de comentar.
 - Sin archivos huérfanos (confirmar con búsqueda antes de borrar).
 
-## 9. Qué comprueba cada herramienta
+## 10. Qué comprueba cada herramienta
 
 | Regla | Herramienta |
 | --- | --- |
 | `no-console`, `no-ternary`, `max-depth`, `any`, `import type`, ciclos | `oxlint` |
-| Sin comentarios, un símbolo por archivo, exports con consumidor, capas | Test de arquitectura (`vitest`) |
+| Sin comentarios, un símbolo por archivo, exports con consumidor, capas, ámbito de las piezas, tamaño de carpeta, imports `./` y `@/`, pruebas de mappers y libs en `__test__/` | Test de arquitectura (`vitest`) |
 | Formato | `prettier` |
 | Carpetas por tema, cajas negras | Revisión a mano |

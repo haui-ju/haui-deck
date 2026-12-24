@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { USERS_KEYS } from '../users.keys';
+import { USERS_KEYS } from '@core/users/v2/users.keys';
 import { getUserDetail } from './getUserDetail';
 
 /**

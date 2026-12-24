@@ -6,7 +6,7 @@
       "sourceType": "local"
     },
     "deck-front-core-make": {
-      "computedHash": "671016040ce18288e7fed02f8ae1df0071fda2ab2301ed35e1c158bebf677347",
+      "computedHash": "ce8cdc6894667106123cd79c2f5cf74355a99c02ca263063557c33b1de6bbd9f",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
@@ -26,12 +26,12 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "5bfc11ad7bf547648173bff5617170931f7b8ac47da5efd47b98f199e15ff486",
+      "computedHash": "28009c861fbebdd711932a5a0a923708688525a9de34d393684990cd1119200c",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "f6020f41abf2603defd7a1a1e3e4023e704cb3e6e6241201dd3a052e09f1d1e1",
+      "computedHash": "ebf5c91a7fd7700ed7ec749ff49ee90a8cd96d66f16739fa17419daf2fd41353",
       "source": "../../../../suit/front",
       "sourceType": "local"
     }

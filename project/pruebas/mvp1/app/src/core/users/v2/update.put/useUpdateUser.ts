@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { USERS_KEYS } from '../users.keys';
+import { USERS_KEYS } from '@core/users/v2/users.keys';
 import type { UserUpdateInput } from './update.type';
 import { updateUser } from './updateUser';
 

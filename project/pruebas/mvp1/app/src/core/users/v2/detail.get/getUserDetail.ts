@@ -1,4 +1,4 @@
-import { Api } from '../../../../lib/api';
+import { Api } from '@lib/api';
 import mapUserDetail from './mapUserDetail';
 import type { UserDetailMapped, UserDetailOutput } from './detail.type';
 

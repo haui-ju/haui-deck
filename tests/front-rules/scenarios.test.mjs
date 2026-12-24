@@ -238,6 +238,16 @@ test("S3 el tooling no pisa lo editado y respeta --force", () => {
   assert.equal(json(run(TOOLING, ["--force"], root)).results[".oxlintrc.json"], "updated");
 });
 
+test("S3 el tooling avisa de los alias de ámbito que faltan en tsconfig", () => {
+  const root = project({ "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@core/*": ["./src/core/*"] } } }) });
+  const [warning] = json(run(TOOLING, [], root)).warnings;
+  assert.match(warning, /@store\/\*, @lib\/\*, @hooks\/\*, @components\/\*, @views\/\*/);
+  assert.ok(!warning.includes("@core/*,"));
+  const all = ["core", "store", "lib", "hooks", "components", "views"].map((n) => `"@${n}/*": ["./src/${n}/*"]`).join(",");
+  const ok = project({ "tsconfig.json": `{ "compilerOptions": { "paths": { ${all} } } }` });
+  assert.deepEqual(json(run(TOOLING, [], ok)).warnings, []);
+});
+
 test("S3 ninguna skill contiene tests ni .ts/.tsx sin sufijo .tmpl", () => {
   const dir = path.join(repo, "suit");
   const files = execFileSync("find", [dir, "-type", "f"], { encoding: "utf8" }).split("\n").filter(Boolean);
