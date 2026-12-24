@@ -49,6 +49,7 @@ Fuentes: pickprompt, see-it-grab, rupert.
 | DOMAIN.md | En vistas y en recursos de core; un hook bloquea editar hasta leerlo |
 | `/deck-core-init` | Config (`paths`) + reglas de lectura + hooks (domain-first, refresh-index) |
 | Cumplimiento automático | `deck-front-tooling` copia `.oxlintrc.json`, `.prettierrc` y un test de arquitectura (vitest + `oxc-parser`); las plantillas viajan como `*.tmpl` para que ninguna herramienta del proyecto las recoja |
+| Tipos de componente | Todo componente es una caja negra (contrato = props de entrada y lo que pinta o devuelve). 5 tipos por alcance: genérico, de app, común, de vista, de sección (2026-12-24) |
 | Componentes de app | `components/app/<Nombre>/`: conocen la app (hooks, store, `core`), agrupan genéricos y se usan en ≥2 vistas; con 1 sola vista viven en `views/<feature>/components/`. El test de arquitectura lo comprueba (2026-12-23) |
 | Nombres de archivo | El archivo se llama como su símbolo: `mapUsersList.ts`, `useUsersViewStore.ts`; solo `*.type.ts` y `*.keys.ts` llevan nombre de rol |
 | Hooks | Comando protegido (`if [ -f … ]; then node …; fi`) y migración automática del formato anterior |

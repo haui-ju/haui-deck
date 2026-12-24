@@ -36,7 +36,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | ID | Característica | Qué hace | Estado |
 | --- | --- | --- | --- |
 | F1.1 | Regla `code-quality` | Comentarios, ternarios, un símbolo por archivo, cajas negras, TypeScript, idioma, higiene | ✅ |
-| F1.2 | Regla `architecture` | Layout `src/{views,core,components,lib,store}` + `components/app` (componentes de app usados en ≥2 vistas), capas, vistas, componentes `FC<Props>` | ✅ |
+| F1.2 | Regla `architecture` | Layout `src/{views,core,components,lib,store}` + `components/app` (componentes de app usados en ≥2 vistas), capas, vistas, componentes `FC<Props>` y glosario de 5 tipos con contrato de caja negra | ✅ |
 | F1.3 | Regla `state-and-data` | zustand + React Query, lectura al nivel más bajo, reset al desmontar | ✅ |
 | F1.4 | Regla `commits` | Conventional Commits + gitmoji; Claude no toca git | ✅ |
 | F1.5 | Regla `core` | Un endpoint = una carpeta `<recurso>/<versión>/<acción>.<método>/` | ✅ |
