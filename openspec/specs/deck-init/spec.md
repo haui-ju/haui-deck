@@ -1,4 +1,4 @@
-# deck-init Specification
+# deck-core-init Specification
 
 ## Purpose
 

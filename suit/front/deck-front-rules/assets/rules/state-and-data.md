@@ -1,0 +1,21 @@
+---
+paths:
+  - 'src/**/*.{ts,tsx}'
+  - 'apps/**/src/**/*.{ts,tsx}'
+  - 'packages/**/src/**/*.{ts,tsx}'
+---
+
+# Estado y datos
+
+| Necesidad | Herramienta |
+| --- | --- |
+| Datos del servidor | React Query, siempre; vive en `core/` |
+| Estado compartido entre componentes (vista o global) | zustand (`create`); `persist` si debe sobrevivir |
+| Colecciones grandes o actualizaciones profundas frecuentes | zustand + `immer` |
+| Estado local de un componente | `useState` |
+
+- Un store por archivo, sin slices y sin Context para estado de negocio. El store guarda estado y solo las acciones que únicamente lo asignan; lo que mueve más de un store es una función aparte.
+- **Lectura al nivel más bajo:** cada componente lee del store con `useStore(selector)` estrecho; no se pasan valores del store por props a través de padres.
+- **Reset al desmontar (hard):** todo store de vista expone `reset()` que restaura los valores iniciales (compartiendo `getInitialData()` con la creación) y el hook de orquestación lo llama en el cleanup de un `useEffect`, desde una sección de primer nivel, nunca desde el `index.tsx` de la vista. No aplica a stores globales (usuario, tema, sidebar).
+- **Query → store:** si los datos de una query los usan varios hijos, un hook `use<Feature>View` llamado una vez desde una sección escribe el resultado ya mapeado en el store; los hijos leen con selectores estrechos.
+- Acceso HTTP solo desde `core/*.service.ts`; las vistas nunca llaman a `axios`/`fetch`.

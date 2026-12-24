@@ -1,0 +1,33 @@
+---
+name: deck-front-endpoint-doc
+description: >-
+  Generates the contract document of backend endpoints (Markdown) from an
+  OpenAPI/Swagger spec into docs/endpoints/<service>/<version>/…, the SSOT for
+  building core code. Works with Nest, FastAPI, Hono, Express and Django specs.
+  Use when the user runs /deck-front-endpoint-doc or gives a Swagger URL plus one or
+  more API paths to document.
+disable-model-invocation: true
+argument-hint: "<swagger-url> <service> <path> [path ...]"
+allowed-tools: Bash(node *make-endpoint-doc.mjs*), Bash(node *index-endpoints.mjs*), Read
+---
+
+# Deck endpoint doc
+
+## Instructions
+
+1. Argumentos: URL del spec (o UI de Swagger, o archivo local), nombre del servicio y uno o más paths exactos del spec. Si falta el servicio, pregunta; no lo adivines.
+2. Ejecuta desde la raíz del proyecto, con el path entre comillas simples:
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/make-endpoint-doc.mjs" --url <url> --service <servicio> --endpoint '/v2/users/{id}' [--method get,put]
+```
+
+3. Sin `--method` genera todos los verbos del path. Con `--dry-run` no escribe.
+4. Si `notFound` no está vacío: el path no coincide letra por letra con `paths` del spec (nombres de `{param}` incluidos). Revisa el spec; no inventes el path.
+5. Lee un `.md` generado y comprueba: los GET no traen Body; hay tabla y ejemplo de respuesta; los esquemas aparecen.
+6. Si existe `deck-front-endpoint-index`, corre su `index-endpoints.mjs` para actualizar `index.yml` y `pending.yml`.
+7. Responde con la lista de archivos escritos.
+
+Ruta de salida: `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md`. Una versión por carpeta; un endpoint en v1 y v2 tiene un archivo en cada una. Path sin versión → `unversioned`. Los `{param}` conservan sus llaves.
+
+No escribas docs a mano si el script puede leer el spec. No implementes `core` (eso es `/deck-front-core-make`).

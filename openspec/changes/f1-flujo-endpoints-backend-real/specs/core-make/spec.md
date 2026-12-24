@@ -22,5 +22,5 @@ Las plantillas de service SHALL usar la librería `lib/api` del proyecto y la sk
 El flujo SHALL completarse sobre un OpenAPI real: documento generado, carpeta de core creada, y el endpoint ausente de `pending`.
 
 #### Scenario: Corrida real
-- **WHEN** se ejecutan `/deck-endpoint-doc` y `/deck-core-make` sobre un endpoint del backend real en `project/example`
+- **WHEN** se ejecutan `/deck-front-endpoint-doc` y `/deck-front-core-make` sobre un endpoint del backend real en `project/example`
 - **THEN** `endpoint-find --pending` no lista ese endpoint

@@ -2,7 +2,7 @@
 
 ## Contexto / Impeccable
 
-- [ ] Post-install automático si el CLI de skills lo soporta algún día (hoy: `/deck-init` manual)
+- [ ] Post-install automático si el CLI de skills lo soporta algún día (hoy: `/deck-core-init` manual)
 - [ ] Wrapper Impeccable
 - [ ] Skill que genere/actualice DESIGN.md desde código
 - [ ] Índice opcional `.haui-deck/index/*` (no obligatorio)

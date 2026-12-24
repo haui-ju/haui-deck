@@ -1,26 +1,26 @@
 {
-  "version": 1,
   "skills": {
-    "deck-init": {
-      "source": "./suit/design",
-      "sourceType": "local",
-      "computedHash": "162425e02382a58ef7ba4d6ae6232a7b3baf849b4a5b57a3ed9f7e2907902d3d"
+    "deck-core-init": {
+      "computedHash": "2ff3f0759c3a64db12190b01d969123e944d0cb302bfecb34781666844f4e8ab",
+      "source": "./suit/core",
+      "sourceType": "local"
     },
-    "deck-make-button": {
+    "deck-design-make-button": {
+      "computedHash": "01e1f70fe4a411ee03f9c74b7e06338b9c4227f4a53733dbb87dcd3599c56e7a",
       "source": "./suit/design",
-      "sourceType": "local",
-      "computedHash": "ec5ddc6a7e54a3f5b7e68380cfe57211a71b5dbc8ba112cb281a5631a009da47"
+      "sourceType": "local"
     },
-    "review-skill": {
+    "deck-meta-review-skill": {
+      "computedHash": "71a4e665ede95580f70e3eca0bd9134d654baac5ddd90aed82a32f03553e2d80",
       "source": "./suit/meta",
-      "sourceType": "local",
-      "computedHash": "f11dc41e1f0d9bf3fd4d7f39a05927cec9c8b4045224e9b16e9021cfb2f377b7"
+      "sourceType": "local"
     },
     "skill-creator": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/skill-creator/SKILL.md",
-      "computedHash": "5ea13a6d9f0d4bb694405d79acd00cadec0d21bb138c4dd10fcf3c500cb835c2"
+      "source": "anthropics/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -1,0 +1,72 @@
+# Código limpio — reglas obligatorias
+
+Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al usuario antes de saltársela; no se rompe en silencio.
+
+## 1. Comentarios y documentación
+
+- Prohibidos `//`, `/* */` y código comentado en lógica, JSX, tipos e imports.
+- Permitido: `// TODO: <qué falta>` y directivas de herramientas (`// @ts-expect-error`, `// oxlint-disable…`, `// prettier-ignore`).
+- El porqué de una decisión va en `docs/`, no en el código.
+- JSDoc **en español**, uno por archivo, sobre el símbolo principal público (componentes de `components/`, hooks compartidos, clases de `lib/`, services de `core/`).
+  - Nunca sobre `interface`, `type` ni sus miembros: las props se documentan con `@param` del componente.
+  - Párrafo inicial de 1–2 frases; un `@param` por prop en el orden de la desestructuración, formato `` `tipo`. qué hace ``; `@example` solo para flujos no obvios.
+  - Sin `@default`: se dicen los valores aceptados. Sin JSDoc que repita el nombre del símbolo.
+- Sin `console.log/debug/info`. Se permiten `console.error` y `console.warn`.
+
+## 2. Un símbolo principal por archivo
+
+- Símbolo principal = componente, hook, función, clase o store. Tipos y constantes `MAYUSCULAS_CON_GUION_BAJO` no cuentan.
+- El nombre del archivo es el del símbolo (excepción: `index.tsx` de la carpeta de un componente o de una lib).
+- Un export lo importa otro archivo; si solo se usa dentro del suyo, no se exporta.
+
+## 3. Cero duplicación
+
+- Dos bloques iguales → una función; tres usos de un literal → una constante.
+- Se extrae al segundo uso real, nunca por anticipado.
+
+## 4. Simplicidad
+
+- **Prohibidos todos los ternarios** (`a ? b : c`). En JSX se usa `&&` con un booleano junto al nodo; para valores, objeto de búsqueda, `??`, `||` o `if` con retorno temprano.
+- Carga vs contenido del mismo bloque: retorno temprano con el skeleton, no `&&` cruzados.
+- Retornos tempranos en vez de `else`; máximo 2 niveles de anidamiento.
+- Sin cadenas `if / else if`: un `Record` que mapea clave → manejador o valor.
+- Funciones pequeñas con una sola responsabilidad. Sin helpers ni wrappers que solo esconden una línea.
+- Un valor que usa un solo archivo se queda en ese archivo (no `constants.ts` ni `utils.ts` para un único consumidor).
+- Sin `await` en bucles cuando las operaciones son independientes.
+
+## 5. Cajas negras y librerías
+
+- Una utilidad recibe entradas y devuelve una salida; no lee DOM, almacenamiento, reloj ni variables globales salvo que ese sea su único propósito.
+- **Cada librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`; nunca `utils/`, `helpers/` ni `misc/`.
+- Una librería de terceros se esconde tras una función o clase propia con nombre por lo que hace: cambiarla toca un solo archivo.
+- Antes de escribir infraestructura propia, buscar una librería mantenida y liviana; si se descarta, se justifica en `docs/`.
+
+## 6. TypeScript
+
+- `strict`; prohibido `any` (usar `unknown` y acotar). `import type` para lo que solo es tipo.
+- `interface` para formas de objetos y props; `type` para uniones, alias y mapped types.
+- Validar con Zod en los bordes (HTTP, archivos, entorno); dentro del código se confía en los tipos.
+
+## 7. Nombres e idioma
+
+| Qué | Idioma |
+| --- | --- |
+| Código, archivos, carpetas, docs creados en el repo | Inglés (aunque el pedido venga en español: «rutas.md» → `routes.md`) |
+| Texto que ve el usuario | Español |
+| JSDoc | Español |
+
+- Nombres que dicen qué es o qué hace; sin abreviaturas crípticas.
+
+## 8. Higiene
+
+- Sin imports, variables, exports, props ni acciones de store sin uso. Borrar en vez de comentar.
+- Sin archivos huérfanos (confirmar con búsqueda antes de borrar).
+
+## 9. Qué comprueba cada herramienta
+
+| Regla | Herramienta |
+| --- | --- |
+| `no-console`, `no-ternary`, `max-depth`, `any`, `import type`, ciclos | `oxlint` |
+| Sin comentarios, un símbolo por archivo, exports con consumidor, capas | Test de arquitectura (`vitest`) |
+| Formato | `prettier` |
+| Carpetas por tema, cajas negras | Revisión a mano |

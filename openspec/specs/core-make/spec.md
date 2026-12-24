@@ -14,11 +14,11 @@ La skill SHALL crear `core/<recurso>/<versión>/<acción>.<método>/` con servic
 - **THEN** se crean `list.get/getUsersList.ts`, `useGetUsersList.ts`, `list.type.ts` y `list.mapper.ts`
 
 ### Requirement: El doc es el contrato
-La skill MUST NOT inventar campos que no estén en el documento del endpoint y SHALL detenerse con `Ejecuta /deck-endpoint-doc` si el documento no existe.
+La skill MUST NOT inventar campos que no estén en el documento del endpoint y SHALL detenerse con `Ejecuta /deck-front-endpoint-doc` si el documento no existe.
 
 #### Scenario: Doc inexistente
 - **WHEN** no existe el `.md` del endpoint
-- **THEN** responde `Ejecuta /deck-endpoint-doc` y no crea archivos
+- **THEN** responde `Ejecuta /deck-front-endpoint-doc` y no crea archivos
 
 ### Requirement: Path literal en el service
 El service SHALL llamar `api.<método>` con el path literal incluida la versión, para que el índice lo trace.
