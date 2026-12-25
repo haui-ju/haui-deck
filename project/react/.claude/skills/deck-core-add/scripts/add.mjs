@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mueve una librería del catálogo del deck (suit/libs/<nombre>/) al proyecto.
+ * Mueve una librería del catálogo del deck (project/libs, manifiesto catalog/<nombre>.json) al proyecto.
  *
  *   list                       librerías disponibles
  *   plan <lib>                 qué archivos se copiarían y qué dependencias faltan; no escribe nada
@@ -9,7 +9,7 @@
  *
  * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --force
  * plan y apply exigen que las rutas de .haui-deck/config.yaml (paths) estén aprobadas; src/lib/x del catálogo va a paths.lib, src/hooks a paths.hooks, etc.
- * El catálogo se trae de GitHub bajo demanda (git, solo suit/libs) o de una carpeta local. Un archivo editado a mano
+ * El catálogo se trae de GitHub bajo demanda (git, solo project/libs) o de una carpeta local. Un archivo editado a mano
  * (hash distinto al registrado en .haui-deck/libs.lock.json) no se pisa salvo con --force.
  */
 import crypto from "node:crypto";
@@ -229,6 +229,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun }) {
       if (writable || file.state === "same") entry.files[file.to] = hash(final);
       states[file.to] = writable ? (file.state === "new" ? "created" : "updated") : file.state === "same" ? "unchanged" : "skipped";
     }
+    entry.files = Object.fromEntries(Object.entries(entry.files).filter(([file]) => lib.files.some((item) => item.to === file)));
     results.push({
       name: lib.name,
       files: states,

@@ -110,7 +110,7 @@ test("apply --install arma el comando del gestor detectado (pnpm, yarn, bun, npm
     const [lib] = out(run(root, ["apply", "i18n", "--install", "--source", REAL_CATALOG])).libs;
     assert.equal(lib.installed.length, 1);
     assert.ok(lib.installed[0].startsWith(command), lib.installed[0]);
-    assert.match(lib.installed[0], /zustand@\^5/);
+    assert.match(lib.installed[0], /zustand@5\.1\.1/);
   }
 });
 
@@ -166,6 +166,16 @@ test("repetir apply deja todo unchanged", () => {
   const root = project();
   run(root, ["apply", "x", "--no-install", "--source", cat]);
   assert.equal(out(run(root, ["apply", "x", "--no-install", "--source", cat])).libs[0].files["src/lib/x/a.ts"], "unchanged");
+});
+
+test("un archivo que sale del manifiesto deja de figurar en el lock", () => {
+  const cat = catalog({ x: { files: { "src/lib/x/a.ts": "a", "src/lib/x/b.ts": "b" } } });
+  const root = project();
+  run(root, ["apply", "x", "--no-install", "--source", cat]);
+  fs.rmSync(path.join(cat, "src/lib/x/b.ts"));
+  write(cat, "catalog/x.json", JSON.stringify({ version: 1, files: ["src/lib/x/a.ts"] }));
+  run(root, ["apply", "x", "--no-install", "--source", cat]);
+  assert.deepEqual(Object.keys(JSON.parse(read(root, ".haui-deck/libs.lock.json")).x.files), ["src/lib/x/a.ts"]);
 });
 
 test("requires: primero las librerías de las que depende y sin ciclos", () => {

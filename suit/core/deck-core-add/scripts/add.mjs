@@ -229,6 +229,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun }) {
       if (writable || file.state === "same") entry.files[file.to] = hash(final);
       states[file.to] = writable ? (file.state === "new" ? "created" : "updated") : file.state === "same" ? "unchanged" : "skipped";
     }
+    entry.files = Object.fromEntries(Object.entries(entry.files).filter(([file]) => lib.files.some((item) => item.to === file)));
     results.push({
       name: lib.name,
       files: states,
