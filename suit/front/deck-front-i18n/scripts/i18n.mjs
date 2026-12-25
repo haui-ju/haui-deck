@@ -8,9 +8,7 @@
  *   index              regenera los index.ts de cada ámbito (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y el index.ts de cada ámbito
- *   install [--force]  copia lib/i18n y hooks/useT al proyecto, escribe lib/i18n/locales.ts desde el config e informa
- *                      las dependencias que faltan (zustand, react, react-dom) y avisa si falta el tooling del que
- *                      depende el test de textos literales
+ *   install            escribe lib/i18n/locales.ts desde el config e indica si falta la librería (la mueve /deck-core-add i18n)
  *
  * Todos los comandos validan primero el config: un idioma inexistente detiene todo antes de escribir.
  */
@@ -18,9 +16,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
-const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets");
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
 const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
@@ -291,51 +288,19 @@ export function apply(root, config, translations) {
   return { ok: true, written };
 }
 
-export function missingDependencies(root) {
-  let pkg = {};
-  try {
-    pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  } catch {
-    pkg = {};
-  }
-  const declared = { ...pkg.dependencies, ...pkg.devDependencies };
-  return ["zustand", "react", "react-dom"].filter((name) => !(name in declared));
-}
-
-export function install(root, config, { force = false, src = "src" } = {}) {
-  const results = {};
-  const copy = (from, to) => {
-    const next = fs.readFileSync(path.join(ASSETS, from), "utf8");
-    const dest = path.join(root, src, to);
-    const prev = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
-    const key = path.posix.join(src, to);
-    if (prev === next) results[key] = "unchanged";
-    else if (prev !== null && !force) results[key] = "skipped";
-    else {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, next, "utf8");
-      results[key] = prev === null ? "created" : "updated";
-    }
-  };
-  copy("lib/i18n/index.ts.tmpl", "lib/i18n/index.ts");
-  copy("lib/i18n/i18n.type.ts.tmpl", "lib/i18n/i18n.type.ts");
-  copy("lib/i18n/__test__/I18n.test.ts.tmpl", "lib/i18n/__test__/I18n.test.ts");
-  copy("hooks/useT.ts.tmpl", "hooks/useT.ts");
-  copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
-  copy("tests/architecture/i18n-literals.test.ts.tmpl", "../tests/architecture/i18n-literals.test.ts");
-  copy("tests/architecture/i18n-scope.test.ts.tmpl", "../tests/architecture/i18n-scope.test.ts");
-  copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
+export function install(root, config, { src = "src" } = {}) {
   const locales = `export const LOCALES = [${config.locales.map(quote).join(", ")}] as const;\n\nexport const MAIN_LOCALE: (typeof LOCALES)[number] = ${quote(config.main)};\n\nexport const DETECT = ${config.detect};\n\nexport const HTML_LANG = ${config.htmlLang};\n`;
   const dest = path.join(root, src, "lib/i18n/locales.ts");
   const prev = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (prev !== locales) fs.writeFileSync(dest, locales, "utf8");
-  results[path.posix.join(src, "lib/i18n/locales.ts")] = prev === null ? "created" : prev === locales ? "unchanged" : "updated";
-  const warnings = [];
-  if (!fs.existsSync(path.join(root, "tests/architecture/support.ts"))) {
-    warnings.push("falta tests/architecture/support.ts: ejecuta /deck-front-tooling para que el test de textos literales (i18n-literals) pueda correr");
-  }
-  return { files: results, missing: missingDependencies(root), warnings };
+  const state = prev === null ? "created" : prev === locales ? "unchanged" : "updated";
+  const missingLib = [path.posix.join(src, "lib/i18n/index.ts"), path.posix.join(src, "hooks/useT.ts")].filter((file) => !fs.existsSync(path.join(root, file)));
+  return {
+    files: { [path.posix.join(src, "lib/i18n/locales.ts")]: state },
+    missingLib,
+    next: missingLib.length ? "Falta la librería: ejecuta /deck-core-add i18n (copia lib/i18n y useT e instala zustand, react y react-dom con tu aprobación)" : null,
+  };
 }
 
 function main(argv) {
@@ -358,13 +323,13 @@ function main(argv) {
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
   if (command === "index") return console.log(JSON.stringify({ written: writeIndexes(root, config) }, null, 2));
-  if (command === "install") return console.log(JSON.stringify(install(root, config, { force: rest.includes("--force") }), null, 2));
+  if (command === "install") return console.log(JSON.stringify(install(root, config), null, 2));
   if (command === "apply") {
     const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | index | apply <archivo.json> | install [--force]");
+  console.error("Uso: i18n.mjs check | status | index | apply <archivo.json> | install");
   process.exit(1);
 }
 

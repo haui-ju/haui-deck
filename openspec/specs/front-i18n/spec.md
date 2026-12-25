@@ -18,11 +18,15 @@ La skill SHALL validar `libs.i18n` antes de ejecutar cualquier comando y MUST de
 - **THEN** la validación pasa
 
 ### Requirement: Instalación de librería y hook
-`install` SHALL copiar `lib/i18n` (clase, tipos y prueba) y `hooks/useT` si faltan, escribir `lib/i18n/locales.ts` desde el config y no sobrescribir archivos distintos salvo con `--force`.
+`install` SHALL escribir `lib/i18n/locales.ts` desde el config e indicar en `missingLib` los archivos de la librería (`lib/i18n/index.ts`, `hooks/useT.ts`) que faltan, con `next` apuntando a `/deck-core-add i18n`, que es quien mueve la librería, el hook y los tests de arquitectura.
 
 #### Scenario: Archivo editado
-- **WHEN** `src/hooks/useT.ts` fue editado
-- **THEN** `install` lo marca `skipped` y `--force` lo marca `updated`
+- **WHEN** `src/lib/i18n/locales.ts` fue editado a mano
+- **THEN** `install` lo regenera desde el config (es un archivo derivado)
+
+#### Scenario: Falta la librería
+- **WHEN** no existen `lib/i18n/index.ts` ni `hooks/useT.ts`
+- **THEN** `missingLib` los lista y `next` indica `/deck-core-add i18n`
 
 ### Requirement: Regenerado incremental
 La skill SHALL traducir solo las claves nuevas o cambiadas del idioma principal (hash por clave en `.haui-deck/i18n.lock.json`), eliminar las sobrantes y crear el archivo de cada idioma nuevo en cada ámbito, además de generar el `index.ts` del ámbito.
@@ -84,13 +88,6 @@ El idioma activo SHALL guardarse con un store de zustand con `persist` bajo la c
 #### Scenario: Sin localStorage
 - **WHEN** se ejecuta en un entorno sin `localStorage`
 - **THEN** la librería funciona con almacenamiento en memoria y sin errores
-
-### Requirement: Dependencias declaradas
-`install` SHALL devolver en `missing` las dependencias (`zustand`, `react`) que `package.json` no declara.
-
-#### Scenario: Proyecto sin zustand
-- **WHEN** `package.json` no declara `zustand`
-- **THEN** `missing` incluye `zustand`
 
 ### Requirement: Variables con renderer
 `t.rich(clave, datos, renderers)` SHALL devolver un nodo de React con cada `{variable}` mostrada por su renderer, llamado una vez por cada aparición con el texto de la variable, e insertar como texto las variables sin renderer; los renderers MUST estar tipados solo para variables del texto, y funcionar también con selección y reglas numéricas (`value`).
@@ -198,23 +195,20 @@ Con `libs.i18n` activo, el test `i18n-literals` SHALL fallar si un `.tsx` contie
 - **WHEN** `literals.allow` es un texto y no una lista
 - **THEN** la validación falla con «literals.allow debe ser una lista de textos» y no se escribe nada
 
-### Requirement: Dependencia del tooling
-`install` SHALL copiar el test a `tests/architecture/i18n-literals.test.ts` y avisar en `warnings` si falta `tests/architecture/support.ts`.
-
-#### Scenario: Sin tooling
-- **WHEN** no existe `tests/architecture/support.ts`
-- **THEN** `warnings` indica ejecutar `/deck-front-tooling`
-
 ### Requirement: Ubicación de los diccionarios
-Un `i18n/` SHALL existir solo en `src/` (componente raíz), en una vista (`views/<feature>/` o `views/<dominio>/<feature>/`), en un componente de app (`components/app/<Nombre>/`) o en un componente común (`views/…/components/common/<Nombre>/`); el test `i18n-scope` MUST fallar si aparece en otro lugar y omitirse sin `libs.i18n`.
+Un `i18n/` SHALL existir solo en `src/` (componente raíz), en una vista (una carpeta de `views/` con `index.tsx` a cualquier nivel, hasta 4, con o sin dominio y con vistas hijas), en un componente de app (`components/app/<Nombre>/`) o en un componente común (`views/…/components/common/<Nombre>/`); el test `i18n-scope` MUST fallar si aparece en otro lugar, incluida una carpeta de `views/` sin `index.tsx`, y omitirse sin `libs.i18n`.
 
 #### Scenario: Diccionario dentro de una sección
 - **WHEN** existe `views/users/components/HeaderUsers/i18n/index.ts`
 - **THEN** el test falla indicando que el diccionario va en la vista
 
 #### Scenario: Ubicaciones válidas
-- **WHEN** existen `views/billing/invoices/i18n/`, `components/app/Card/i18n/` y `views/users/components/common/Price/i18n/`
+- **WHEN** existen `views/billing/invoices/detail/lines/i18n/`, `components/app/Card/i18n/` y `views/users/components/common/Price/i18n/`
 - **THEN** el test no reporta nada
+
+#### Scenario: Carpeta que solo agrupa
+- **WHEN** existe `views/billing/i18n/index.ts` y `views/billing/` no tiene `index.tsx`
+- **THEN** el test falla
 
 ### Requirement: Lock sin ámbitos eliminados
 `apply` SHALL eliminar del lock los ámbitos cuyo archivo del idioma principal ya no existe.

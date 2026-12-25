@@ -70,15 +70,6 @@ test("config inválido: repetidos, main fuera de locales, región inexistente, s
   assert.match(json(run(project(null), "check")).errors.join(" "), /falta libs\.i18n/);
 });
 
-test("install copia el test de textos literales y avisa si falta el tooling", () => {
-  const root = project();
-  const first = json(run(root, "install"));
-  assert.equal(first.files["tests/architecture/i18n-literals.test.ts"], "created");
-  assert.match(first.warnings.join(" "), /deck-front-tooling/);
-  write(root, "tests/architecture/support.ts", "export {};\n");
-  assert.deepEqual(json(run(root, "install")).warnings, []);
-});
-
 test("literals debe ser { allow, ignore } con listas de textos", () => {
   const bad = project({ locales: ["es", "en"], main: "es", literals: { allow: "Rupert", ignore: [1] } });
   const result = run(bad, "check");
@@ -110,23 +101,20 @@ test("pt-BR y es-PE son válidos", () => {
   assert.equal(run(project({ locales: ["es", "pt-BR", "es-PE"], main: "es" }), "check").status, 0);
 });
 
-test("install copia lib y hook, escribe locales.ts desde el config y no pisa archivos editados", () => {
+test("install escribe locales.ts desde el config e indica si falta la librería del catálogo", () => {
   const root = project();
   const first = json(run(root, "install"));
-  assert.equal(first.files["src/lib/i18n/index.ts"], "created");
-  assert.equal(first.files["src/hooks/useT.ts"], "created");
-  assert.deepEqual(first.missing, ["zustand", "react", "react-dom"]);
+  assert.deepEqual(first.files, { "src/lib/i18n/locales.ts": "created" });
   assert.match(read(root, "src/lib/i18n/locales.ts"), /LOCALES = \['es', 'en'\] as const/);
   assert.match(read(root, "src/lib/i18n/locales.ts"), /MAIN_LOCALE.*'es'/);
-  write(root, "src/hooks/useT.ts", "// mío\n");
-  assert.equal(json(run(root, "install")).files["src/hooks/useT.ts"], "skipped");
-  assert.equal(json(run(root, "install", "--force")).files["src/hooks/useT.ts"], "updated");
-});
-
-test("install no pide dependencias que el proyecto ya declara", () => {
-  const root = project();
-  write(root, "package.json", JSON.stringify({ dependencies: { zustand: "5.0.3", react: "19.0.0", "react-dom": "19.0.0" } }));
-  assert.deepEqual(json(run(root, "install")).missing, []);
+  assert.deepEqual(first.missingLib, ["src/lib/i18n/index.ts", "src/hooks/useT.ts"]);
+  assert.match(first.next, /\/deck-core-add i18n/);
+  assert.equal(json(run(root, "install")).files["src/lib/i18n/locales.ts"], "unchanged");
+  write(root, "src/lib/i18n/index.ts", "export {};\n");
+  write(root, "src/hooks/useT.ts", "export {};\n");
+  const done = json(run(root, "install"));
+  assert.deepEqual(done.missingLib, []);
+  assert.equal(done.next, null);
 });
 
 test("status lista como pendiente todo lo del principal y apply genera el idioma, el index y el lock", () => {

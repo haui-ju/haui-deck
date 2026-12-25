@@ -1,13 +1,13 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveImport, sourceFiles } from './support';
+import { resolveImport, sourceFiles, viewOf } from './support';
 
 const appUnit = (relative: string) => relative.match(/^components\/app\/[^/]+/)?.[0] ?? null;
-const viewFeature = (relative: string) => relative.match(/^views\/[^/]+/)?.[0] ?? null;
 
 describe('componentes de app', () => {
   it('cada componente de components/app lo alcanzan al menos 2 vistas', () => {
     const files = sourceFiles();
+    const known = new Set(files.map(source => source.relative));
     const importers = new Map<string, Set<string>>();
     for (const source of files) {
       const appOwn = appUnit(source.relative);
@@ -15,7 +15,7 @@ describe('componentes de app', () => {
     }
 
     for (const source of files) {
-      const from = viewFeature(source.relative) ?? appUnit(source.relative);
+      const from = viewOf(source.relative, known) ?? appUnit(source.relative);
       if (!from) continue;
       for (const item of source.imports) {
         const target = resolveImport(source, item.specifier);

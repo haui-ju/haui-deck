@@ -2,8 +2,8 @@
 name: deck-front-i18n
 description: >-
   Sets up and maintains optional i18n: validates libs.i18n in the config (locales
-  and main language) and aborts on an invalid language, installs lib/i18n and the
-  useT hook, and generates the other locales from the main one, translating only
+  and main language) and aborts on an invalid language, writes lib/i18n/locales.ts
+  (the library itself comes from /deck-core-add i18n), and generates the other locales from the main one, translating only
   new or changed keys and keeping manual corrections. Use when the user runs
   /deck-front-i18n, enables or changes libs.i18n, adds a language, or edits a
   main locale dictionary.
@@ -19,7 +19,7 @@ La regla (formas del diccionario, uso con `useT`, carga) es `i18n.md`. Esta skil
 ## Instructions
 
 1. cwd = raíz del proyecto. **Valida primero:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" check`. Si sale con error (idioma inexistente, repetido, `main` fuera de `locales`, falta `libs.i18n`), muestra los errores tal cual y **detente**: no instales ni generes nada.
-2. `install` (o primera vez): `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" install`. Copia `lib/i18n`, `hooks/useT` y los tests `i18n-literals` e `i18n-scope` si faltan (un archivo distinto queda `skipped`; `--force` lo reemplaza), escribe `lib/i18n/locales.ts` desde el config y devuelve en `missing` las dependencias que el proyecto no declara (`zustand` guarda el idioma; `react`). Si hay, dilo y da el comando para instalarlas; no las instales sin que lo pida. Si `warnings` dice que falta el tooling, indica `/deck-front-tooling` (el test de textos literales usa su `support.ts`).
+2. `install` (o primera vez): `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" install` escribe `lib/i18n/locales.ts` desde el config. Si devuelve `missingLib` (falta `lib/i18n` o `useT`), indica `/deck-core-add i18n`: esa skill mueve la librería, el hook y los tests `i18n-literals` e `i18n-scope`, e instala `zustand`, `react` y `react-dom` con aprobación del usuario. Los dos tests usan `tests/architecture/support.ts` (`/deck-front-tooling`).
 3. `sync` (por defecto): `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. Si `indexes` no está vacío, `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" index` los regenera (también con un solo idioma). Por cada ítem con `pending`:
    - Traduce **solo** las claves de `pending` al idioma del ítem, conservando cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…); no traduzcas lo ya traducido.
    - Arma `{ "<scope>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`.

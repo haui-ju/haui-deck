@@ -47,7 +47,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
 | F1.11 | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; `pending`, `uncovered`, `find` | ✅ |
 | F1.12 | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core | ✅ |
-| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), ámbito de hooks/lib/store/común, reglas de bloque, tamaño de carpeta (aviso a 10, fallo a 20), imports `./` y `@/`, pruebas obligatorias de mappers y libs (en `__test__/` por carpeta), falla si no hay código | ✅ |
+| F1.13 | Test de arquitectura | `deck-front-tooling`: vitest + `oxc-parser`; sin comentarios, un símbolo por archivo, exports con consumidor, capas (incluye `components/app` con ≥2 vistas), ámbito de hooks/lib/store/común, vistas anidadas (máx. 4 niveles), reglas de bloque, tamaño de carpeta (aviso a 10, fallo a 20), imports `./` y `@/`, pruebas obligatorias de mappers y libs (en `__test__/` por carpeta), falla si no hay código | ✅ |
 | F1.14 | Plantillas de lint y formato | `.oxlintrc.json` (no-ternary, no-console, max-depth, any, ciclos) y `.prettierrc` | ✅ |
 | F1.15 | Regla de `<recurso>` en paths anidados | Último segmento estático antes del parámetro final; sin `company/{id}` | ✅ |
 | F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |
@@ -75,8 +75,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
 | F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
 | F2.10 | Regla de i18n opcional | `i18n.md`: config `libs.i18n { locales, main }`, un diccionario `.ts` `as const` por vista (y por componente reutilizable) con texto, inserción, selección por valor y reglas numéricas; `useT` tipado | ✅ |
-| F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas (también en lo corregido a mano), respeta las correcciones a mano, genera el `index.ts` de cada ámbito e instala el test `i18n-literals` que prohíbe texto literal en el JSX | ✅ |
-| F2.12 | Plantilla de `lib/i18n` y `useT` | Clase `I18n` (con `I18n.define`) y el hook `useT` con tipado de claves, variables y selección; carga del principal en el bundle y de los demás bajo demanda; la instala `/deck-front-i18n` | ✅ |
+| F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas (también en lo corregido a mano), respeta las correcciones a mano, genera el `index.ts` de cada ámbito con el test `i18n-literals` (viaja con la librería) que prohíbe texto literal en el JSX | ✅ |
+| F2.12 | Plantilla de `lib/i18n` y `useT` | Clase `I18n` (con `I18n.define`) y el hook `useT` con tipado de claves, variables y selección; carga del principal en el bundle y de los demás bajo demanda; la mueve `/deck-core-add i18n` | ✅ |
 
 **Criterio de salida:** `/deck-add button` copia Button con sus tokens a un proyecto limpio; cambiar a `periodo` cambia el look sin tocar el código del componente de la vista; el test de arquitectura sigue en verde.
 
@@ -107,12 +107,12 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.3 | Plantilla de web workers | `BaseWorker`, `useWorker`, `useSingletonWorker` | ⬜ |
 | F4.4 | Plantilla `fflate` y `howler` | Compresión y audio tras clases propias | ⬜ |
 | F4.5 | Plantilla de React Query | Provider y defaults del proyecto (`retry: 1`) | ⬜ |
-| F4.6 | `/deck-add-lib` | Copia una plantilla de librería al `lib/` del proyecto | ⬜ |
+| F4.6 | `/deck-core-add` y catálogo `suit/libs/` | Una skill mueve una librería del catálogo al proyecto: propone las dependencias que faltan, espera la aprobación, instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda. Hechas `api` e `i18n`; faltan las demás librerías (F4.2–F4.5, F4.9) | ✅ |
 | F4.7 | Variante Next.js | Reglas y diferencias de rutas, server/client, datos | ⬜ |
 | F4.8 | Variante Preact | Diferencias de zustand, compat y tamaño | ⬜ |
 | F4.9 | Validadores reutilizables | `lib/validate`: un archivo por validador (correo, teléfono…) con Zod y un `index.ts` que los reexporta; se importa solo lo que se usa | ⬜ |
 
-**Criterio de salida:** `/deck-add-lib arrow` deja la librería lista tras su clase estática en `project/example`, con su prueba.
+**Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 
 ## MVP5 — Back, infra, hooks y plugins
 

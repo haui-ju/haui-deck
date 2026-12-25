@@ -21,7 +21,7 @@ El `.md` del endpoint es el contrato: no se inventan campos que no estén ahí.
 2. Lee `.haui-deck/config.json` si existe (`paths.core`, `paths.endpointDocs`); si no, usa `src/core` y `docs/endpoints`. Lee el doc completo.
 3. Decide `<resource>`, `<version>` y `<action>` según la regla `core.md` (ejemplos en [references/templates.md](references/templates.md)). Si el recurso/versión ya existe, reutiliza su carpeta y `keys`; si la carpeta ya pertenece a un path distinto, pregunta antes de crear nada.
 4. Si ya hay una carpeta que llama ese `método ruta` (`endpoint-find.mjs`), no la dupliques: indícalo y para.
-5. Si el proyecto no tiene `lib/api`, cópiala de `${CLAUDE_SKILL_DIR}/assets/lib/api/index.ts.tmpl` a `lib/api/index.ts` (ruta de `lib/` del proyecto, sin el sufijo `.tmpl`) antes de crear el service.
+5. Si el proyecto no tiene `lib/api`, ejecuta `/deck-core-add api` (la mueve del catálogo del deck con su prueba) antes de crear el service.
 6. Crea `core/<resource>/<version>/<action>.<method>/` con las plantillas de [references/templates.md](references/templates.md): `service`, `query` (GET) o mutación (POST/PUT/PATCH/DELETE), `type`, `mapper`.
    - El service llama `Api.<método>('<path literal con versión>')`: de ahí saca la traza el índice.
    - Los tipos `Input`/`Output` salen de las tablas del doc; `Mapped` solo si el mapper cambia la forma.

@@ -75,8 +75,9 @@ src/
               index.tsx
               blocks/PriceRange.tsx
         common/                    componentes usados por 2+ secciones de la vista
-    billing/                       dominio: solo cuando agrupa 2+ vistas
+    billing/                       dominio (sin index.tsx): solo cuando agrupa 2+ vistas
       invoices/                    cada vista con la misma estructura de arriba
+        detail/                    vista hija (hasta 4 niveles en total bajo views/)
       payments/
 ```
 
@@ -172,7 +173,18 @@ Una carpeta por endpoint bajo `core/<recurso>/<versión>/<acción>.<método>/`. 
 
 ## `views/`
 
-**Plano por defecto** (`views/<feature>/`). Se agrupa por **dominio** (`views/<dominio>/<feature>/`) solo cuando 2 o más vistas pertenecen al mismo dominio; una vista suelta no crea carpeta de dominio.
+Una **vista** es una carpeta de `views/` con `index.tsx` (una pantalla). Una carpeta sin `index.tsx` solo agrupa (un dominio) y no tiene código propio. **Plano por defecto** (`views/<feature>/`); se agrupa por **dominio** (`views/<dominio>/<feature>/`) solo cuando 2 o más vistas pertenecen al mismo dominio.
+
+Una vista puede tener **vistas hijas** (el detalle por id, una subpantalla), cada una una carpeta con su propio `index.tsx` y la misma estructura que cualquier vista. **Máximo 4 niveles** bajo `views/`:
+
+| Ruta | Qué es |
+| --- | --- |
+| `views/products/` | Vista |
+| `views/products/detail/` | Vista hija (por ejemplo el detalle por id) |
+| `views/billing/invoices/` | Vista dentro de un dominio |
+| `views/billing/invoices/detail/lines/` | Vista nieta dentro de un dominio (4.º nivel, el máximo) |
+
+Lo que comparten una vista y sus hijas vive en la vista padre (regla de ámbito); lo que usa solo una hija, en la hija. Cada vista cuenta como una sola a efectos de la regla de los componentes de app (2 o más vistas).
 
 ## `views/<feature>/`
 

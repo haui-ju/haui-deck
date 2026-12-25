@@ -46,11 +46,11 @@ La skill SHALL derivar `<recurso>` según la regla `core.md` del proyecto (ejemp
 - **THEN** la skill pregunta antes de crear archivos
 
 ### Requirement: Instancia HTTP estándar
-Las plantillas de service SHALL usar la librería `lib/api` del proyecto y la skill SHALL ofrecer crearla si no existe.
+Las plantillas de service SHALL usar la librería `lib/api` del proyecto y, si no existe, la skill SHALL pedir moverla del catálogo con `/deck-core-add api` antes de crear el service.
 
 #### Scenario: Proyecto sin lib/api
 - **WHEN** no existe `lib/api` al implementar el primer endpoint
-- **THEN** la skill crea `lib/api` con la plantilla antes de crear el service
+- **THEN** la skill indica ejecutar `/deck-core-add api` antes de crear el service
 
 ### Requirement: Validación con backend real
 El flujo SHALL completarse sobre un OpenAPI real: documento generado, carpeta de core creada, y el endpoint ausente de `pending`.

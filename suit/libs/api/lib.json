@@ -1,0 +1,12 @@
+{
+  "name": "api",
+  "description": "Cliente HTTP estático sobre fetch que usan los services de core (Api.get, post, put, patch, delete, configure)",
+  "version": 1,
+  "dependencies": {},
+  "devDependencies": {},
+  "files": [
+    { "from": "files/index.ts.tmpl", "to": "{src}/lib/api/index.ts" },
+    { "from": "files/__test__/Api.test.ts.tmpl", "to": "{src}/lib/api/__test__/Api.test.ts" }
+  ],
+  "notes": ["Configura el origen del backend una vez, en main.tsx: Api.configure({ baseUrl })"]
+}

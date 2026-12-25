@@ -26,7 +26,8 @@ Cada concepto vive en un solo lugar (tabla en `docs/SOLUTIONS.md`): estándares 
 - `description` = WHAT + WHEN, en tercera persona. SKILL.md lean; rúbricas y plantillas en `references/` o `assets/`.
 - Skills con slash/efectos → `disable-model-invocation: true`. Argumentos: `$ARGUMENTS` + `argument-hint`.
 - Scripts propios: `${CLAUDE_SKILL_DIR}/scripts/…` (no rutas relativas al cwd). Limitar herramientas con `allowed-tools`.
-- Código de plantilla (`.ts`, `.test.ts`) dentro de una skill va con sufijo `.tmpl`.
+- Código de plantilla (`.ts`, `.test.ts`) dentro de una skill o del catálogo de librerías (`suit/libs/`) va con sufijo `.tmpl`.
+- Las librerías con código que se copia a los proyectos viven en `suit/libs/<nombre>/` (`lib.json` + `files/`) y las mueve `/deck-core-add`; no van dentro de las skills.
 
 ## Git
 

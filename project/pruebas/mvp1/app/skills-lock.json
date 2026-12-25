@@ -1,12 +1,17 @@
 {
   "skills": {
+    "deck-core-add": {
+      "computedHash": "fde0f4073007c2c3b0e834902cef2eb31fd59fefd85ea1cebc6d33e3bf67fbb9",
+      "source": "../../../../suit/core",
+      "sourceType": "local"
+    },
     "deck-core-init": {
       "computedHash": "2504a1f605dbcdfe0ff5d00532db0922248b97ed069b901330b7ad8c0529abc2",
       "source": "../../../../suit/core",
       "sourceType": "local"
     },
     "deck-front-core-make": {
-      "computedHash": "ce8cdc6894667106123cd79c2f5cf74355a99c02ca263063557c33b1de6bbd9f",
+      "computedHash": "1cda1cb0b8282cba77bae62e3372a3c200d63f5931c51937e00ab0d03cebc564",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
@@ -26,17 +31,17 @@
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "a73099e44f4fa6157ec631a621e1d3c24c0ba547bf3e9715d45d65fe455f14f6",
+      "computedHash": "5139b98be84f5e2b65a6c2d0b1c72d4054eab3cb1f3fa4f5010a0ecec4a3311a",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "34223a6d71e88a1ff6880daa136dae14d005575e0b5eae9e9025d09b7b89ebbc",
+      "computedHash": "02cea46e059e1359153dd9ef66b5b7b64f5cb6f79c819ff4c77f2f4ed98f79c0",
       "source": "../../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "7ee027b884980b818e25956dcfcafbaf2886268dc5bd32cb2877edba514a38ec",
+      "computedHash": "9c74fc5a4ce3a3d9b647eb9b42fc31669cd7b5b8982fe40ada5cc2e1fb44ef0a",
       "source": "../../../../suit/front",
       "sourceType": "local"
     }

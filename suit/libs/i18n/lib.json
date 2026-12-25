@@ -1,0 +1,21 @@
+{
+  "name": "i18n",
+  "description": "i18n opcional: clase I18n, hook useT con t.rich y los tests de arquitectura i18n-literals e i18n-scope",
+  "version": 1,
+  "dependencies": { "zustand": "^5.1.1", "react": "^19.3.1", "react-dom": "^19.3.1" },
+  "devDependencies": {},
+  "files": [
+    { "from": "files/lib/i18n/index.ts.tmpl", "to": "{src}/lib/i18n/index.ts" },
+    { "from": "files/lib/i18n/i18n.type.ts.tmpl", "to": "{src}/lib/i18n/i18n.type.ts" },
+    { "from": "files/lib/i18n/__test__/I18n.test.ts.tmpl", "to": "{src}/lib/i18n/__test__/I18n.test.ts" },
+    { "from": "files/hooks/useT.ts.tmpl", "to": "{src}/hooks/useT.ts" },
+    { "from": "files/hooks/__test__/useT.test.ts.tmpl", "to": "{src}/hooks/__test__/useT.test.ts" },
+    { "from": "files/tests/architecture/i18n-literals.test.ts.tmpl", "to": "tests/architecture/i18n-literals.test.ts" },
+    { "from": "files/tests/architecture/i18n-scope.test.ts.tmpl", "to": "tests/architecture/i18n-scope.test.ts" }
+  ],
+  "needs": ["tests/architecture/support.ts"],
+  "notes": [
+    "Falta generar lib/i18n/locales.ts desde libs.i18n: ejecuta /deck-front-i18n install",
+    "Los tests i18n-literals e i18n-scope usan tests/architecture/support.ts: instala /deck-front-tooling"
+  ]
+}

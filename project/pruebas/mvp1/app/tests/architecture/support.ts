@@ -149,6 +149,28 @@ export const importedWorkspaceRoots = (files: SourceFile[]): Set<string> => {
   return imported;
 };
 
+const VIEW_RESERVED = new Set(['components', 'hooks', 'store', 'lib', 'i18n', 'types', 'blocks']);
+
+export const viewChain = (relative: string): string[] => {
+  const segments = relative.split('/');
+  if (segments[0] !== 'views') return [];
+  const chain: string[] = [];
+  for (const segment of segments.slice(1, -1)) {
+    if (VIEW_RESERVED.has(segment)) break;
+    chain.push(segment);
+  }
+  return chain;
+};
+
+export const viewOf = (relative: string, known: ReadonlySet<string>): string | null => {
+  const chain = viewChain(relative);
+  for (let length = chain.length; length > 0; length -= 1) {
+    const prefix = `views/${chain.slice(0, length).join('/')}`;
+    if (known.has(`${prefix}/index.tsx`)) return prefix;
+  }
+  return null;
+};
+
 export const isEntry = (relative: string) => ENTRY_FILES.test(relative);
 
 const ALIAS = /^@(core|store|lib|hooks|components|views)\/(.+)$/;

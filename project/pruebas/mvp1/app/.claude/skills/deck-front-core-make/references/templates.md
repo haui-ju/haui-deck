@@ -1,6 +1,6 @@
 # Plantillas de core
 
-Código de partida para `deck-front-core-make`. Las reglas (estructura, nombres, qué consume cada capa) están en `core.md` y `code-quality.md` del proyecto; aquí solo hay plantillas y ejemplos. Los services usan la librería `Api` (`lib/api`, plantilla en `assets/lib/api/index.ts.tmpl`; se copia si el proyecto no la tiene). Ajusta los alias al proyecto.
+Código de partida para `deck-front-core-make`. Las reglas (estructura, nombres, qué consume cada capa) están en `core.md` y `code-quality.md` del proyecto; aquí solo hay plantillas y ejemplos. Los services usan la librería `Api` (`lib/api`; si el proyecto no la tiene, `/deck-core-add api`). Ajusta los alias al proyecto.
 
 TOC: [Estructura de ejemplo](#estructura-de-ejemplo) · [Service](#service) · [Query](#query-get) · [Mutación](#mutación) · [Types](#types) · [Mapper](#mapper) · [Prueba del mapper](#prueba-del-mapper) · [Keys](#keys) · [Index](#index)
 

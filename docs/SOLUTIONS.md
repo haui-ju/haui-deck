@@ -16,6 +16,8 @@ Cada concepto vive en un solo lugar.
 | Plan, orden y estado | `docs/ROADMAP.md` |
 | Convenciones del repo y de autoría de skills | `CLAUDE.md` |
 | Por qué se decidió algo | este documento |
+| Librerías con código y sus dependencias | `suit/libs/<nombre>/` (`lib.json` + `files/`); las mueve `/deck-core-add` |
+| Vista de lectura de todos los estándares con su código real | `docs/avances.md` (derivada: cada bloque es copia de un archivo y `pnpm test` verifica que no se desfase) |
 
 | Suit | Dueña de |
 | --- | --- |
@@ -29,7 +31,8 @@ Cada concepto vive en un solo lugar.
 | Pieza | Mecanismo |
 | --- | --- |
 | Reglas | Una skill copia `assets/rules/*.md` a `.claude/rules/` del proyecto (con `paths:` para cargarse solo donde corresponde); manifiesto de hashes: no pisa lo editado |
-| Código de plantilla | Archivos `*.tmpl` dentro de la skill; al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja |
+| Código de plantilla | Archivos `*.tmpl` (en la skill o en el catálogo `suit/libs/`); al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja |
+| Librerías con código | Catálogo `suit/libs/<nombre>/` con manifiesto `lib.json`; una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
 | Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
 | Hooks | Cada suit instala los suyos; comando protegido con `if [ -f … ]` y migración del formato anterior |
 | Pruebas | `pnpm test` en el repo; instalación real en `project/pruebas/` (informe del MVP1: [playwright.md](../project/pruebas/mvp1/playwright.md)) |
@@ -53,7 +56,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Ámbito de las piezas: ancestro común más bajo; componente recursivo; bloque como unidad mínima; `src/hooks/` | `architecture.md` § Ámbito | 2026-12-24 |
 | Tamaño de carpeta: aviso a 10, fallo a 20; agrupar por tema solo si son del mismo tipo | `architecture.md` § Ámbito | 2026-12-24 |
 | Estructura de ejemplo al inicio de `architecture.md` (anotada, un solo árbol) | `architecture.md` § Estructura de ejemplo | 2026-12-24 |
-| Vistas: planas por defecto; por dominio solo si 2+ vistas lo comparten | `architecture.md` § `views/` | 2026-12-24 |
+| Vistas: carpeta con `index.tsx`; planas por defecto, por dominio solo si 2+ vistas lo comparten; pueden tener vistas hijas, máximo 4 niveles bajo `views/` | `architecture.md` § `views/` | 2026-12-24 |
 | `index` lleva código; barrel solo en `core/<recurso>/<versión>/` y colecciones de piezas independientes | `architecture.md` § Imports | 2026-12-24 |
 | `// TODO: …` se queda (decisión de Fer) | `code-quality.md` §1 | 2026-12-24 |
 | Esquemas Zod de formulario en `schema.ts` junto al componente | `code-quality.md` §6 | 2026-12-24 |
@@ -74,6 +77,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Git: Conventional Commits + gitmoji; Claude no toca git | `commits.md` | 2026-12-23 |
 | Docs de endpoints: OpenAPI 3.x, `## Notas` se conserva | spec `endpoint-doc` | 2026-12-23 |
 | Raíz del proyecto en los scripts | specs `endpoint-index`, `deck-init` | 2026-12-23 |
+| Distribución del código pesado: catálogo + una skill que mueve, archivos desde GitHub (no dentro de cada skill) | spec `core-add`, [avances.md § 12](avances.md) | 2026-12-25 |
 | Frontera core/front: core es lo transversal; cada suit instala lo suyo | tabla «Quién es dueño de qué» | 2026-12-24 |
 
 ## Decisiones aún sin regla escrita
