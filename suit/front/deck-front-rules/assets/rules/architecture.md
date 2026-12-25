@@ -12,7 +12,7 @@ paths:
 Un proyecto de una app. Cada línea tiene el motivo al lado; las secciones de abajo desarrollan cada regla.
 
 ```
-.haui-deck/config.json             configuración del deck (design, product, libs.i18n y claves de cada suit)
+.haui-deck/config.yaml             configuración del deck (design, product, paths aprobados, libs.i18n y claves de cada suit)
 docs/endpoints/<servicio>/<versión>/…   contratos de los endpoints (OpenAPI → .md); fuente de los tipos de core
 e2e/                               flujos de pantalla con Playwright
 tests/architecture/                test de arquitectura: hace cumplir estas reglas (y i18n-literals e i18n-scope si hay i18n)

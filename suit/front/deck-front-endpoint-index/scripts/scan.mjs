@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { CONFIG_FILE, readConfig } from "./haui-config.mjs";
 
 export const METHODS = ["get", "post", "put", "patch", "delete"];
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".turbo"]);
@@ -30,15 +31,7 @@ export function resolveRoot(start = process.cwd()) {
 }
 
 export function loadConfig(root) {
-  const file = path.join(root, ".haui-deck", "config.json");
-  let paths = {};
-  if (fs.existsSync(file)) {
-    try {
-      paths = JSON.parse(fs.readFileSync(file, "utf8")).paths ?? {};
-    } catch {
-      throw new Error(".haui-deck/config.json no es JSON válido: corrígelo o ejecuta /deck-core-init");
-    }
-  }
+  const paths = readConfig(root).paths ?? {};
   return { core: paths.core ?? "src/core", endpointDocs: paths.endpointDocs ?? "docs/endpoints" };
 }
 
@@ -111,7 +104,7 @@ export function viewsUsing(root, coreDir, hookNames) {
 export function buildIndex(root) {
   const { core, endpointDocs } = loadConfig(root);
   const coreDir = path.resolve(root, core);
-  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en .haui-deck/config.json`);
+  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
   const docsDir = path.resolve(root, endpointDocs);
   const docs = scanDocs(docsDir);
   const { calls, unrecognized } = scanCore(coreDir, root);

@@ -7,12 +7,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { requireApprovedPaths } from "./haui-config.mjs";
 import { buildIndex, dumpIndex, dumpPending, resolveRoot } from "./scan.mjs";
 
 const root = resolveRoot();
 const check = process.argv.includes("--check");
 
 try {
+  if (!check) requireApprovedPaths(root);
   const { items, uncovered, docsDir, unrecognized } = buildIndex(root);
   const outputs = {
     [path.join(docsDir, "index.yml")]: dumpIndex(items, uncovered),

@@ -29,7 +29,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP1 — Front: código y endpoints
 
-**Estado:** cerrado el 2026-12-23. F1.1–F1.17 construidos y probados en 3 rondas (flujo feliz, escenarios adversos, regresión); 28 hallazgos corregidos (26 del deck, 2 de las propias pruebas). Después del cierre se ajustaron las reglas con Fer (frontera core/front, ámbito de las piezas, alias por ámbito, `__test__/` por carpeta, i18n); lo que cambió está en el informe. Informe: [project/pruebas/mvp1/playwright.md](../project/pruebas/mvp1/playwright.md).
+**Estado:** cerrado el 2026-12-23. F1.1–F1.17 construidos y probados en 3 rondas (flujo feliz, escenarios adversos, regresión); 28 hallazgos corregidos (26 del deck, 2 de las propias pruebas). Después del cierre se ajustaron las reglas con Fer (frontera core/front, ámbito de las piezas, alias por ámbito, `__test__/` por carpeta, i18n); lo que cambió está en el informe. Informe: [docs/playwright-mvp1.md](playwright-mvp1.md).
 
 **Qué se construye:** reglas de código y arquitectura, el flujo `OpenAPI → doc → core → traza → DOMAIN.md` y su configuración con hooks.
 
@@ -41,7 +41,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.4 | Regla `commits` | Conventional Commits + gitmoji; Claude no toca git | ✅ |
 | F1.5 | Regla `core` | Un endpoint = una carpeta `<recurso>/<versión>/<acción>.<método>/` | ✅ |
 | F1.6 | `/deck-front-rules` | Copia las reglas a `.claude/rules/` sin pisar ediciones locales | ✅ |
-| F1.7 | `/deck-core-init` | `.haui-deck/config.json` (`design`, `product`); conserva las claves de otras suits | ✅ |
+| F1.7 | `/deck-core-init` | `.haui-deck/config` (`design`, `product`); conserva las claves de otras suits (YAML desde F4.10; `paths` aprobados, F4.11) | ✅ |
 | F1.8 | Reglas de lectura y hooks | `DOMAIN.md` primero con su hook (core); traza de endpoints (`endpoint-trace.md`) y hook `refresh-index` (front) | ✅ |
 | F1.9 | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` | ✅ |
 | F1.10 | `/deck-front-core-make` | `.md` del endpoint → carpeta de core con service, query, type, mapper | ✅ |
@@ -51,15 +51,15 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.14 | Plantillas de lint y formato | `.oxlintrc.json` (no-ternary, no-console, max-depth, any, ciclos) y `.prettierrc` | ✅ |
 | F1.15 | Regla de `<recurso>` en paths anidados | Último segmento estático antes del parámetro final; sin `company/{id}` | ✅ |
 | F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |
-| F1.17 | Validación con backend real | Flujo completo sobre FastAPI (OpenAPI 3.1) con app React y Playwright; ver [playwright.md](../project/pruebas/mvp1/playwright.md) | ✅ |
+| F1.17 | Validación con backend real | Flujo completo sobre FastAPI (OpenAPI 3.1) con app React y Playwright; ver [playwright-mvp1.md](playwright-mvp1.md) | ✅ |
 
-**Criterio de salida (cumplido):** en un proyecto limpio (`project/pruebas/mvp1/app`), con un backend real (FastAPI): `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
+**Criterio de salida (cumplido):** en un proyecto limpio (`project/react`), con un backend real (FastAPI): `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
 
 **Changes (archivados):** `f1-cumplimiento-lint-y-arquitectura` (F1.13, F1.14), `f1-flujo-endpoints-backend-real` (F1.15–F1.17).
 
 ## MVP2 — Front: UI base
 
-**Estado:** sin empezar en tokens, Tailwind, shadcn y componentes (F2.1–F2.9). Adelantado el i18n opcional (F2.10–F2.12): regla, librería, hook y skill, probados en `project/pruebas/mvp1/app`.
+**Estado:** sin empezar en tokens, Tailwind, shadcn y componentes (F2.1–F2.9). Adelantado el i18n opcional (F2.10–F2.12): regla, librería, hook y skill, probados en `project/react`.
 
 **Qué se construye:** tokens `--st-*` (basados en los de rupert, renombrados), Tailwind, shadcn, `/deck-add`, variante `base` y variante `periodo` (tokens + estilos de componente), y los patrones de UI de rupert.
 
@@ -103,14 +103,18 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | ID | Característica | Qué hace | Estado |
 | --- | --- | --- | --- |
 | F4.1 | Catálogo de librerías | Qué librería para qué, con la decisión y el motivo | ⬜ |
-| F4.2 | Plantilla `arrow` | Lectura de Arrow IPC tras una clase estática | ⬜ |
+| F4.2 | Plantilla `arrow` | Lectura de Arrow IPC tras una clase estática | ✅ |
 | F4.3 | Plantilla de web workers | `BaseWorker`, `useWorker`, `useSingletonWorker` | ⬜ |
 | F4.4 | Plantilla `fflate` y `howler` | Compresión y audio tras clases propias | ⬜ |
 | F4.5 | Plantilla de React Query | Provider y defaults del proyecto (`retry: 1`) | ⬜ |
-| F4.6 | `/deck-core-add` y catálogo `suit/libs/` | Una skill mueve una librería del catálogo al proyecto: propone las dependencias que faltan, espera la aprobación, instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda. Hechas `api` e `i18n`; faltan las demás librerías (F4.2–F4.5, F4.9) | ✅ |
+| F4.6 | `/deck-core-add` y catálogo de librerías | Una skill mueve una librería del catálogo al proyecto: propone las dependencias que faltan, espera la aprobación, instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda. Hechas `api`, `arrow` e `i18n`; faltan las demás librerías (F4.3–F4.5, F4.9) | ✅ |
 | F4.7 | Variante Next.js | Reglas y diferencias de rutas, server/client, datos | ⬜ |
 | F4.8 | Variante Preact | Diferencias de zustand, compat y tamaño | ⬜ |
 | F4.9 | Validadores reutilizables | `lib/validate`: un archivo por validador (correo, teléfono…) con Zod y un `index.ts` que los reexporta; se importa solo lo que se usa | ⬜ |
+| F4.10 | Config en YAML | Toda la config del deck es `.haui-deck/config.yaml` (sin JSON ni compatibilidad); un lector YAML mínimo, sin dependencias, compartido por las skills | ✅ |
+| F4.11 | Rutas aprobadas | `/deck-core-init` detecta `paths` (`src`, `core`, `lib`, `hooks`, `components`, `views`, `store`, `endpointDocs`) y los deja con `paths.approved: false`; `/deck-core-add` y las demás skills que escriben se niegan hasta que se apruebe (a mano o con `/deck-core-init approve`) | ✅ |
+| F4.12 | Mini repo `project/libs` | Las librerías del catálogo son archivos reales (sin `.tmpl`) en un repo con `package.json`, tipos (tsc nativo), lint, formato y vitest: lo que `/deck-core-add` copia ya está probado; las versiones salen de su `package.json` | ✅ |
+| F4.13 | Mini repos `project/react` y `project/backend` | La app y el backend de la validación del MVP1 pasan de `project/pruebas/` a mini repos versionados; `project/example` queda como espacio de pruebas que git ignora | ✅ |
 
 **Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 

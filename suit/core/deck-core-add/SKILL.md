@@ -14,11 +14,11 @@ allowed-tools: Bash(node *add.mjs*), Read
 
 # Deck core add
 
-El catálogo vive en `suit/libs/<nombre>/` del repositorio del deck (`lib.json` + `files/`). Esta skill no lleva archivos de librerías: los trae de GitHub al momento (solo `suit/libs`) o de una carpeta local con `--source`.
+El catálogo es el mini repo `project/libs/` del repositorio del deck: código real y probado (`src/`), un `package.json` con las versiones y un manifiesto `catalog/<nombre>.json` por librería. Esta skill no lleva archivos de librerías: los trae de GitHub al momento (solo `project/libs`) o de una carpeta local con `--source`.
 
 ## Instructions
 
-1. cwd = raíz del proyecto. Sin argumento o `list`: `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" list` y muestra las librerías.
+1. cwd = raíz del proyecto. `plan` y `apply` exigen que las rutas (`paths` de `.haui-deck/config.yaml`) estén aprobadas: si el script lo reclama, muestra las rutas al usuario y pide `/deck-core-init approve` (o que las edite); no sigas sin eso. Sin argumento o `list`: `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" list` y muestra las librerías.
 2. **Plan, sin escribir nada:** `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" plan <lib>`. Muestra al usuario, en tablas cortas:
    - los archivos (`to`) con su estado: `new` (se crea), `same`, `update` (el deck cambió y tú no editaste), `edited` o `exists` (distinto: se **omite**);
    - las dependencias que faltan (`dependencies` y `devDependencies`) con su versión y el gestor detectado (`manager`);
@@ -33,8 +33,8 @@ El catálogo vive en `suit/libs/<nombre>/` del repositorio del deck (`lib.json` 
 
 ## Opciones
 
-- `--source <carpeta | url | github:dueño/repo>` y `--ref <rama o tag>`: por defecto `github:haui-ju/haui-deck` en `main`. También se pueden fijar en `.haui-deck/config.json` (`catalog: { source, ref }`); para un repositorio privado usa su URL SSH.
-- `--src <carpeta>`: la carpeta de código del proyecto (por defecto `paths.src` o `src`).
+- `--source <carpeta | url | github:dueño/repo>` y `--ref <rama o tag>`: por defecto `github:haui-ju/haui-deck` en `main`. También se pueden fijar en `.haui-deck/config.yaml` (`catalog:` con `source` y `ref`); para un repositorio privado usa su URL SSH.
+- Los destinos salen de `paths`: `src/lib/x` del catálogo va a `paths.lib`, `src/hooks` a `paths.hooks`, y así `components`, `core`, `views` y `store`; lo demás (`tests/…`) conserva su ruta. Para otra carpeta se edita el config, no hay opción.
 - Lo copiado se registra en `.haui-deck/libs.lock.json` (hash por archivo) para no pisar ediciones.
 
 ## No hace

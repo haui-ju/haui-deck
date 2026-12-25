@@ -5,10 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(repo, "suit/core/deck-core-add/scripts/add.mjs");
-const REAL_CATALOG = path.join(repo, "suit/libs");
+const REAL_CATALOG = path.join(repo, "project/libs");
 
 const tmp = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const write = (root, rel, body) => {
@@ -18,7 +19,7 @@ const write = (root, rel, body) => {
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const project = (files = {}) => {
   const root = tmp("add-proj-");
-  fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
+  write(root, ".haui-deck/config.yaml", configYaml());
   for (const [rel, body] of Object.entries(files)) write(root, rel, body);
   return root;
 };
@@ -26,15 +27,16 @@ const run = (root, args, env = {}) =>
   spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, DECK_ADD_DRY_RUN: "1", ...env }, encoding: "utf8" });
 const out = (result) => JSON.parse(result.stdout || result.stderr);
 
-function catalog(libs) {
+function catalog(libs, deps = {}) {
   const dir = tmp("add-cat-");
-  for (const [name, { manifest, files = {} }] of Object.entries(libs)) {
-    write(dir, `${name}/lib.json`, JSON.stringify({ name, version: 1, files: [], ...manifest }));
-    for (const [rel, body] of Object.entries(files)) write(dir, `${name}/${rel}`, body);
+  write(dir, "package.json", JSON.stringify({ dependencies: deps }));
+  for (const [name, { manifest = {}, files = {} }] of Object.entries(libs)) {
+    write(dir, `catalog/${name}.json`, JSON.stringify({ version: 1, files: Object.keys(files), ...manifest }));
+    for (const [rel, body] of Object.entries(files)) write(dir, rel, body);
   }
   return dir;
 }
-const simple = (extra = {}) => ({ x: { manifest: { files: [{ from: "files/a.ts.tmpl", to: "{src}/lib/x/a.ts" }], ...extra }, files: { "files/a.ts.tmpl": "export const a = 1;\n" } } });
+const simple = (extra = {}) => ({ x: { manifest: extra, files: { "src/lib/x/a.ts": "export const a = 1;\n" } } });
 
 function test(name, fn) {
   try {
@@ -50,7 +52,21 @@ function test(name, fn) {
 test("list muestra las librerías reales del catálogo", () => {
   const result = run(project(), ["list", "--source", REAL_CATALOG]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(out(result).libs.map((lib) => lib.name), ["api", "i18n"]);
+  assert.deepEqual(out(result).libs.map((lib) => lib.name), ["api", "arrow", "i18n"]);
+});
+
+test("cada librería real del catálogo tiene un manifiesto válido (archivos y dependencias existentes)", () => {
+  const libs = out(run(project(), ["list", "--source", REAL_CATALOG])).libs.map((lib) => lib.name);
+  assert.ok(libs.length >= 3);
+  for (const name of libs) {
+    const result = run(project(), ["plan", name, "--source", REAL_CATALOG]);
+    assert.equal(result.status, 0, `${name}: ${result.stderr}`);
+  }
+});
+
+test("tests/architecture/support.ts de project/libs es copia del de deck-front-tooling", () => {
+  const original = fs.readFileSync(path.join(repo, "suit/front/deck-front-tooling/assets/files/tests/architecture/support.ts.tmpl"), "utf8");
+  assert.equal(fs.readFileSync(path.join(REAL_CATALOG, "tests/architecture/support.ts"), "utf8"), original);
 });
 
 test("plan api: archivos nuevos y ninguna dependencia", () => {
@@ -99,17 +115,37 @@ test("apply --install arma el comando del gestor detectado (pnpm, yarn, bun, npm
 });
 
 test("las dependencias de desarrollo van con su bandera y las declaradas no se piden", () => {
-  const cat = catalog(simple({ dependencies: { a: "^1" }, devDependencies: { b: "^2" } }));
+  const cat = catalog(simple({ dependencies: ["a"], devDependencies: ["b"] }), { a: "^1", b: "^2" });
   const root = project({ "pnpm-lock.yaml": "", "package.json": JSON.stringify({ dependencies: { a: "1.0.0" } }) });
   const [lib] = out(run(root, ["apply", "x", "--install", "--source", cat])).libs;
   assert.deepEqual(lib.installed, ["pnpm add -D b@^2"]);
 });
 
-test("--src cambia la carpeta de código de destino", () => {
+test("los destinos salen de paths del config: {lib} cambia la carpeta", () => {
   const cat = catalog(simple());
-  const root = project();
-  out(run(root, ["apply", "x", "--no-install", "--src", "app/src", "--source", cat]));
-  assert.ok(fs.existsSync(path.join(root, "app/src/lib/x/a.ts")));
+  const root = project({ ".haui-deck/config.yaml": configYaml({}, { lib: "app/libs" }) });
+  out(run(root, ["apply", "x", "--no-install", "--source", cat]));
+  assert.ok(fs.existsSync(path.join(root, "app/libs/x/a.ts")));
+});
+
+test("con las rutas sin aprobar, plan y apply se niegan y no escriben; list sigue funcionando", () => {
+  const cat = catalog(simple());
+  const root = project({ ".haui-deck/config.yaml": configYaml({}, {}, false) });
+  for (const command of ["plan", "apply"]) {
+    const result = run(root, [command, "x", "--no-install", "--source", cat]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /aún no están aprobadas.*paths\.approved.*\/deck-core-init approve/);
+  }
+  assert.ok(!fs.existsSync(path.join(root, "src")));
+  assert.equal(run(root, ["list", "--source", cat]).status, 0);
+});
+
+test("sin config.yaml pide ejecutar /deck-core-init", () => {
+  const cat = catalog(simple());
+  const root = tmp("add-proj-");
+  const result = run(root, ["plan", "x", "--source", cat]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /deck-core-init/);
 });
 
 test("un archivo editado a mano no se pisa salvo con --force; uno sin editar sí se actualiza", () => {
@@ -117,11 +153,11 @@ test("un archivo editado a mano no se pisa salvo con --force; uno sin editar sí
   const root = project();
   run(root, ["apply", "x", "--no-install", "--source", cat]);
   write(root, "src/lib/x/a.ts", "export const a = 'mío';\n");
-  write(cat, "x/files/a.ts.tmpl", "export const a = 2;\n");
+  write(cat, "src/lib/x/a.ts", "export const a = 2;\n");
   assert.equal(out(run(root, ["apply", "x", "--no-install", "--source", cat])).libs[0].files["src/lib/x/a.ts"], "skipped");
   assert.equal(read(root, "src/lib/x/a.ts"), "export const a = 'mío';\n");
   assert.equal(out(run(root, ["apply", "x", "--no-install", "--force", "--source", cat])).libs[0].files["src/lib/x/a.ts"], "updated");
-  write(cat, "x/files/a.ts.tmpl", "export const a = 3;\n");
+  write(cat, "src/lib/x/a.ts", "export const a = 3;\n");
   assert.equal(out(run(root, ["apply", "x", "--no-install", "--source", cat])).libs[0].files["src/lib/x/a.ts"], "updated");
 });
 
@@ -135,7 +171,7 @@ test("repetir apply deja todo unchanged", () => {
 test("requires: primero las librerías de las que depende y sin ciclos", () => {
   const cat = catalog({
     ...simple({ requires: ["y"] }),
-    y: { manifest: { requires: ["x"], files: [{ from: "files/b.ts.tmpl", to: "{src}/lib/y/b.ts" }] }, files: { "files/b.ts.tmpl": "export const b = 1;\n" } },
+    y: { manifest: { requires: ["x"] }, files: { "src/lib/y/b.ts": "export const b = 1;\n" } },
   });
   const libs = out(run(project(), ["plan", "x", "--source", cat])).libs;
   assert.deepEqual(libs.map((lib) => lib.name), ["y", "x"]);
@@ -143,10 +179,10 @@ test("requires: primero las librerías de las que depende y sin ciclos", () => {
 
 test("un manifiesto inválido se rechaza con un mensaje claro", () => {
   const cases = [
-    [{ manifest: { files: [{ from: "files/a.ts.tmpl", to: "../fuera.ts" }] }, files: { "files/a.ts.tmpl": "x" } }, /destino inválido/],
-    [{ manifest: { files: [{ from: "files/falta.ts.tmpl", to: "{src}/a.ts" }] } }, /no existe files\/falta\.ts\.tmpl/],
-    [{ manifest: { name: "otro", files: [{ from: "files/a.ts.tmpl", to: "{src}/a.ts" }] }, files: { "files/a.ts.tmpl": "x" } }, /name debe ser "x"/],
-    [{ manifest: { dependencies: { a: 1 }, files: [{ from: "files/a.ts.tmpl", to: "{src}/a.ts" }] }, files: { "files/a.ts.tmpl": "x" } }, /dependencies debe ser/],
+    [{ manifest: { files: ["../fuera.ts"] } }, /ruta inválida/],
+    [{ manifest: { files: ["src/lib/falta.ts"] } }, /no existe src\/lib\/falta\.ts/],
+    [{ manifest: { dependencies: ["zzz"] }, files: { "src/lib/x/a.ts": "x" } }, /zzz no está en el package\.json/],
+    [{ manifest: { dependencies: [1] }, files: { "src/lib/x/a.ts": "x" } }, /dependencies debe ser una lista de nombres/],
   ];
   for (const [lib, message] of cases) {
     const cat = catalog({ x: lib });
@@ -159,17 +195,18 @@ test("un manifiesto inválido se rechaza con un mensaje claro", () => {
 test("una librería inexistente lista las disponibles", () => {
   const result = run(project(), ["plan", "nada", "--source", REAL_CATALOG]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /"nada" no existe.*Disponibles: api, i18n/);
+  assert.match(result.stderr, /"nada" no existe.*Disponibles: api, arrow, i18n/);
 });
 
-test("el catálogo se trae de un repositorio git bajo demanda (solo suit/libs)", () => {
+test("el catálogo se trae de un repositorio git bajo demanda (solo project/libs)", () => {
   const origin = tmp("add-origin-");
   const git = (...args) => execFileSync("git", args, { cwd: origin, stdio: "pipe" });
   git("init", "-q", "-b", "main");
   git("config", "user.email", "t@t.t");
   git("config", "user.name", "t");
-  write(origin, "suit/libs/x/lib.json", JSON.stringify({ name: "x", version: 1, files: [{ from: "files/a.ts.tmpl", to: "{src}/lib/x/a.ts" }] }));
-  write(origin, "suit/libs/x/files/a.ts.tmpl", "export const a = 1;\n");
+  write(origin, "project/libs/package.json", "{}");
+  write(origin, "project/libs/catalog/x.json", JSON.stringify({ version: 1, files: ["src/lib/x/a.ts"] }));
+  write(origin, "project/libs/src/lib/x/a.ts", "export const a = 1;\n");
   write(origin, "otra-cosa/pesada.bin", "no debe traerse");
   git("add", ".");
   git("commit", "-q", "-m", "catálogo");

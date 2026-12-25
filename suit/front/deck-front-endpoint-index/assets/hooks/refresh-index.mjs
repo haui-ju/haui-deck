@@ -6,18 +6,22 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
 const file = input.tool_input?.file_path ?? "";
 
-const configPath = join(root, ".haui-deck", "config.json");
-const script = join(root, ".claude", "skills", "deck-front-endpoint-index", "scripts", "index-endpoints.mjs");
+const scripts = join(root, ".claude", "skills", "deck-front-endpoint-index", "scripts");
+const script = join(scripts, "index-endpoints.mjs");
 if (!existsSync(script)) process.exit(0);
 
 let core = "src/core";
 try {
-  core = JSON.parse(readFileSync(configPath, "utf8")).paths?.core ?? core;
+  const { readConfig } = await import(pathToFileURL(join(scripts, "haui-config.mjs")).href);
+  const paths = readConfig(root).paths ?? {};
+  if (paths.approved !== true) process.exit(0);
+  core = paths.core ?? core;
 } catch {
   core = "src/core";
 }

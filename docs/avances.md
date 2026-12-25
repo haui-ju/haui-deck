@@ -4,7 +4,7 @@ Documento de lectura (2026-12-25). Para cada estándar: qué es, cómo se ve en 
 
 - Los bloques de código y de carpetas son **copia exacta de archivos reales** (cada uno lleva su ruta en un comentario HTML). `pnpm test` falla si se desfasan de la fuente.
 - Si algo está mal, dímelo: cambio la **fuente** (la regla, la plantilla o la skill) y este documento se ajusta; no se edita aquí a mano lo que sale de un archivo.
-- El código de ejemplo sale de la app de prueba [`project/pruebas/mvp1/app`](../project/pruebas/mvp1/app), que usa el deck instalado de verdad.
+- El código de ejemplo sale de la app de prueba [`project/react`](../project/react), que usa el deck instalado de verdad.
 
 **Índice:** [0 Cómo viaja el código](#0-cómo-viaja-el-código-a-un-proyecto) · [1 Arranque](#1-arranque-y-lectura-del-proyecto) · [2 Estructura](#2-estructura-de-carpetas) · [3 Componentes](#3-componentes-tipos-ámbito-y-bloques) · [4 Imports](#4-imports-y-alias) · [5 Calidad de código](#5-calidad-de-código) · [6 Estado y datos](#6-estado-y-datos) · [7 Endpoints y core](#7-endpoints-y-core) · [8 Cumplimiento automático](#8-pruebas-y-cumplimiento-automático) · [9 i18n](#9-i18n) · [10 Git](#10-commits-y-git) · [11 Sin construir](#11-lo-que-todavía-no-existe) · [12 Catálogo de librerías](#12-catálogo-de-librerías-y-cómo-se-mueven)
 
@@ -15,7 +15,7 @@ Documento de lectura (2026-12-25). Para cada estándar: qué es, cómo se ve en 
 Hay **dos caminos**:
 
 1. **Reglas, configuración y hooks** viajan con la skill que los instala (`assets/` de la skill): `deck-front-rules`, `deck-front-tooling`, `deck-core-init`, `deck-front-endpoint-index`.
-2. **Librerías con código** (la lib `Api`, el i18n, mañana `arrow` o los validadores) viven en un **catálogo** `suit/libs/<nombre>/` y las mueve una sola skill, [`/deck-core-add`](../suit/core/deck-core-add/SKILL.md): lee el manifiesto `lib.json`, propone las dependencias que faltan, espera tu aprobación, instala y copia. Los archivos se traen de GitHub al momento, así que **no se copian a `.claude/skills/`** de cada proyecto (sección 12).
+2. **Librerías con código** (la lib `Api`, `arrow`, el i18n, mañana los validadores) viven en un **mini repo real** `project/libs/` (con su `package.json`, tipos, lint y pruebas que corren ahí) y un manifiesto `catalog/<nombre>.json` y las mueve una sola skill, [`/deck-core-add`](../suit/core/deck-core-add/SKILL.md): lee el manifiesto `lib.json`, propone las dependencias que faltan, espera tu aprobación, instala y copia. Los archivos se traen de GitHub al momento, así que **no se copian a `.claude/skills/`** de cada proyecto (sección 12).
 
 | Estándar | Origen en el deck | Destino en el proyecto | Lo copia | Dependencias |
 | --- | --- | --- | --- | --- |
@@ -23,8 +23,9 @@ Hay **dos caminos**:
 | Lectura + hook `domain-first` | `suit/core/deck-core-init/assets/` | `.claude/rules/reading.md`, `.claude/hooks/` y `settings.json` | `install-reading.mjs` | ninguna |
 | Hook `refresh-index` | `suit/front/deck-front-endpoint-index/assets/hooks/` | `.claude/hooks/haui-refresh-index.mjs` | `install-hook.mjs` | ninguna |
 | Tooling | `suit/front/deck-front-tooling/assets/files/` | `.oxlintrc.json`, `.prettierrc`, `.prettierignore`, `tests/architecture/` | `apply-tooling.mjs` (hash) | informa `missing`: oxlint, prettier, vitest, oxc-parser, typescript, @types/node |
-| **Lib `Api`** | `suit/libs/api/` | `src/lib/api/` | `/deck-core-add api` | ninguna (usa `fetch`) |
-| **i18n** (lib, hook, tests) | `suit/libs/i18n/` | `src/lib/i18n/`, `src/hooks/`, `tests/architecture/` | `/deck-core-add i18n` | zustand, react, react-dom: **propone e instala con tu aprobación** |
+| **Lib `Api`** | `project/libs/` (`src/lib/api`) | `src/lib/api/` | `/deck-core-add api` | ninguna (usa `fetch`) |
+| **Lib `Arrow`** | `project/libs/` (`src/lib/arrow`) | `src/lib/arrow/` | `/deck-core-add arrow` | apache-arrow: **propone e instala con tu aprobación** |
+| **i18n** (lib, hook, tests) | `project/libs/` (`src/lib/i18n`, `src/hooks`) | `src/lib/i18n/`, `src/hooks/`, `tests/architecture/` | `/deck-core-add i18n` | zustand, react, react-dom: **propone e instala con tu aprobación** |
 
 Lo que sigue sin migrar al catálogo: las configuraciones y tests de `deck-front-tooling` y las plantillas de `core` (se generan por endpoint). Se puede hacer si lo ves útil.
 
@@ -34,31 +35,44 @@ Lo que sigue sin migrar al catálogo: las configuraciones y tests de `deck-front
 
 **Qué es.** El archivo de configuración del deck y las reglas para que Claude lea bien el proyecto: leer `DOMAIN.md` antes de editar una carpeta que lo tenga, y no abrir los índices generados.
 
-**Configuración real de la app de ejemplo** (las claves `paths` y `libs` las agregan las suits que las usan; `deck-core-init` solo escribe `design` y `product` y conserva el resto):
+**Configuración real de la app de ejemplo** (YAML: `deck-core-init` escribe `design`, `product` y `paths` —detectados, con `approved: false` hasta que los apruebas—; las claves `libs` y `catalog` las agregan las suits que las usan y se conservan):
 
-<!-- src: project/pruebas/mvp1/app/.haui-deck/config.json -->
-```json
-{
-  "version": 1,
-  "design": null,
-  "product": null,
-  "paths": {
-    "endpointDocs": "docs/endpoints",
-    "core": "src/core"
-  },
-  "libs": {
-    "i18n": {
-      "locales": [
-        "es",
-        "en"
-      ],
-      "main": "es",
-      "detect": true,
-      "htmlLang": true
-    }
-  }
-}
+<!-- src: project/react/.haui-deck/config.yaml -->
+```yaml
+# Config de haui-deck. La mantiene /deck-core-init; puedes editarla a mano.
+version: 1
+design: null
+product: null
+# Dónde se guarda cada cosa. /deck-core-init las detectó: revísalas y cambia approved a true
+# (o ejecuta /deck-core-init approve). Mientras sea false, las skills que escriben archivos se niegan.
+paths:
+  approved: true
+  src: src
+  core: src/core
+  lib: src/lib
+  hooks: src/hooks
+  components: src/components
+  views: src/views
+  store: src/store
+  endpointDocs: docs/endpoints
+libs:
+  i18n:
+    locales:
+      - es
+      - en
+    main: es
+    detect: true
+    htmlLang: true
 ```
+
+**Rutas aprobadas.** `/deck-core-init` mira las carpetas del proyecto (`src/lib` o `src/libs`, `src/views` o `src/pages`…) y escribe `paths` con `approved: false`. Mientras no lo apruebes —editando `approved: true` a mano o con `/deck-core-init approve`—, las skills que escriben archivos (`/deck-core-add`, `/deck-front-i18n index|install|apply`, `/deck-front-endpoint-doc`, `/deck-front-endpoint-index`) se niegan y te muestran las rutas. Si cambias una ruta, `/deck-core-add` copia ahí. Flujo:
+
+1. `/deck-core-init` → `paths.approved: false` y las rutas detectadas.
+2. `/deck-core-add arrow` → se niega: «las rutas aún no están aprobadas (src: src, lib: src/lib, …)».
+3. Corriges lo que haga falta y apruebas.
+4. `/deck-core-add arrow` copia a `paths.lib`.
+
+El archivo es YAML con un lector mínimo propio (`haui-config.mjs`, sin dependencias, una copia idéntica en cada skill que lo usa); `init` no pisa tus comentarios si nada cambia.
 
 | Qué viaja | De dónde | A dónde |
 | --- | --- | --- |
@@ -74,7 +88,7 @@ Lo que sigue sin migrar al catálogo: las configuraciones y tests de `deck-front
 
 **Qué es.** Un proyecto se organiza en `views`, `core`, `components`, `hooks`, `lib` y `store`, con una regla única de ámbito: cada pieza vive en el ancestro común más bajo de quienes la usan. El árbol anotado de referencia está en [`architecture.md` § Estructura de ejemplo](../suit/front/deck-front-rules/assets/rules/architecture.md#estructura-de-ejemplo); este es el árbol **real** de la app de ejemplo:
 
-<!-- tree: project/pruebas/mvp1/app/src -->
+<!-- tree: project/react/src -->
 ```
 src/
 ├── components/
@@ -179,7 +193,7 @@ src/
 
 **Un componente de sección** (usa su hook, el diccionario de su vista y un bloque):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/components/HeaderUsers/index.tsx -->
+<!-- src: project/react/src/views/users/components/HeaderUsers/index.tsx -->
 ```tsx
 import { useRef, useState } from 'react';
 import type { FC } from 'react';
@@ -229,7 +243,7 @@ export default HeaderUsers;
 
 **Un bloque** (archivo simple; solo su componente lo usa):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/components/HeaderUsers/blocks/NameField.tsx -->
+<!-- src: project/react/src/views/users/components/HeaderUsers/blocks/NameField.tsx -->
 ```tsx
 import type { FC } from 'react';
 
@@ -255,7 +269,7 @@ export default NameField;
 
 **Un componente genérico** (solo props, sin texto propio):
 
-<!-- src: project/pruebas/mvp1/app/src/components/Button/index.tsx -->
+<!-- src: project/react/src/components/Button/index.tsx -->
 ```tsx
 import type { ButtonHTMLAttributes, FC } from 'react';
 
@@ -279,7 +293,7 @@ export default Button;
 
 **Estructura real de una vista:**
 
-<!-- tree: project/pruebas/mvp1/app/src/views/users -->
+<!-- tree: project/react/src/views/users -->
 ```
 users/
 ├── components/
@@ -318,7 +332,7 @@ users/
 
 **Se define en tres lugares** (los tres deben coincidir; `deck-front-tooling` avisa si falta alguno en `tsconfig`):
 
-<!-- src: project/pruebas/mvp1/app/tsconfig.json -->
+<!-- src: project/react/tsconfig.json -->
 ```json
 {
   "compilerOptions": {
@@ -344,7 +358,7 @@ users/
 }
 ```
 
-<!-- src: project/pruebas/mvp1/app/vite.config.ts -->
+<!-- src: project/react/vite.config.ts -->
 ```ts
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -363,7 +377,7 @@ export default defineConfig({
 
 **Así se ve en un archivo** (cruza ámbitos con alias; usa `./` para lo de su carpeta):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/components/MainContentUsers/index.tsx -->
+<!-- src: project/react/src/views/users/components/MainContentUsers/index.tsx -->
 ```tsx
 import type { FC } from 'react';
 import Button from '@components/Button';
@@ -437,7 +451,7 @@ export default MainContentUsers;
 
 **Un service** (un símbolo, JSDoc en español, early return, sin comentarios):
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/list.get/getUsersList.ts -->
+<!-- src: project/react/src/core/users/v2/list.get/getUsersList.ts -->
 ```ts
 import { Api } from '@lib/api';
 import mapUsersList from './mapUsersList';
@@ -456,7 +470,7 @@ export const getUsersList = async (params: UsersListInput): Promise<UsersListMap
 
 **Un mapper** (el archivo se llama `mapUsersList` como su símbolo):
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/list.get/mapUsersList.ts -->
+<!-- src: project/react/src/core/users/v2/list.get/mapUsersList.ts -->
 ```ts
 import type { UsersListMapped, UsersListOutput } from './list.type';
 
@@ -485,7 +499,7 @@ export default mapUsersList;
 
 **Un store de sección** (con `reset`):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/components/MainContentUsers/store/useUsersViewStore.ts -->
+<!-- src: project/react/src/views/users/components/MainContentUsers/store/useUsersViewStore.ts -->
 ```ts
 import { create } from 'zustand';
 
@@ -506,7 +520,7 @@ export const useUsersViewStore = create<UsersViewState>(set => ({
 
 **El hook que lo reinicia al desmontar:**
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/components/MainContentUsers/hooks/useUsersView.ts -->
+<!-- src: project/react/src/views/users/components/MainContentUsers/hooks/useUsersView.ts -->
 ```ts
 import { useEffect } from 'react';
 import { useUsersViewStore } from '@views/users/components/MainContentUsers/store/useUsersViewStore';
@@ -523,7 +537,7 @@ export const useUsersView = () => {
 
 **La entrada de la app** (`QueryClient` con `retry: 1`, `Api.configure`, espera el idioma antes de pintar):
 
-<!-- src: project/pruebas/mvp1/app/src/main.tsx -->
+<!-- src: project/react/src/main.tsx -->
 ```tsx
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
@@ -557,7 +571,7 @@ void I18n.ready().then(() =>
 
 **Estructura real del core de la app de ejemplo:**
 
-<!-- tree: project/pruebas/mvp1/app/src/core -->
+<!-- tree: project/react/src/core -->
 ```
 core/
 ├── roles/
@@ -604,7 +618,7 @@ core/
 
 **La lib `Api`** (clase estática con `fetch`; es lo único de este flujo que se copia tal cual al proyecto, a `src/lib/api/index.ts`, con `/deck-core-add api`):
 
-<!-- src: suit/libs/api/files/index.ts.tmpl -->
+<!-- src: project/libs/src/lib/api/index.ts -->
 ```ts
 interface ApiConfig {
   baseUrl: string;
@@ -682,7 +696,7 @@ export class Api {
 
 **La query y las keys de un endpoint:**
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/list.get/useGetUsersList.ts -->
+<!-- src: project/react/src/core/users/v2/list.get/useGetUsersList.ts -->
 ```ts
 import { useQuery } from '@tanstack/react-query';
 import { USERS_KEYS } from '@core/users/v2/users.keys';
@@ -701,7 +715,7 @@ export const useGetUsersList = (params: UsersListInput) =>
   });
 ```
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/users.keys.ts -->
+<!-- src: project/react/src/core/users/v2/users.keys.ts -->
 ```ts
 import type { UsersListInput } from './list.get/list.type';
 
@@ -716,7 +730,7 @@ export const USERS_KEYS = {
 
 **Tipos del contrato y API pública del recurso** (`index.ts` solo exporta queries y tipos, nunca services):
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/list.get/list.type.ts -->
+<!-- src: project/react/src/core/users/v2/list.get/list.type.ts -->
 ```ts
 export interface UsersListInput {
   pnum: number;
@@ -739,7 +753,7 @@ export interface UsersListMapped {
 }
 ```
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/index.ts -->
+<!-- src: project/react/src/core/users/v2/index.ts -->
 ```ts
 export { useCreateUser } from './create.post/useCreateUser';
 export { useGetUserDetail } from './detail.get/useGetUserDetail';
@@ -752,7 +766,7 @@ export { USERS_KEYS } from './users.keys';
 
 **La prueba del mapper** (obligatoria, en el `__test__/` de la carpeta):
 
-<!-- src: project/pruebas/mvp1/app/src/core/users/v2/list.get/__test__/mapUsersList.test.ts -->
+<!-- src: project/react/src/core/users/v2/list.get/__test__/mapUsersList.test.ts -->
 ```ts
 import { describe, expect, it } from 'vitest';
 import mapUsersList from '@core/users/v2/list.get/mapUsersList';
@@ -777,11 +791,11 @@ describe('mapUsersList', () => {
 });
 ```
 
-**Ejemplos generados** (no se escriben a mano): el contrato [`list.get.md`](../project/pruebas/mvp1/app/docs/endpoints/api/v2/users/list.get.md) y el [`DOMAIN.md`](../project/pruebas/mvp1/app/src/views/users/DOMAIN.md) de la vista.
+**Ejemplos generados** (no se escriben a mano): el contrato [`list.get.md`](../project/react/docs/endpoints/api/v2/users/list.get.md) y el [`DOMAIN.md`](../project/react/src/views/users/DOMAIN.md) de la vista.
 
 | Qué viaja | De dónde | A dónde |
 | --- | --- | --- |
-| Lib `Api` | [`suit/libs/api/`](../suit/libs/api) | `src/lib/api/` (con su prueba), por `/deck-core-add api` |
+| Lib `Api` | [`project/libs/src/lib/api/`](../project/libs/src/lib/api) | `src/lib/api/` (con su prueba), por `/deck-core-add api` |
 | Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint-index/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
 | Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-core-make/references/templates.md)) | `src/core/<recurso>/<versión>/` |
 
@@ -855,13 +869,15 @@ tests/architecture/
 
 **Lo que se instala en `tests/architecture/`:**
 
-<!-- tree: project/pruebas/mvp1/app/tests/architecture -->
+<!-- tree: project/react/tests/architecture -->
 ```
 architecture/
 ├── app-components.test.ts
 ├── block-rules.test.ts
 ├── exports-have-consumer.test.ts
 ├── folder-size.test.ts
+├── haui-config.d.mts
+├── haui-config.mjs
 ├── i18n-literals.test.ts
 ├── i18n-scope.test.ts
 ├── import-style.test.ts
@@ -908,7 +924,7 @@ architecture/
 
 **Estructura real de la vista de ejemplo y del componente raíz:**
 
-<!-- tree: project/pruebas/mvp1/app/src/views/users/i18n -->
+<!-- tree: project/react/src/views/users/i18n -->
 ```
 i18n/
 ├── en.locale.ts
@@ -916,7 +932,7 @@ i18n/
 └── index.ts
 ```
 
-<!-- tree: project/pruebas/mvp1/app/src/i18n -->
+<!-- tree: project/react/src/i18n -->
 ```
 i18n/
 ├── en.locale.ts
@@ -926,7 +942,7 @@ i18n/
 
 **El idioma principal** (lo escribes tú): texto, inserción, selección por valor y reglas numéricas:
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/i18n/es.locale.ts -->
+<!-- src: project/react/src/views/users/i18n/es.locale.ts -->
 ```ts
 export default {
   'header.title': 'Usuarios',
@@ -952,7 +968,7 @@ export default {
 
 **El idioma generado** (cabecera de «generado», tipado contra el principal):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/i18n/en.locale.ts -->
+<!-- src: project/react/src/views/users/i18n/en.locale.ts -->
 ```ts
 // Generado por /deck-front-i18n. No modificar: las correcciones a mano se respetan.
 import type { Translation } from '@lib/i18n';
@@ -982,7 +998,7 @@ export default {
 
 **El `index.ts` generado** (es lo que importan los componentes con `@views/users/i18n`):
 
-<!-- src: project/pruebas/mvp1/app/src/views/users/i18n/index.ts -->
+<!-- src: project/react/src/views/users/i18n/index.ts -->
 ```ts
 import { I18n } from '@lib/i18n';
 import es from './es.locale';
@@ -998,7 +1014,7 @@ export const i18n = I18n.define(es, {
 
 **`src/lib/i18n/index.ts`**: clase `I18n` (idioma activo con zustand + persist, `detect`, `htmlLang`, carga bajo demanda, traducción, reglas):
 
-<!-- src: suit/libs/i18n/files/lib/i18n/index.ts.tmpl -->
+<!-- src: project/libs/src/lib/i18n/index.ts -->
 ```ts
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
@@ -1223,7 +1239,7 @@ export type {
 
 **`src/lib/i18n/i18n.type.ts`**: el tipado de claves, variables y selección:
 
-<!-- src: suit/libs/i18n/files/lib/i18n/i18n.type.ts.tmpl -->
+<!-- src: project/libs/src/lib/i18n/i18n.type.ts -->
 ```ts
 import type { ReactNode } from 'react';
 import type { LOCALES } from './locales';
@@ -1305,7 +1321,7 @@ export interface Bundle<D extends Dictionary> {
 
 **`src/hooks/useT.ts`**:
 
-<!-- src: suit/libs/i18n/files/hooks/useT.ts.tmpl -->
+<!-- src: project/libs/src/hooks/useT.ts -->
 ```ts
 import {
   Fragment,
@@ -1366,7 +1382,7 @@ export const useT = <D extends Dictionary>(bundle: Bundle<D>): Translator<D> => 
 
 **`src/lib/i18n/locales.ts`** (se **genera** desde el config, no se copia):
 
-<!-- src: project/pruebas/mvp1/app/src/lib/i18n/locales.ts -->
+<!-- src: project/react/src/lib/i18n/locales.ts -->
 ```ts
 export const LOCALES = ['es', 'en'] as const;
 
@@ -1379,50 +1395,55 @@ export const HTML_LANG = true;
 
 ### Qué contiene el catálogo y qué contiene la skill
 
-La **librería** vive en el catálogo y la mueve `/deck-core-add i18n`; la **skill** `deck-front-i18n` solo trae la lógica (validar, generar idiomas):
+La **librería** vive en `project/libs` y la mueve `/deck-core-add i18n`; la **skill** `deck-front-i18n` solo trae la lógica (validar, generar idiomas):
 
-<!-- tree: suit/libs/i18n -->
+<!-- tree: project/libs/src -->
 ```
-i18n/
-├── files/
-│   ├── hooks/
-│   │   ├── __test__/
-│   │   │   └── useT.test.ts.tmpl
-│   │   └── useT.ts.tmpl
-│   ├── lib/
-│   │   └── i18n/
-│   │       ├── __test__/
-│   │       │   └── I18n.test.ts.tmpl
-│   │       ├── i18n.type.ts.tmpl
-│   │       └── index.ts.tmpl
-│   └── tests/
-│       └── architecture/
-│           ├── i18n-literals.test.ts.tmpl
-│           └── i18n-scope.test.ts.tmpl
-└── lib.json
+src/
+├── hooks/
+│   ├── __test__/
+│   │   └── useT.test.ts
+│   └── useT.ts
+└── lib/
+    ├── api/
+    │   ├── __test__/
+    │   │   └── Api.test.ts
+    │   └── index.ts
+    ├── arrow/
+    │   ├── __test__/
+    │   │   └── Arrow.test.ts
+    │   ├── arrow.type.ts
+    │   └── index.ts
+    └── i18n/
+        ├── __test__/
+        │   └── I18n.test.ts
+        ├── i18n.type.ts
+        ├── index.ts
+        └── locales.ts
 ```
 
 <!-- tree: suit/front/deck-front-i18n -->
 ```
 deck-front-i18n/
 ├── scripts/
+│   ├── haui-config.mjs
 │   └── i18n.mjs
 └── SKILL.md
 ```
 
 | Qué viaja | De dónde | A dónde | Lo mueve |
 | --- | --- | --- | --- |
-| Librería, hook y pruebas | [`suit/libs/i18n/files/`](../suit/libs/i18n/files) | `src/lib/i18n/`, `src/hooks/`, `__test__/` | `/deck-core-add i18n` |
-| Tests de arquitectura | `files/tests/architecture/` | `tests/architecture/i18n-literals.test.ts`, `i18n-scope.test.ts` | `/deck-core-add i18n` |
+| Librería, hook y pruebas | [`project/libs/src/`](../project/libs/src) (`lib/i18n`, `hooks`) | `src/lib/i18n/`, `src/hooks/`, `__test__/` | `/deck-core-add i18n` |
+| Tests de arquitectura | [`project/libs/tests/architecture/`](../project/libs/tests/architecture) | `tests/architecture/i18n-literals.test.ts`, `i18n-scope.test.ts` | `/deck-core-add i18n` |
 | `locales.ts` | lo genera [`i18n.mjs install`](../suit/front/deck-front-i18n/scripts/i18n.mjs) desde el config | `src/lib/i18n/locales.ts` | `/deck-front-i18n install` |
 | `en.locale.ts` e `index.ts` de cada vista | los genera `i18n.mjs apply` | en cada vista | `/deck-front-i18n` |
 
 **Comandos de `deck-front-i18n`:** `check` (valida el config y el estado; un idioma inexistente detiene todo sin escribir), `status`, `install`, `index`, `apply`.
 
 - **Skills:** [`deck-front-i18n`](../suit/front/deck-front-i18n/SKILL.md) (`/deck-front-i18n`) y [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve la librería)
-- **Definido en:** [`i18n.md`](../suit/front/deck-front-rules/assets/rules/i18n.md) · manifiesto [`lib.json`](../suit/libs/i18n/lib.json)
+- **Definido en:** [`i18n.md`](../suit/front/deck-front-rules/assets/rules/i18n.md) · manifiesto [`i18n.json`](../project/libs/catalog/i18n.json)
 - **Se comprueba con:** `i18n-literals` (sin texto literal en el JSX), `i18n-scope` (dónde pueden estar los diccionarios) y las pruebas de la lib y del hook.
-- **Dependencias:** `zustand`, `react`, `react-dom`, declaradas en `lib.json`; `/deck-core-add` las propone e instala con tu aprobación.
+- **Dependencias:** `zustand`, `react`, `react-dom`, listadas en el manifiesto con la versión de `project/libs/package.json`; `/deck-core-add` las propone e instala con tu aprobación.
 
 ---
 
@@ -1444,46 +1465,52 @@ Tokens `--st-*`, Tailwind, shadcn, `/deck-add` y los componentes (`base` y `peri
 
 ## 12. Catálogo de librerías y cómo se mueven
 
-**Qué es.** Las librerías con código viven en [`suit/libs/<nombre>/`](../suit/libs) con un manifiesto `lib.json` y una carpeta `files/`. Una sola skill, [`/deck-core-add`](../suit/core/deck-core-add/SKILL.md), las mueve a un proyecto: `list`, `plan` (muestra qué haría, sin escribir), `apply --install` o `--no-install`.
+**Qué es.** Las librerías con código viven en el mini repo [`project/libs/`](../project/libs): archivos reales bajo `src/` (los mismos alias que un proyecto), sus pruebas, un `package.json` y un manifiesto `catalog/<nombre>.json`. `pnpm -C project/libs check` corre tipos, lint, formato y pruebas, así lo que se copia ya funciona. Una sola skill, [`/deck-core-add`](../suit/core/deck-core-add/SKILL.md), las mueve a un proyecto: `list`, `plan` (muestra qué haría, sin escribir), `apply --install` o `--no-install`.
 
 **Manifiesto de `api`** (sin dependencias):
 
-<!-- src: suit/libs/api/lib.json -->
+<!-- src: project/libs/catalog/api.json -->
 ```json
 {
-  "name": "api",
   "description": "Cliente HTTP estático sobre fetch que usan los services de core (Api.get, post, put, patch, delete, configure)",
   "version": 1,
-  "dependencies": {},
-  "devDependencies": {},
+  "dependencies": [],
   "files": [
-    { "from": "files/index.ts.tmpl", "to": "{src}/lib/api/index.ts" },
-    { "from": "files/__test__/Api.test.ts.tmpl", "to": "{src}/lib/api/__test__/Api.test.ts" }
+    "src/lib/api/index.ts",
+    "src/lib/api/__test__/Api.test.ts"
   ],
-  "notes": ["Configura el origen del backend una vez, en main.tsx: Api.configure({ baseUrl })"]
+  "notes": [
+    "Configura el origen del backend una vez, en main.tsx: Api.configure({ baseUrl })"
+  ]
 }
 ```
 
 **Manifiesto de `i18n`** (con dependencias, una necesidad de otra skill y notas):
 
-<!-- src: suit/libs/i18n/lib.json -->
+<!-- src: project/libs/catalog/i18n.json -->
 ```json
 {
-  "name": "i18n",
   "description": "i18n opcional: clase I18n, hook useT con t.rich y los tests de arquitectura i18n-literals e i18n-scope",
   "version": 1,
-  "dependencies": { "zustand": "^5.1.1", "react": "^19.3.1", "react-dom": "^19.3.1" },
-  "devDependencies": {},
-  "files": [
-    { "from": "files/lib/i18n/index.ts.tmpl", "to": "{src}/lib/i18n/index.ts" },
-    { "from": "files/lib/i18n/i18n.type.ts.tmpl", "to": "{src}/lib/i18n/i18n.type.ts" },
-    { "from": "files/lib/i18n/__test__/I18n.test.ts.tmpl", "to": "{src}/lib/i18n/__test__/I18n.test.ts" },
-    { "from": "files/hooks/useT.ts.tmpl", "to": "{src}/hooks/useT.ts" },
-    { "from": "files/hooks/__test__/useT.test.ts.tmpl", "to": "{src}/hooks/__test__/useT.test.ts" },
-    { "from": "files/tests/architecture/i18n-literals.test.ts.tmpl", "to": "tests/architecture/i18n-literals.test.ts" },
-    { "from": "files/tests/architecture/i18n-scope.test.ts.tmpl", "to": "tests/architecture/i18n-scope.test.ts" }
+  "dependencies": [
+    "zustand",
+    "react",
+    "react-dom"
   ],
-  "needs": ["tests/architecture/support.ts"],
+  "files": [
+    "src/lib/i18n/index.ts",
+    "src/lib/i18n/i18n.type.ts",
+    "src/lib/i18n/__test__/I18n.test.ts",
+    "src/hooks/useT.ts",
+    "src/hooks/__test__/useT.test.ts",
+    "tests/architecture/i18n-literals.test.ts",
+    "tests/architecture/i18n-scope.test.ts",
+    "tests/architecture/haui-config.mjs",
+    "tests/architecture/haui-config.d.mts"
+  ],
+  "needs": [
+    "tests/architecture/support.ts"
+  ],
   "notes": [
     "Falta generar lib/i18n/locales.ts desde libs.i18n: ejecuta /deck-front-i18n install",
     "Los tests i18n-literals e i18n-scope usan tests/architecture/support.ts: instala /deck-front-tooling"
@@ -1493,8 +1520,8 @@ Tokens `--st-*`, Tailwind, shadcn, `/deck-add` y los componentes (`base` y `peri
 
 | Campo | Para qué |
 | --- | --- |
-| `files` | de dónde (`from`, dentro de la librería) a dónde (`to`; `{src}` es la carpeta de código del proyecto) |
-| `dependencies`, `devDependencies` | paquetes que el proyecto destino necesita; faltan = se proponen |
+| `files` | rutas dentro de `project/libs`; `src/lib/…` va a `paths.lib`, `src/hooks/…` a `paths.hooks` (y `components`, `core`, `views`, `store`); lo demás (`tests/…`) conserva su ruta |
+| `dependencies`, `devDependencies` | nombres de paquete; la versión sale de `project/libs/package.json` (la que se probó). Si faltan en el proyecto, se proponen |
 | `requires` | otras librerías del catálogo que se mueven antes |
 | `needs` | archivos que deben existir (de otra skill, p. ej. `tests/architecture/support.ts`) |
 | `notes` | lo que hay que hacer después (p. ej. generar `locales.ts`) |
@@ -1505,9 +1532,9 @@ Tokens `--st-*`, Tailwind, shadcn, `/deck-add` y los componentes (`base` y `peri
 2. Te pregunta si instala. Si aceptas: `pnpm add zustand@^5.1.1 react@^19.3.1 react-dom@^19.3.1` (usa pnpm, yarn, bun o npm según el lockfile) y copia los archivos. Si no: copia los archivos y deja las dependencias pendientes. Sin una de las dos opciones el script se niega.
 3. Lo copiado se registra por hash en `.haui-deck/libs.lock.json`: un archivo que editaste no se pisa salvo con `--force`; uno que no tocaste se actualiza cuando el catálogo cambia.
 
-**De dónde salen los archivos.** De `github:haui-ju/haui-deck` en `main` (clon parcial: solo `suit/libs`), así que las skills quedan livianas y los archivos pesados no se copian a `.claude/skills/` de cada proyecto. Se cambia con `--source` y `--ref` (o `catalog` en `.haui-deck/config.json`; para un repositorio privado, su URL SSH). Una carpeta local sirve para desarrollar. Necesita red y acceso al repositorio.
+**De dónde salen los archivos.** De `github:haui-ju/haui-deck` en `main` (clon parcial: solo `project/libs`), así que las skills quedan livianas y los archivos pesados no se copian a `.claude/skills/` de cada proyecto. Se cambia con `--source` y `--ref` (o `catalog` en `.haui-deck/config.yaml`; para un repositorio privado, su URL SSH). Una carpeta local sirve para desarrollar. Necesita red y acceso al repositorio.
 
-**Cómo se agrega una librería** (por ejemplo `arrow`): se crea `suit/libs/arrow/` con `lib.json` y `files/`, con las dependencias declaradas; no hace falta una skill nueva.
+**Cómo se agrega una librería**: se escribe el código y su prueba en `project/libs/src/`, la dependencia en su `package.json` y un `catalog/<nombre>.json`; no hace falta una skill nueva.
 
 - **Skill:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md)
 - **Definido en:** [`SKILL.md`](../suit/core/deck-core-add/SKILL.md) y el spec [`core-add`](../openspec/specs/core-add/spec.md)

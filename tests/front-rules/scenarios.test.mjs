@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Escenarios adversos del MVP1 (ver project/pruebas/mvp1/playwright.md, ronda 2).
+ * Escenarios adversos del MVP1 (ver docs/playwright-mvp1.md, ronda 2).
  * Cada prueba ejecuta los scripts de las skills como lo haría Claude: por línea de comandos.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,6 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { parseYaml } from "../../suit/core/deck-core-init/scripts/haui-config.mjs";
+import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const script = (rel) => path.join(repo, "suit", rel);
@@ -24,8 +26,9 @@ const FIND = script("front/deck-front-endpoint-index/scripts/endpoint-find.mjs")
 const env = { ...process.env };
 delete env.CLAUDE_PROJECT_DIR;
 
-function project(files = {}) {
+function project(files = {}, { config = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "scn-"));
+  if (config && !(".haui-deck/config.yaml" in files)) files = { ".haui-deck/config.yaml": configYaml(), ...files };
   for (const [name, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), body);
@@ -51,13 +54,28 @@ function test(name, fn) {
   }
 }
 
-test("S1 sin init: el índice funciona con los valores por defecto", () => {
+test("S1 con las rutas aprobadas el doc, el índice y la búsqueda funcionan", () => {
   const root = project({ [CORE_FILE]: CORE_BODY, "spec.json": SPEC });
   assert.equal(run(DOC, ["--url", "spec.json", "--service", "api", "--endpoint", "/v2/items/list"], root).status, 0);
   const result = run(INDEX, [], root);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(json(result).pending, 0);
   assert.match(run(FIND, ["items"], root).stdout, /doc: api\/v2\/items\/list\.get\.md/);
+});
+
+test("S1 sin init o con las rutas sin aprobar, doc e índice se niegan y no escriben; --dry-run y --check siguen", () => {
+  const sinInit = project({ [CORE_FILE]: CORE_BODY, "spec.json": SPEC }, { config: false });
+  const sinAprobar = project({ [CORE_FILE]: CORE_BODY, "spec.json": SPEC, ".haui-deck/config.yaml": configYaml({}, {}, false) });
+  const docArgs = ["--url", "spec.json", "--service", "api", "--endpoint", "/v2/items/list"];
+  for (const root of [sinInit, sinAprobar]) {
+    for (const [file, args] of [[DOC, docArgs], [INDEX, []]]) {
+      const result = run(file, args, root);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /deck-core-init/);
+    }
+    assert.ok(!fs.existsSync(path.join(root, "docs")));
+    assert.equal(run(DOC, [...docArgs, "--dry-run"], root).status, 0);
+  }
 });
 
 test("S1 sin init: reglas y tooling se instalan solos e informan qué falta", () => {
@@ -69,18 +87,18 @@ test("S1 sin init: reglas y tooling se instalan solos e informan qué falta", ()
   assert.ok(!fs.existsSync(path.join(root, "tests/architecture/support.ts.tmpl")));
 });
 
-test("S2 config.json inválido: mensaje claro, no traza", () => {
-  const root = project({ ".haui-deck/config.json": "{ no json", "src/core/.keep": "" });
+test("S2 config.yaml inválido: mensaje claro, no traza", () => {
+  const root = project({ ".haui-deck/config.yaml": "paths: [src", "src/core/.keep": "" });
   const result = run(INDEX, [], root);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /config\.json no es JSON válido/);
+  assert.match(result.stderr, /config\.yaml no es YAML válido/);
   assert.ok(!/at .*node:internal/.test(result.stderr));
 });
 
 test("S2 init sobre config inválido lo reescribe", () => {
-  const root = project({ ".haui-deck/config.json": "{ no json" });
+  const root = project({ ".haui-deck/config.yaml": "paths: [src" });
   assert.equal(run(INIT, [root]).status, 0);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, ".haui-deck/config.json"), "utf8")).version, 1);
+  assert.match(fs.readFileSync(path.join(root, ".haui-deck/config.yaml"), "utf8"), /^version: 1$/m);
 });
 
 test("S2 settings.json con comentarios: no se toca y el error dice qué archivo", () => {
@@ -163,6 +181,20 @@ test("S2 el hook de endpoints lo instala front y core no lo instala", () => {
   assert.ok(fs.existsSync(path.join(root, ".claude/hooks/haui-refresh-index.mjs")));
 });
 
+test("S2 el hook refresh-index no hace nada con las rutas sin aprobar", () => {
+  const root = project({ [CORE_FILE]: CORE_BODY, ".haui-deck/config.yaml": configYaml({}, {}, false) });
+  run(HOOK, [root]);
+  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint-index"), { recursive: true });
+  fs.cpSync(script("front/deck-front-endpoint-index/scripts"), path.join(root, ".claude/skills/deck-front-endpoint-index/scripts"), { recursive: true });
+  const result = spawnSync("node", [path.join(root, ".claude/hooks/haui-refresh-index.mjs")], {
+    env: { ...env, CLAUDE_PROJECT_DIR: root },
+    input: JSON.stringify({ tool_input: { file_path: path.join(root, CORE_FILE) } }),
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!fs.existsSync(path.join(root, "docs")));
+});
+
 test("S2 el hook refresh-index regenera el índice al editar core", () => {
   const root = project({ [CORE_FILE]: CORE_BODY, "docs/endpoints/api/v2/items/list.get.md": "# x" });
   run(HOOK, [root]);
@@ -178,27 +210,28 @@ test("S2 el hook refresh-index regenera el índice al editar core", () => {
   assert.ok(fs.existsSync(path.join(root, "docs/endpoints/index.yml")));
 });
 
-test("S2 el init de core no escribe paths y respeta los de otras suits", () => {
-  const root = project({ ".haui-deck/config.json": JSON.stringify({ version: 1, design: null, product: null, paths: { core: "app/core" } }) });
+test("S2 el init respeta los paths ya definidos y no pierde la aprobación", () => {
+  const root = project({ ".haui-deck/config.yaml": configYaml({}, { core: "app/core" }) });
   run(INIT, [root]);
-  const cfg = JSON.parse(fs.readFileSync(path.join(root, ".haui-deck/config.json"), "utf8"));
-  assert.deepEqual(cfg.paths, { core: "app/core" });
+  const cfg = parseYaml(fs.readFileSync(path.join(root, ".haui-deck/config.yaml"), "utf8"));
+  assert.equal(cfg.paths.core, "app/core");
+  assert.equal(cfg.paths.approved, true);
 });
 
 test("S2 paths.core inexistente: error explícito", () => {
-  const root = project({ ".haui-deck/config.json": JSON.stringify({ paths: { core: "nope/core" } }) });
+  const root = project({ ".haui-deck/config.yaml": configYaml({}, { core: "nope/core" }) });
   const result = run(INDEX, [], root);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /paths\.core no existe: nope\/core/);
 });
 
 test("S3 desde un subdirectorio se usa la raíz del proyecto", () => {
-  const root = project({ ".git/HEAD": "ref", "src/views/users/.keep": "" });
+  const root = project({ ".git/HEAD": "ref", "src/views/users/.keep": "" }, { config: false });
   const sub = path.join(root, "src/views/users");
   run(RULES, [], sub);
   run(INIT, [], sub);
   assert.ok(fs.existsSync(path.join(root, ".claude/rules/code-quality.md")));
-  assert.ok(fs.existsSync(path.join(root, ".haui-deck/config.json")));
+  assert.ok(fs.existsSync(path.join(root, ".haui-deck/config.yaml")));
   assert.ok(!fs.existsSync(path.join(sub, ".claude")));
   assert.ok(!fs.existsSync(path.join(sub, ".haui-deck")));
 });

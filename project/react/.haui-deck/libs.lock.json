@@ -1,0 +1,23 @@
+{
+  "i18n": {
+    "version": 1,
+    "files": {
+      "src/lib/i18n/index.ts": "3618af1d743324ab76b86bc4115aa4f11a4c3d2bdbe4e769484bca6c0be6a7bd",
+      "src/lib/i18n/i18n.type.ts": "952ced9cc00e013c7621fc911580ecd24ce4caa524ca8b5c3c69482b16160ddd",
+      "src/lib/i18n/__test__/I18n.test.ts": "c5dc590b1b9f79efce3ac1497e94d5d16865801951663cc2121c1ce12e70397a",
+      "src/hooks/useT.ts": "ac8c0d99d43e8738a6a3ec27506194f036d3eff3eb5fb2ba0ba4b4f710595952",
+      "src/hooks/__test__/useT.test.ts": "d76447705c033f60ea6609453a7cb39a2ff7dc7e0957063d75a52fe9c1014a60",
+      "tests/architecture/i18n-literals.test.ts": "3ce775cd6b8d3298d56dac1fc16d5300b86d6c5d96a3142da4a9c30971ab61dd",
+      "tests/architecture/i18n-scope.test.ts": "42f8925f96abe61e55d956c714962b00b93daa0bdccef7eedbb368c2d0220b22",
+      "tests/architecture/haui-config.mjs": "4d71dc9452cc3a367f7d53919d1adfbf92a9490c332659d41f7d624cbda2e547",
+      "tests/architecture/haui-config.d.mts": "7bb3c1f2acfeb1ee99d761d54a9fe26e299c21142e8a070cf399b3a30dec4280"
+    }
+  },
+  "api": {
+    "version": 1,
+    "files": {
+      "src/lib/api/index.ts": "f5e031dbd3a47c0ed5db413bbec371344174dca88f565bdb2bb15935b6f5c5cd",
+      "src/lib/api/__test__/Api.test.ts": "3d7576ca2b21201756c4548016a28734673ece9c85f28561f1fe717b7cb6140c"
+    }
+  }
+}

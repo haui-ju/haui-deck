@@ -14,7 +14,7 @@ allowed-tools: Bash(node *index-endpoints.mjs*), Bash(node *endpoint-find.mjs*),
 
 # Deck front endpoint index
 
-Determinista, sin LLM. Lee `paths.core` (por defecto `src/core`) y `paths.endpointDocs` (por defecto `docs/endpoints`) de `.haui-deck/config.json`; las dos claves son opcionales y las define esta skill, no `deck-core-init`. Funciona desde cualquier subcarpeta del proyecto.
+Determinista, sin LLM. Lee `paths.core` (por defecto `src/core`) y `paths.endpointDocs` (por defecto `docs/endpoints`) de `.haui-deck/config.yaml`. Para escribir (`index-endpoints.mjs`, el hook) exige `paths.approved: true` (`/deck-core-init`); buscar y `--check` no lo exigen. Funciona desde cualquier subcarpeta del proyecto.
 
 ## Instructions
 

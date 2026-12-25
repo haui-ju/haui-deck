@@ -42,15 +42,8 @@ El sistema MUST escribir `index.yml` y `pending.yml` con cabecera de archivo gen
 - **WHEN** `paths.core` es `null`
 - **THEN** el comando termina con error que menciona `paths.core`
 
-### Requirement: Funcionar sin init
-Sin `.haui-deck/config.json` el sistema SHALL usar `src/core` y `docs/endpoints`.
-
-#### Scenario: Proyecto sin config
-- **WHEN** existe `src/core/` con services y `docs/endpoints/` con documentos y no existe config
-- **THEN** el índice se genera y el endpoint emparejado no queda en `pending`
-
 ### Requirement: Errores de configuración explícitos
-El sistema MUST fallar con un mensaje que nombre el problema cuando `config.json` no es JSON válido o `paths.core` no existe, sin mostrar trazas internas.
+El sistema MUST fallar con un mensaje que nombre el problema cuando `config.yaml` no es YAML válido o `paths.core` no existe, sin mostrar trazas internas.
 
 #### Scenario: paths.core inexistente
 - **WHEN** `paths.core` vale `nope/core` y esa carpeta no existe
@@ -87,3 +80,14 @@ La skill `deck-front-endpoint-index` SHALL instalar el hook `haui-refresh-index.
 #### Scenario: Sin claves
 - **WHEN** el config no tiene `paths`
 - **THEN** el índice usa `src/core` y `docs/endpoints`
+
+### Requirement: Escribir solo con rutas aprobadas
+`index-endpoints` SHALL negarse a escribir `index.yml` y `pending.yml` mientras `paths.approved` no sea `true` (o falte el config), pidiendo `/deck-core-init`; `--check` y la búsqueda SHALL seguir funcionando; el hook `refresh-index` SHALL no hacer nada con las rutas sin aprobar.
+
+#### Scenario: Sin aprobar
+- **WHEN** `paths.approved` es `false` y se ejecuta `index-endpoints`
+- **THEN** termina con error que menciona `/deck-core-init` y no crea `docs/`
+
+#### Scenario: Hook sin aprobar
+- **WHEN** el hook corre con las rutas sin aprobar
+- **THEN** sale sin regenerar nada

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { configYaml } from "../helpers/config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scan = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-index/scripts/scan.mjs")).href);
@@ -14,7 +15,7 @@ function project() {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), body);
   };
-  put(".haui-deck/config.json", JSON.stringify({ paths: { core: "src/core", endpointDocs: "docs/endpoints" } }));
+  put(".haui-deck/config.yaml", configYaml());
   put("docs/endpoints/api/v2/users/list.get.md", "# x");
   put("docs/endpoints/api/v2/users/{id}.get.md", "# x");
   put("docs/endpoints/api/v2/orders/list.get.md", "# x");

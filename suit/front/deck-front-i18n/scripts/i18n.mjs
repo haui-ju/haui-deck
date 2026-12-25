@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mantiene los diccionarios i18n a partir del idioma principal (libs.i18n en .haui-deck/config.json).
+ * Mantiene los diccionarios i18n a partir del idioma principal (libs.i18n en .haui-deck/config.yaml).
  *
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL } from "node:url";
+import { CONFIG_FILE, readConfig, requireApprovedPaths } from "./haui-config.mjs";
 
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
 const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
@@ -41,16 +42,16 @@ export function resolveRoot(start = process.cwd()) {
 const hash = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 export function validateConfig(root) {
-  const file = path.join(root, ".haui-deck", "config.json");
-  if (!fs.existsSync(file)) return { errors: [".haui-deck/config.json no existe: ejecuta /deck-core-init"] };
+  const file = path.join(root, CONFIG_FILE);
+  if (!fs.existsSync(file)) return { errors: [`${CONFIG_FILE} no existe: ejecuta /deck-core-init`] };
   let config;
   try {
-    config = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return { errors: [".haui-deck/config.json no es JSON válido"] };
+    config = readConfig(root);
+  } catch (error) {
+    return { errors: [error.message] };
   }
   const i18n = config.libs?.i18n;
-  if (!i18n) return { errors: ['falta libs.i18n en .haui-deck/config.json (p. ej. { "libs": { "i18n": { "locales": ["es", "en"], "main": "es" } } })'] };
+  if (!i18n) return { errors: [`falta libs.i18n en ${CONFIG_FILE} (p. ej. libs:, i18n:, locales: [es, en], main: es, cada uno anidado con 2 espacios)`] };
   const errors = [];
   const { locales, main } = i18n;
   if (!Array.isArray(locales) || !locales.length) errors.push("libs.i18n.locales debe ser una lista con al menos un idioma");
@@ -288,16 +289,16 @@ export function apply(root, config, translations) {
   return { ok: true, written };
 }
 
-export function install(root, config, { src = "src" } = {}) {
+export function install(root, config, paths) {
   const locales = `export const LOCALES = [${config.locales.map(quote).join(", ")}] as const;\n\nexport const MAIN_LOCALE: (typeof LOCALES)[number] = ${quote(config.main)};\n\nexport const DETECT = ${config.detect};\n\nexport const HTML_LANG = ${config.htmlLang};\n`;
-  const dest = path.join(root, src, "lib/i18n/locales.ts");
+  const dest = path.join(root, paths.lib, "i18n/locales.ts");
   const prev = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (prev !== locales) fs.writeFileSync(dest, locales, "utf8");
   const state = prev === null ? "created" : prev === locales ? "unchanged" : "updated";
-  const missingLib = [path.posix.join(src, "lib/i18n/index.ts"), path.posix.join(src, "hooks/useT.ts")].filter((file) => !fs.existsSync(path.join(root, file)));
+  const missingLib = [path.posix.join(paths.lib, "i18n/index.ts"), path.posix.join(paths.hooks, "useT.ts")].filter((file) => !fs.existsSync(path.join(root, file)));
   return {
-    files: { [path.posix.join(src, "lib/i18n/locales.ts")]: state },
+    files: { [path.posix.join(paths.lib, "i18n/locales.ts")]: state },
     missingLib,
     next: missingLib.length ? "Falta la librería: ejecuta /deck-core-add i18n (copia lib/i18n y useT e instala zustand, react y react-dom con tu aprobación)" : null,
   };
@@ -322,8 +323,9 @@ function main(argv) {
     process.exit(failing ? 1 : 0);
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
+  if (["index", "install", "apply"].includes(command)) requireApprovedPaths(root);
   if (command === "index") return console.log(JSON.stringify({ written: writeIndexes(root, config) }, null, 2));
-  if (command === "install") return console.log(JSON.stringify(install(root, config), null, 2));
+  if (command === "install") return console.log(JSON.stringify(install(root, config, requireApprovedPaths(root)), null, 2));
   if (command === "apply") {
     const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
     console.log(JSON.stringify(result, null, 2));

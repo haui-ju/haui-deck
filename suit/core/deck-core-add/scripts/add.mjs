@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * Mueve una librería del catálogo del deck (suit/libs/<nombre>/) al proyecto.
+ * Mueve una librería del catálogo del deck (project/libs, manifiesto catalog/<nombre>.json) al proyecto.
  *
  *   list                       librerías disponibles
  *   plan <lib>                 qué archivos se copiarían y qué dependencias faltan; no escribe nada
  *   apply <lib> --install      instala las dependencias que faltan y copia los archivos
  *   apply <lib> --no-install   copia los archivos sin instalar (las dependencias quedan pendientes)
  *
- * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --src <carpeta de código, por defecto src>  --force
- * El catálogo se trae de GitHub bajo demanda (git, solo suit/libs) o de una carpeta local. Un archivo editado a mano
+ * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --force
+ * plan y apply exigen que las rutas de .haui-deck/config.yaml (paths) estén aprobadas; src/lib/x del catálogo va a paths.lib, src/hooks a paths.hooks, etc.
+ * El catálogo se trae de GitHub bajo demanda (git, solo project/libs) o de una carpeta local. Un archivo editado a mano
  * (hash distinto al registrado en .haui-deck/libs.lock.json) no se pisa salvo con --force.
  */
 import crypto from "node:crypto";
@@ -17,10 +18,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readConfig, requireApprovedPaths } from "./haui-config.mjs";
 
 const DEFAULT_SOURCE = "github:haui-ju/haui-deck";
 const DEFAULT_REF = "main";
-const CATALOG_PATH = "suit/libs";
+const CATALOG_PATH = "project/libs";
+const SRC_FOLDERS = ["lib", "hooks", "components", "core", "views", "store"];
 const LOCK = path.join(".haui-deck", "libs.lock.json");
 
 function findUp(start, marker) {
@@ -50,7 +53,7 @@ function readJson(file, fallback = {}) {
 
 export function parseArgs(argv) {
   const args = { positional: [], flags: {} };
-  const valued = new Set(["source", "ref", "src", "manager"]);
+  const valued = new Set(["source", "ref", "manager"]);
   for (let i = 0; i < argv.length; i += 1) {
     const item = argv[i];
     if (!item.startsWith("--")) args.positional.push(item);
@@ -86,16 +89,23 @@ export function fetchCatalog(source, ref) {
 }
 
 export function listLibs(catalogDir) {
-  if (!fs.existsSync(catalogDir)) return [];
+  const dir = path.join(catalogDir, "catalog");
+  if (!fs.existsSync(dir)) return [];
   return fs
-    .readdirSync(catalogDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(catalogDir, entry.name, "lib.json")))
-    .map((entry) => ({ name: entry.name, description: readJson(path.join(catalogDir, entry.name, "lib.json")).description ?? "" }));
+    .readdirSync(dir)
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => ({ name: file.slice(0, -".json".length), description: readJson(path.join(dir, file)).description ?? "" }));
+}
+
+export function destination(file, paths) {
+  const [root, folder, ...rest] = file.split("/");
+  if (root !== "src") return file;
+  if (SRC_FOLDERS.includes(folder)) return path.posix.join(paths[folder], ...rest);
+  return path.posix.join(paths.src, folder, ...rest);
 }
 
 export function readManifest(catalogDir, name) {
-  const dir = path.join(catalogDir, name);
-  const file = path.join(dir, "lib.json");
+  const file = path.join(catalogDir, "catalog", `${name}.json`);
   if (!fs.existsSync(file)) {
     const available = listLibs(catalogDir).map((lib) => lib.name).join(", ") || "ninguna";
     throw new Error(`La librería "${name}" no existe en el catálogo. Disponibles: ${available}`);
@@ -104,25 +114,28 @@ export function readManifest(catalogDir, name) {
   try {
     manifest = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
-    throw new Error(`${name}/lib.json no es JSON válido`);
+    throw new Error(`catalog/${name}.json no es JSON válido`);
   }
-  const errors = manifestErrors(manifest, name, dir);
-  if (errors.length) throw new Error(`${name}/lib.json inválido: ${errors.join("; ")}`);
-  return { manifest, dir };
+  const pkg = readJson(path.join(catalogDir, "package.json"));
+  const versions = { ...pkg.dependencies, ...pkg.devDependencies };
+  const errors = manifestErrors(manifest, catalogDir, versions);
+  if (errors.length) throw new Error(`catalog/${name}.json inválido: ${errors.join("; ")}`);
+  const pin = (names) => Object.fromEntries((names ?? []).map((dep) => [dep, versions[dep]]));
+  return { manifest: { ...manifest, name, dependencies: pin(manifest.dependencies), devDependencies: pin(manifest.devDependencies) }, dir: catalogDir };
 }
 
-function manifestErrors(manifest, name, dir) {
+function manifestErrors(manifest, dir, versions) {
   const errors = [];
-  if (manifest.name !== name) errors.push(`name debe ser "${name}"`);
   if (!Array.isArray(manifest.files) || !manifest.files.length) errors.push("files debe ser una lista con al menos un archivo");
   for (const file of manifest.files ?? []) {
-    if (typeof file.from !== "string" || typeof file.to !== "string") errors.push("cada archivo necesita from y to");
-    else if (!fs.existsSync(path.join(dir, file.from))) errors.push(`no existe ${file.from}`);
-    else if (path.isAbsolute(file.to) || file.to.split(/[\\/]/).includes("..")) errors.push(`destino inválido: ${file.to}`);
+    if (typeof file !== "string") errors.push("cada archivo debe ser un texto con su ruta");
+    else if (path.isAbsolute(file) || file.split(/[\\/]/).includes("..")) errors.push(`ruta inválida: ${file}`);
+    else if (!fs.existsSync(path.join(dir, file))) errors.push(`no existe ${file}`);
   }
   for (const key of ["dependencies", "devDependencies"]) {
-    const value = manifest[key] ?? {};
-    if (typeof value !== "object" || Object.values(value).some((range) => typeof range !== "string")) errors.push(`${key} debe ser { paquete: versión }`);
+    const value = manifest[key] ?? [];
+    if (!Array.isArray(value) || value.some((dep) => typeof dep !== "string")) errors.push(`${key} debe ser una lista de nombres de paquete`);
+    else value.filter((dep) => !(dep in versions)).forEach((dep) => errors.push(`${dep} no está en el package.json del catálogo`));
   }
   for (const key of ["requires", "needs", "notes"]) {
     if (key in manifest && !(Array.isArray(manifest[key]) && manifest[key].every((item) => typeof item === "string"))) errors.push(`${key} debe ser una lista de textos`);
@@ -171,8 +184,8 @@ export function planLib(root, config, catalogDir, name, seen = new Set()) {
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([dep]) => !(dep in declared)));
   const files = manifest.files.map((file) => {
-    const to = file.to.replaceAll("{src}", config.src).split(path.sep).join("/");
-    const content = fs.readFileSync(path.join(dir, file.from), "utf8");
+    const to = destination(file, config);
+    const content = fs.readFileSync(path.join(dir, file), "utf8");
     return { to, content, state: fileState(root, to, content, lock) };
   });
   const required = (manifest.requires ?? []).flatMap((other) => planLib(root, config, catalogDir, other, seen));
@@ -234,13 +247,13 @@ function main(argv) {
   const { positional, flags } = parseArgs(argv);
   const [command, name] = positional;
   const root = resolveRoot();
-  const settings = readJson(path.join(root, ".haui-deck", "config.json")).catalog ?? {};
-  const config = { src: flags.src ?? readJson(path.join(root, ".haui-deck", "config.json")).paths?.src ?? "src" };
+  const settings = readConfig(root).catalog ?? {};
   const source = flags.source ?? process.env.DECK_CATALOG ?? settings.source ?? DEFAULT_SOURCE;
   const ref = flags.ref ?? settings.ref ?? DEFAULT_REF;
   if (!["list", "plan", "apply"].includes(command) || (command !== "list" && !name)) {
-    throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …] [--src …]");
+    throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …]");
   }
+  const config = command === "list" ? {} : requireApprovedPaths(root);
   const catalog = fetchCatalog(source, ref);
   try {
     if (command === "list") return console.log(JSON.stringify({ origin: catalog.origin, libs: listLibs(catalog.dir) }, null, 2));

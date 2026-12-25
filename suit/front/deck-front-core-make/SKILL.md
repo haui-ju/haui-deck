@@ -18,7 +18,7 @@ El `.md` del endpoint es el contrato: no se inventan campos que no estén ahí.
 ## Instructions
 
 1. Resuelve el doc: `$ARGUMENTS` es su ruta, o `método ruta` y lo buscas con `endpoint-find.mjs`. Si no existe, responde `Ejecuta /deck-front-endpoint-doc` y para.
-2. Lee `.haui-deck/config.json` si existe (`paths.core`, `paths.endpointDocs`); si no, usa `src/core` y `docs/endpoints`. Lee el doc completo.
+2. Lee `.haui-deck/config.yaml` (`paths.core`, `paths.endpointDocs`); si las rutas no están aprobadas (`paths.approved`), detente y pide `/deck-core-init`. Lee el doc completo.
 3. Decide `<resource>`, `<version>` y `<action>` según la regla `core.md` (ejemplos en [references/templates.md](references/templates.md)). Si el recurso/versión ya existe, reutiliza su carpeta y `keys`; si la carpeta ya pertenece a un path distinto, pregunta antes de crear nada.
 4. Si ya hay una carpeta que llama ese `método ruta` (`endpoint-find.mjs`), no la dupliques: indícalo y para.
 5. Si el proyecto no tiene `lib/api`, ejecuta `/deck-core-add api` (la mueve del catálogo del deck con su prueba) antes de crear el service.

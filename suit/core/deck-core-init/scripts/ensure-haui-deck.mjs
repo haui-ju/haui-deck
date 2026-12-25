@@ -5,20 +5,23 @@
  * Orden fijo:
  * 1) Validar qué archivos de contexto existen en la raíz del proyecto
  * 2) Crear .haui-deck/ si falta
- * 3) Escribir config.json con version, design y product (solo los documentos que existen)
+ * 3) Escribir config.yaml con version, design, product (solo los documentos que existen) y paths
  *
  * No crea DESIGN.md ni PRODUCT.md.
- * Escribe solo version, design y product; las claves que agreguen otras suits (p. ej. paths) se conservan.
+ * paths se detecta del proyecto y queda con approved: false hasta que el usuario lo apruebe; los valores que ya existan se conservan.
+ * Las claves que agreguen otras suits (p. ej. libs, catalog) se conservan.
  * No crea index/components/tokens.
  *
  * Usage:
  *   node ensure-haui-deck.mjs [projectRoot]
  *   node ensure-haui-deck.mjs --check [projectRoot]   # dry-run, exit 1 si config desfasada
+ *   node ensure-haui-deck.mjs approve [projectRoot]   # paths.approved: true
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { CONFIG_FILE, PATH_KEYS, configPath as configFile, parseYaml, stringifyYaml } from "./haui-config.mjs";
 
 const CONTEXT_FILES = {
   design: "DESIGN.md",
@@ -51,25 +54,67 @@ export function detectContext(root) {
   return found;
 }
 
-const OWNED_KEYS = ["version", "design", "product"];
+const OWNED_KEYS = ["version", "design", "product", "paths"];
 
-export function buildConfig(found, extra = {}) {
-  return {
+const PATH_CANDIDATES = {
+  core: ["core"],
+  lib: ["lib", "libs"],
+  hooks: ["hooks"],
+  components: ["components"],
+  views: ["views", "pages"],
+  store: ["store", "stores"],
+};
+
+const HEADER = "# Config de haui-deck. La mantiene /deck-core-init; puedes editarla a mano.\n";
+
+const PATHS_NOTE =
+  "# Dónde se guarda cada cosa. /deck-core-init las detectó: revísalas y cambia approved a true\n" +
+  "# (o ejecuta /deck-core-init approve). Mientras sea false, las skills que escriben archivos se niegan.\n";
+
+export function detectPaths(root, current = {}) {
+  const src = current.src ?? "src";
+  const detected = { src, endpointDocs: current.endpointDocs ?? "docs/endpoints" };
+  for (const [key, names] of Object.entries(PATH_CANDIDATES)) {
+    const existing = names.find((name) => fs.existsSync(path.join(root, src, name)));
+    detected[key] = current[key] ?? path.posix.join(src, existing ?? names[0]);
+  }
+  return detected;
+}
+
+function mergePaths(root, current) {
+  const base = current && typeof current === "object" ? current : {};
+  const detected = detectPaths(root, base);
+  const complete = PATH_KEYS.every((key) => typeof base[key] === "string" && base[key] !== "");
+  const approved = complete && base.approved === true;
+  const ordered = { approved };
+  for (const key of PATH_KEYS) ordered[key] = detected[key];
+  const extra = Object.fromEntries(Object.entries(base).filter(([key]) => key !== "approved" && !PATH_KEYS.includes(key)));
+  return { ...ordered, ...extra };
+}
+
+export function buildConfig(found, extra = {}, root = null) {
+  const config = {
     version: 1,
     design: found.design ?? null,
     product: found.product ?? null,
-    ...extra,
   };
+  if (root) config.paths = mergePaths(root, extra.paths);
+  const rest = Object.fromEntries(Object.entries(extra).filter(([key]) => !OWNED_KEYS.includes(key)));
+  return { ...config, ...rest };
 }
 
-function readForeignKeys(configPath) {
+function readPrevious(configPath) {
   if (!fs.existsSync(configPath)) return {};
   try {
-    const prev = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    return Object.fromEntries(Object.entries(prev).filter(([key]) => !OWNED_KEYS.includes(key)));
+    return parseYaml(fs.readFileSync(configPath, "utf8"));
   } catch {
     return {};
   }
+}
+
+function render(config) {
+  const text = stringifyYaml(config);
+  return `${HEADER}${text.replace(/^paths:$/m, `${PATHS_NOTE}paths:`)}`;
 }
 
 export function ensureHauiDeck(root, { write = true } = {}) {
@@ -80,8 +125,9 @@ export function ensureHauiDeck(root, { write = true } = {}) {
 
   const found = detectContext(absRoot);
   const dir = path.join(absRoot, ".haui-deck");
-  const configPath = path.join(dir, "config.json");
-  const config = buildConfig(found, readForeignKeys(configPath));
+  const configPath = configFile(absRoot);
+  const previous = readPrevious(configPath);
+  const config = buildConfig(found, previous, absRoot);
 
   const result = {
     root: absRoot,
@@ -91,6 +137,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
     configPath,
     createdDir: false,
     wroteConfig: false,
+    legacyJson: fs.existsSync(path.join(dir, "config.json")),
   };
 
   if (!write) {
@@ -102,32 +149,50 @@ export function ensureHauiDeck(root, { write = true } = {}) {
     result.createdDir = true;
   }
 
-  const next = `${JSON.stringify(config, null, 2)}\n`;
-  let prev = null;
-  if (fs.existsSync(configPath)) {
-    prev = fs.readFileSync(configPath, "utf8");
-  }
-  if (prev !== next) {
-    fs.writeFileSync(configPath, next, "utf8");
+  const changed = !fs.existsSync(configPath) || JSON.stringify(previous) !== JSON.stringify(config);
+  if (changed) {
+    fs.writeFileSync(configPath, render(config), "utf8");
     result.wroteConfig = true;
   }
 
   return result;
 }
 
+export function approvePaths(root) {
+  const absRoot = path.resolve(root);
+  const file = configFile(absRoot);
+  if (!fs.existsSync(file)) throw new Error(`falta ${CONFIG_FILE}: ejecuta /deck-core-init primero`);
+  const previous = readPrevious(file);
+  const paths = previous.paths;
+  const missing = PATH_KEYS.filter((key) => !paths || typeof paths[key] !== "string" || paths[key] === "");
+  if (missing.length) throw new Error(`faltan rutas en paths: ${missing.join(", ")}; ejecuta /deck-core-init para completarlas`);
+  if (paths.approved === true) return { status: "already-approved", paths };
+  const text = fs.readFileSync(file, "utf8");
+  const edited = text.replace(/^(paths:\n(?:[ \t]*#.*\n|[ \t]*\n)*[ \t]+approved:[ \t]*)false\b/m, "$1true");
+  const next = edited !== text ? edited : render({ ...previous, paths: { ...paths, approved: true } });
+  fs.writeFileSync(file, next, "utf8");
+  return { status: "approved", paths: { ...paths, approved: true } };
+}
+
 function main(argv) {
   const check = argv.includes("--check");
-  const args = argv.filter((a) => a !== "--check");
+  const approve = argv[0] === "approve";
+  const args = argv.filter((a) => a !== "--check" && a !== "approve");
   const root = args[0] ?? resolveRoot();
+
+  if (approve) {
+    console.log(JSON.stringify(approvePaths(root), null, 2));
+    return;
+  }
 
   if (check) {
     const planned = ensureHauiDeck(root, { write: false });
     const configPath = planned.configPath;
     if (!fs.existsSync(configPath)) {
-      console.error("FAIL: falta .haui-deck/config.json");
+      console.error(`FAIL: falta ${CONFIG_FILE}`);
       process.exit(1);
     }
-    const onDisk = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const onDisk = parseYaml(fs.readFileSync(configPath, "utf8"));
     const ok =
       onDisk.design === planned.config.design &&
       onDisk.product === planned.config.product;
@@ -137,7 +202,7 @@ function main(argv) {
       console.error("expected:", planned.config);
       process.exit(1);
     }
-    console.log(JSON.stringify({ ok: true, config: onDisk }, null, 2));
+    console.log(JSON.stringify({ ok: true, pathsApproved: onDisk.paths?.approved === true, config: onDisk }, null, 2));
     return;
   }
 
@@ -155,7 +220,9 @@ function main(argv) {
         wroteConfig: result.wroteConfig,
         found: result.found,
         config: result.config,
+        pathsApproved: result.config.paths.approved,
         configPath: result.configPath,
+        legacyJson: result.legacyJson,
       },
       null,
       2,

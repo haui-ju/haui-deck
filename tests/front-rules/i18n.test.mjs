@@ -5,15 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
 const SCOPE = "src/views/products/i18n";
+const yaml = (i18n) => configYaml({ libs: i18n && { i18n } });
 
 function project(i18n = { locales: ["es", "en"], main: "es" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-"));
   fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: i18n && { i18n } }));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml(i18n));
   return root;
 }
 
@@ -86,6 +88,23 @@ test("detect y htmlLang deben ser booleanos", () => {
   assert.equal(result.status, 1);
   assert.match(json(result).errors.join(" "), /detect debe ser true o false/);
   assert.match(json(result).errors.join(" "), /htmlLang debe ser true o false/);
+});
+
+test("install usa paths.lib y paths.hooks; con las rutas sin aprobar, index/install/apply se niegan y check/status siguen", () => {
+  const root = project();
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({ libs: { i18n: { locales: ["es", "en"], main: "es" } } }, { lib: "app/libs", hooks: "app/hooks" }));
+  const done = json(run(root, "install"));
+  assert.deepEqual(Object.keys(done.files), ["app/libs/i18n/locales.ts"]);
+  assert.deepEqual(done.missingLib, ["app/libs/i18n/index.ts", "app/hooks/useT.ts"]);
+  const blocked = project();
+  fs.writeFileSync(path.join(blocked, ".haui-deck/config.yaml"), configYaml({ libs: { i18n: { locales: ["es", "en"], main: "es" } } }, {}, false));
+  for (const command of ["index", "install"]) {
+    const result = run(blocked, command);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /deck-core-init approve/);
+  }
+  assert.ok(!fs.existsSync(path.join(blocked, "src")));
+  for (const command of ["check", "status"]) assert.doesNotMatch(run(blocked, command).stderr, /aprobadas/);
 });
 
 test("install escribe DETECT y HTML_LANG desde el config (true por defecto)", () => {
@@ -201,7 +220,7 @@ test("si cambia el principal y alguien corrigió a mano, es un conflicto: no se 
 
 test("un idioma nuevo en el config crea su archivo en cada ámbito", () => {
   const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: { i18n: { locales: ["es", "en", "pt-BR"], main: "es" } } }));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es", "en", "pt-BR"], main: "es" }));
   const items = json(run(root, "status")).items;
   const pt = items.find((i) => i.locale === "pt-BR");
   assert.deepEqual(Object.keys(pt.pending), ["title", "welcome", "items"]);
@@ -223,7 +242,7 @@ test("con un solo idioma no hay nada que traducir pero el index.ts se crea con e
 
 test("agregar un idioma deja el index viejo hasta regenerarlo", () => {
   const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: { i18n: { locales: ["es", "en", "pt-BR"], main: "es" } } }));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es", "en", "pt-BR"], main: "es" }));
   assert.deepEqual(json(run(root, "status")).indexes, [{ scope: SCOPE, state: "stale" }]);
   run(root, "index");
   assert.match(read(root, `${SCOPE}/index.ts`), /'pt-BR': \(\) => import\('\.\/pt-BR\.locale'\)/);
@@ -231,7 +250,7 @@ test("agregar un idioma deja el index viejo hasta regenerarlo", () => {
 
 test("quitar un idioma del config deja su archivo como huérfano y regenera el index", () => {
   const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.json"), JSON.stringify({ version: 1, libs: { i18n: { locales: ["es"], main: "es" } } }));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es"], main: "es" }));
   const report = json(run(root, "status"));
   assert.deepEqual(report.orphans, [`${SCOPE}/en.locale.ts`]);
   run(root, "index");

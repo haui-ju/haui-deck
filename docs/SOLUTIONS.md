@@ -16,13 +16,13 @@ Cada concepto vive en un solo lugar.
 | Plan, orden y estado | `docs/ROADMAP.md` |
 | Convenciones del repo y de autoría de skills | `CLAUDE.md` |
 | Por qué se decidió algo | este documento |
-| Librerías con código y sus dependencias | `suit/libs/<nombre>/` (`lib.json` + `files/`); las mueve `/deck-core-add` |
+| Librerías con código y sus dependencias | `project/libs/` (código real con pruebas y `package.json`; manifiesto `catalog/<nombre>.json`); las mueve `/deck-core-add` |
 | Vista de lectura de todos los estándares con su código real | `docs/avances.md` (derivada: cada bloque es copia de un archivo y `pnpm test` verifica que no se desfase) |
 
 | Suit | Dueña de |
 | --- | --- |
-| `core` | Lo transversal a cualquier suit: `.haui-deck/config.json` (`design`, `product`), la regla de leer `DOMAIN.md` primero y su hook |
-| `front` | Todo lo del frontend: reglas, tooling, y el flujo de endpoints (doc → core → traza → `DOMAIN.md`) con su hook y sus `paths` en el config |
+| `core` | Lo transversal a cualquier suit: `.haui-deck/config.yaml` (`design`, `product`, `paths` aprobados por el usuario), la regla de leer `DOMAIN.md` primero y su hook |
+| `front` | Todo lo del frontend: reglas, tooling, y el flujo de endpoints (doc → core → traza → `DOMAIN.md`) con su hook y sus rutas en `paths` |
 | `meta` | Herramientas del mantenedor |
 | `back`, `infra`, `ideate`, `design` | Por construir (ver ROADMAP) |
 
@@ -31,11 +31,11 @@ Cada concepto vive en un solo lugar.
 | Pieza | Mecanismo |
 | --- | --- |
 | Reglas | Una skill copia `assets/rules/*.md` a `.claude/rules/` del proyecto (con `paths:` para cargarse solo donde corresponde); manifiesto de hashes: no pisa lo editado |
-| Código de plantilla | Archivos `*.tmpl` (en la skill o en el catálogo `suit/libs/`); al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja |
-| Librerías con código | Catálogo `suit/libs/<nombre>/` con manifiesto `lib.json`; una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
+| Código de plantilla | Archivos `*.tmpl` dentro de las skills; al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja. Las librerías no: son código real en `project/libs` |
+| Librerías con código | Mini repo `project/libs/` con manifiesto `catalog/<nombre>.json` (las versiones salen de su `package.json`); una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
 | Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
 | Hooks | Cada suit instala los suyos; comando protegido con `if [ -f … ]` y migración del formato anterior |
-| Pruebas | `pnpm test` en el repo; instalación real en `project/pruebas/` (informe del MVP1: [playwright.md](../project/pruebas/mvp1/playwright.md)) |
+| Pruebas | `pnpm test` en el repo; instalación real en `project/react` (informe del MVP1: [playwright-mvp1.md](playwright-mvp1.md)) |
 
 ## Decisiones de código frontend
 
@@ -78,6 +78,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Docs de endpoints: OpenAPI 3.x, `## Notas` se conserva | spec `endpoint-doc` | 2026-12-23 |
 | Raíz del proyecto en los scripts | specs `endpoint-index`, `deck-init` | 2026-12-23 |
 | Distribución del código pesado: catálogo + una skill que mueve, archivos desde GitHub (no dentro de cada skill) | spec `core-add`, [avances.md § 12](avances.md) | 2026-12-25 |
+| Config del deck en YAML (sin JSON ni compatibilidad) con lector mínimo sin dependencias, copiado en cada skill; rutas detectadas por `init` y aprobadas por el usuario antes de que cualquier skill escriba (flag general `paths.approved`) | specs `config-yaml`, `deck-init`, `core-add` | 2026-12-25 |
 | Frontera core/front: core es lo transversal; cada suit instala lo suyo | tabla «Quién es dueño de qué» | 2026-12-24 |
 
 ## Decisiones aún sin regla escrita

@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readConfig, requireApprovedPaths } from "./haui-config.mjs";
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
 const BODY_METHODS = new Set(["post", "put", "patch", "delete"]);
@@ -252,9 +253,7 @@ function parseArgs(argv) {
 }
 
 function defaultOut(root) {
-  const cfg = path.join(root, ".haui-deck", "config.json");
-  if (!fs.existsSync(cfg)) return "docs/endpoints";
-  return JSON.parse(fs.readFileSync(cfg, "utf8")).paths?.endpointDocs ?? "docs/endpoints";
+  return readConfig(root).paths?.endpointDocs ?? "docs/endpoints";
 }
 
 async function main() {
@@ -263,6 +262,7 @@ async function main() {
     throw new Error("Uso: --url <spec> --service <nombre> --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
   }
   const root = resolveRoot();
+  if (!args.dryRun) requireApprovedPaths(root);
   const out = path.resolve(root, args.out ?? defaultOut(root));
   const spec = await loadSpec(args.url);
   const written = [];

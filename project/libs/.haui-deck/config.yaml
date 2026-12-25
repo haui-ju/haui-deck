@@ -1,0 +1,15 @@
+version: 1
+paths:
+  approved: true
+  src: src
+  core: src/core
+  lib: src/lib
+  hooks: src/hooks
+  components: src/components
+  views: src/views
+  store: src/store
+  endpointDocs: docs/endpoints
+libs:
+  i18n:
+    locales: [es, en]
+    main: es
