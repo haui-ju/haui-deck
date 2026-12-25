@@ -74,7 +74,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F2.7 | Componente `Text` | Tipografía solo con `Text.*`, jerarquía de pesos y HTML semántico | ⬜ |
 | F2.8 | Tabla y formularios | Patrones de tabla y de formulario con sus reglas | ⬜ |
 | F2.9 | Patrones de datos en UI | Skeleton, vacío y error de queries; Toast en mutaciones; bloqueo de doble envío; búsqueda; KPIs | ⬜ |
-| F2.10 | Regla de i18n opcional | `i18n.md`: config `libs.i18n { locales, main }`, un diccionario `.ts` `as const` por ámbito con texto, inserción, selección por valor y reglas numéricas; `useT` tipado | ✅ |
+| F2.10 | Regla de i18n opcional | `i18n.md`: config `libs.i18n { locales, main }`, un diccionario `.ts` `as const` por vista (y por componente reutilizable) con texto, inserción, selección por valor y reglas numéricas; `useT` tipado | ✅ |
 | F2.11 | `/deck-front-i18n` | Valida `libs.i18n` (aborta con un idioma inexistente, repetido o `main` fuera de `locales`) y genera los demás idiomas a partir del principal: traduce solo las claves nuevas o cambiadas (hash por clave), valida que se conserven los `{valores}` y las reglas (también en lo corregido a mano), respeta las correcciones a mano, genera el `index.ts` de cada ámbito e instala el test `i18n-literals` que prohíbe texto literal en el JSX | ✅ |
 | F2.12 | Plantilla de `lib/i18n` y `useT` | Clase `I18n` (con `I18n.define`) y el hook `useT` con tipado de claves, variables y selección; carga del principal en el bundle y de los demás bajo demanda; la instala `/deck-front-i18n` | ✅ |
 

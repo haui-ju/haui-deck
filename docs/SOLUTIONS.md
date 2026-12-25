@@ -58,7 +58,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | `// TODO: …` se queda (decisión de Fer) | `code-quality.md` §1 | 2026-12-24 |
 | Esquemas Zod de formulario en `schema.ts` junto al componente | `code-quality.md` §6 | 2026-12-24 |
 | i18n: skill `/deck-front-i18n`; valida el config antes de escribir; regenerado incremental con lock por clave (`.haui-deck/i18n.lock.json`); una corrección a mano se respeta y un cambio del principal sobre una corrección es un conflicto que se pregunta | skill `deck-front-i18n`, spec `front-i18n` | 2026-12-24 |
-| i18n opcional (`libs.i18n` en el config): diccionario `.ts` `as const` por ámbito, idioma principal como fuente, los demás generados por `/deck-front-i18n` solo para claves nuevas o cambiadas; `useT` importado de `@hooks`; principal en el bundle y el resto bajo demanda | `i18n.md` | 2026-12-24 |
+| i18n opcional (`libs.i18n` en el config): diccionario `.ts` `as const` por vista (las secciones lo comparten con claves `header.title`) y propio solo en componentes de app o comunes; test `i18n-scope`, idioma principal como fuente, los demás generados por `/deck-front-i18n` solo para claves nuevas o cambiadas; `useT` importado de `@hooks`; principal en el bundle y el resto bajo demanda | `i18n.md` | 2026-12-24 |
 | Imports: `./` dentro del componente, 6 alias fijos por ámbito (`@core`, `@store`, `@lib`, `@hooks`, `@components`, `@views`), nunca `../`, sin alias por vista | `architecture.md` § Imports | 2026-12-24 |
 | Zod solo en entradas del usuario y del entorno; respuestas del backend propio solo tipadas | `code-quality.md` §6 | 2026-12-24 |
 | Pruebas junto al código en un `__test__/` por carpeta; obligatorias en mappers, libs y hooks con lógica | `code-quality.md` §8 | 2026-12-24 |

@@ -283,6 +283,9 @@ export function apply(root, config, translations) {
     written.push(path.relative(root, file).split(path.sep).join("/"));
   }
   for (const scope of new Set(plan.map((p) => p.scope))) writeIndex(path.join(root, scope), config);
+  for (const scope of Object.keys(lock)) {
+    if (!fs.existsSync(path.join(root, scope, `${config.main}.locale.ts`))) delete lock[scope];
+  }
   fs.mkdirSync(path.dirname(lockPath(root)), { recursive: true });
   fs.writeFileSync(lockPath(root), `${JSON.stringify(lock, null, 2)}\n`, "utf8");
   return { ok: true, written };
@@ -320,6 +323,7 @@ export function install(root, config, { force = false, src = "src" } = {}) {
   copy("hooks/useT.ts.tmpl", "hooks/useT.ts");
   copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
   copy("tests/architecture/i18n-literals.test.ts.tmpl", "../tests/architecture/i18n-literals.test.ts");
+  copy("tests/architecture/i18n-scope.test.ts.tmpl", "../tests/architecture/i18n-scope.test.ts");
   copy("hooks/__test__/useT.test.ts.tmpl", "hooks/__test__/useT.test.ts");
   const locales = `export const LOCALES = [${config.locales.map(quote).join(", ")}] as const;\n\nexport const MAIN_LOCALE: (typeof LOCALES)[number] = ${quote(config.main)};\n\nexport const DETECT = ${config.detect};\n\nexport const HTML_LANG = ${config.htmlLang};\n`;
   const dest = path.join(root, src, "lib/i18n/locales.ts");

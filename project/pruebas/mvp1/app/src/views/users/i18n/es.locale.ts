@@ -1,0 +1,20 @@
+export default {
+  'header.title': 'Usuarios',
+  'header.name': 'Nombre',
+  'header.create': 'Crear usuario',
+  'header.createError': 'No se pudo crear el usuario',
+  'list.loading': 'Cargando usuarios…',
+  'list.loadError': 'No se pudo cargar la lista',
+  'list.inactive': ' (baja)',
+  'list.remove': 'Eliminar {name}',
+  'list.previous': 'Anterior',
+  'list.next': 'Siguiente',
+  'list.page': 'Página {page} de {last}',
+  'list.shown': 'Mostrando {count} de {total} usuarios',
+  'list.total': {
+    '=0': 'Sin usuarios',
+    '=1': 'Un usuario',
+    '<=10': '{value} usuarios',
+    '>10': 'Muchos usuarios ({value})',
+  },
+} as const;

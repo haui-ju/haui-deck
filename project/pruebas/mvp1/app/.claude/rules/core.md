@@ -16,7 +16,8 @@ core/<resource>/<version>/
     <verb><Resource>.ts        service (HTTP)
     use<Verb><Resource>.ts     query (GET) o mutación
     <action>.type.ts           Input / Output / Mapped
-    map<Thing>.ts              mapper (+ __test__/ si no es trivial)
+    map<Thing>.ts              mapper
+    __test__/map<Thing>.test.ts   prueba del mapper (obligatoria)
   <resource>.keys.ts           query keys del recurso
   DOMAIN.md                    opcional: reglas de negocio del backend
   index.ts                     solo queries y tipos, nunca services
@@ -33,6 +34,6 @@ core/<resource>/<version>/
 - Las vistas consumen **queries/mutaciones**, nunca services ni `Api` directo. Los services usan `Api` (`lib/api`, clase estática).
 - El service devuelve datos **mapeados**; los nombres del backend viven solo en `Output` y en el mapper.
 - Las mutaciones invalidan las keys del recurso en `onSuccess`; el feedback (Toast) lo pone la vista.
-- Un mapper no trivial lleva test; mocks de payload reales solo locales (gitignored).
+- Todo mapper lleva su prueba en el `__test__/` de su carpeta (`code-quality.md`); los payloads reales de prueba se guardan solo en local (gitignored).
 - Un recurso con reglas de negocio no obvias tiene `DOMAIN.md`; se lee antes de editar (hook).
 - La traza de endpoints y el contrato en `docs/endpoints/` se usan según `endpoint-trace.md`.

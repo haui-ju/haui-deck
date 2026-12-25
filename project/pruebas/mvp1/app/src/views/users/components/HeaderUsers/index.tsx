@@ -4,7 +4,7 @@ import Button from '@components/Button';
 import { useT } from '@hooks/useT';
 import { useCreateUser } from '@core/users/v2';
 import NameField from './blocks/NameField';
-import { i18n } from './i18n';
+import { i18n } from '@views/users/i18n';
 
 /**
  * Cabecera de usuarios con el formulario para crear uno.
@@ -31,12 +31,12 @@ const HeaderUsers: FC = () => {
 
   return (
     <header>
-      <h1>{t('title')}</h1>
-      <NameField label={t('name')} value={name} onChange={setName} />
+      <h1>{t('header.title')}</h1>
+      <NameField label={t('header.name')} value={name} onChange={setName} />
       <Button loading={createUser.isPending} disabled={!name} onClick={submit}>
-        {t('create')}
+        {t('header.create')}
       </Button>
-      {createUser.isError && <p role="alert">{t('createError')}</p>}
+      {createUser.isError && <p role="alert">{t('header.createError')}</p>}
     </header>
   );
 };

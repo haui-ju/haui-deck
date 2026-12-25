@@ -12,21 +12,28 @@ paths:
 Un proyecto de una app. Cada línea tiene el motivo al lado; las secciones de abajo desarrollan cada regla.
 
 ```
-.haui-deck/config.json             configuración del deck (design, product y claves de cada suit)
+.haui-deck/config.json             configuración del deck (design, product, libs.i18n y claves de cada suit)
 docs/endpoints/<servicio>/<versión>/…   contratos de los endpoints (OpenAPI → .md); fuente de los tipos de core
 e2e/                               flujos de pantalla con Playwright
-tests/architecture/                test de arquitectura: hace cumplir estas reglas
+tests/architecture/                test de arquitectura: hace cumplir estas reglas (y i18n-literals e i18n-scope si hay i18n)
 src/
-  main.tsx                         entrada: monta providers y la app
+  main.tsx                         entrada: monta providers y la app (espera I18n.ready() si hay i18n)
+  i18n/                            textos del componente raíz (App) → i18n.md
+    es.locale.ts                   idioma principal (libs.i18n.main): lo escribe el usuario
+    en.locale.ts                   idioma generado por /deck-front-i18n; no se modifica a mano
+    index.ts                       generado: I18n.define(es, { en: … }); el que importan los componentes
   styles/
     globals.css                    Tailwind (@theme con los tokens --st-*), base y animaciones: el único css general
     variants/periodo.css           variantes visuales: cambian los tokens (data-theme)
-  hooks/useDebounce.ts             hook usado por 2+ vistas        → Ámbito (proyecto)
+  hooks/
+    useDebounce.ts                 hook usado por 2+ vistas        → Ámbito (proyecto)
+    useT.ts                        traducción: useT(i18n) y t.rich (instalado por /deck-front-i18n)
   lib/
     api/
       index.ts                     caja negra: clase estática con código (el index NO es solo un barrel)
       __test__/Api.test.ts         pruebas de la lib, en el __test__/ de su carpeta
     format/index.ts
+    i18n/                          clase I18n, tipos y locales.ts (generado desde libs.i18n) → i18n.md
   store/useSessionStore.ts         estado global                   → state-and-data.md
   core/                            espejo del backend              → core.md
     users/v2/
@@ -44,6 +51,7 @@ src/
     form/Input/index.tsx           genéricos agrupados por tema al pasar de 20
     app/ProductCard/               de app: lo usan 2+ vistas, conoce la app
       index.tsx
+      i18n/                        sus textos: los componentes reutilizables viajan con su diccionario
       hooks/useProductPrice.ts     privado de ProductCard
       blocks/
         Stock.tsx                  bloque simple: archivo
@@ -54,6 +62,7 @@ src/
     products/                      vista plana (por defecto)
       index.tsx                    solo compone las secciones de primer nivel
       DOMAIN.md                    negocio y decisiones; se lee antes de editar
+      i18n/                        textos de TODA la vista: es.locale.ts, en.locale.ts e index.ts; claves por sección (header.title)
       dictionary.ts                etiquetas e iconos de enums
       hooks/ lib/ store/           de la vista: los usan 2+ secciones
       components/

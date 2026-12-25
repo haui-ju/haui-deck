@@ -16,7 +16,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 ## 2. Un símbolo principal por archivo
 
 - Símbolo principal = componente, hook, función, clase o store. Tipos y constantes `MAYUSCULAS_CON_GUION_BAJO` no cuentan.
-- El nombre del archivo es el del símbolo (excepción: `index.tsx` de la carpeta de un componente o de una lib).
+- El nombre del archivo es el del símbolo. Excepciones: el `index` de la carpeta de un componente o de una lib, y los archivos con nombre de rol que no exportan un símbolo principal (`*.type.ts`, `*.keys.ts`, `*.locale.ts`, `schema.ts`, `columns.tsx`).
 - Un export lo importa otro archivo; si solo se usa dentro del suyo, no se exporta.
 
 ## 3. Cero duplicación
