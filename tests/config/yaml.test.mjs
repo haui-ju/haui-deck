@@ -13,7 +13,6 @@ const COPIES = [
   "suit/front/deck-front-i18n/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint-doc/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint-index/scripts/haui-config.mjs",
-  "project/libs/tests/architecture/haui-config.mjs",
 ];
 
 function test(name, fn) {

@@ -1,13 +1,17 @@
 {
   "name": "@haui-ju/i18n",
   "version": "1.0.0",
-  "description": "Idioma activo, diccionarios por ámbito, traducción tipada y hook useT con t.rich",
+  "description": "Idioma activo, diccionarios por ámbito, traducción tipada y hooks de React (useT, useLocale)",
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./react": {
+      "types": "./dist/react.d.mts",
+      "import": "./dist/react.mjs"
     }
   },
   "files": [
@@ -32,5 +36,8 @@
     "type": "git",
     "url": "git+https://github.com/haui-ju/haui-deck.git",
     "directory": "project/react/packages/i18n"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
   }
 }

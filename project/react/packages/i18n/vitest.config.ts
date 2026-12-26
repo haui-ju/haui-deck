@@ -6,7 +6,9 @@ export default defineConfig({
     alias: {
       '@lib': path.resolve(import.meta.dirname, 'src/lib'),
       '@hooks': path.resolve(import.meta.dirname, 'src/hooks'),
+      '@store': path.resolve(import.meta.dirname, 'src/store'),
+      '@components': path.resolve(import.meta.dirname, 'src/components'),
     },
   },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: { include: ['src/**/*.test.{ts,tsx}'], environment: 'jsdom' },
 });

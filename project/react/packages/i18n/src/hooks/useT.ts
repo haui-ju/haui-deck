@@ -1,14 +1,8 @@
-import {
-  Fragment,
-  createElement,
-  useEffect,
-  useMemo,
-  useReducer,
-  useSyncExternalStore,
-} from 'react';
+import { Fragment, createElement, useMemo, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { I18n } from '@lib/i18n';
-import type { Bundle, Dictionary, Part, Translator } from '@lib/i18n';
+import { useI18n } from '@hooks/useI18n';
+import type { Dictionary, Messages, Part, Translator } from '@lib/i18n';
+import { Translate } from '@lib/translate';
 
 type Renderers = Record<string, (value: string) => ReactNode>;
 
@@ -20,32 +14,26 @@ const renderPart = (part: Part, index: number, renderers: Renderers): ReactNode 
 };
 
 /**
- * Función de traducción del idioma activo para un diccionario (`i18n` de su ámbito).
+ * Función de traducción del idioma activo, con las claves prefijadas por su carpeta (`products.header.title`).
  *
- * Carga el idioma activo si aún no está en memoria y repinta al cambiar de idioma. Las claves, las variables y los valores posibles están tipados desde el diccionario principal. `t.rich(clave, datos, renderers)` devuelve un nodo de React y muestra cada `{variable}` con su renderer (una variable sin renderer se inserta como texto).
- *
- * @param bundle - `Bundle`. El `i18n` generado en la carpeta `i18n/` del ámbito.
+ * Repinta al cambiar de idioma. Las claves, las variables y los valores posibles están tipados desde `Register`. `t.rich(clave, datos, renderers)` devuelve un nodo de React y muestra cada `{variable}` con su renderer (una variable sin renderer se inserta como texto). Una variable sin valor se pinta vacía.
  *
  * @example
- * const t = useT(i18n);
- * <h1>{t('title')}</h1>
+ * const t = useT();
+ * <h1>{t('products.header.title')}</h1>
  * <p>{t.rich('welcome', { name }, { name: value => <strong>{value}</strong> })}</p>
  */
-export const useT = <D extends Dictionary>(bundle: Bundle<D>): Translator<D> => {
-  const locale = useSyncExternalStore(I18n.subscribe, I18n.getLocale, I18n.getLocale);
-  const [, refresh] = useReducer((count: number) => count + 1, 0);
+export const useT = <D extends Dictionary = Messages>(): Translator<D> => {
+  const i18n = useI18n();
+  useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
+  const dictionary = i18n.getDictionary();
 
-  useEffect(() => {
-    void bundle.load(locale).then(() => refresh());
-  }, [bundle, locale]);
-
-  const dictionary = bundle.get(locale);
   return useMemo(() => {
-    const plain = I18n.translator<D>(dictionary);
+    const plain = Translate.translator<D>(dictionary);
     const rich = (key: string, ...args: unknown[]) => {
       const renderers = (args.at(-1) ?? {}) as Renderers;
       const [arg] = args.slice(0, -1);
-      const nodes = I18n.parts(dictionary, key, arg).map((part, index) =>
+      const nodes = Translate.parts(dictionary, key, arg).map((part, index) =>
         renderPart(part, index, renderers)
       );
       return createElement(Fragment, null, ...nodes);

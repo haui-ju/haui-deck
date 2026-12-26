@@ -1,0 +1,19 @@
+import type { FC, ReactNode } from 'react';
+import type { I18n } from '@lib/i18n';
+import { I18nContext } from '@store/I18nContext';
+
+interface Props {
+  i18n: I18n;
+  children: ReactNode;
+}
+
+/**
+ * Reparte la instancia de i18n a los `useT` y `useLocale` de su árbol.
+ *
+ * @param i18n - `I18n`. La instancia creada con `createI18n`.
+ */
+const I18nProvider: FC<Props> = ({ i18n, children }) => (
+  <I18nContext.Provider value={i18n}>{children}</I18nContext.Provider>
+);
+
+export default I18nProvider;

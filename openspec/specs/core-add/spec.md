@@ -7,11 +7,15 @@ Mover una librería del catálogo del deck a un proyecto: proponer las dependenc
 ## Requirements
 
 ### Requirement: Catálogo de librerías
-El deck SHALL guardar sus librerías en el workspace `project/libs/` con un manifiesto `catalog/<nombre>.json` por librería, de tipo copia (archivos reales bajo `src/`, con `dependencies`/`devDependencies` como nombres de paquete cuya versión sale de su `package.json`, `files`, `requires`, `needs`, `notes`) o de tipo paquete (`"kind": "package"` con el nombre del paquete de `packages/<nombre>/`, cuya versión sale de su `package.json`), y `deck-core-add list` SHALL mostrarlas con su descripción.
+El deck SHALL guardar sus librerías en el workspace `project/libs/` con un manifiesto `catalog/<nombre>.json` por librería, de tipo copia (archivos reales bajo `src/`, con `dependencies`/`devDependencies` como nombres de paquete cuya versión sale de su `package.json`, `files`, `requires`, `needs`, `notes`) o de tipo paquete (`"kind": "package"` con el nombre del paquete de `packages/<nombre>/`, cuya versión sale de su `package.json`), y `deck-core-add list` SHALL mostrar las que haya con su descripción; con el catálogo vacío SHALL informar que no hay librerías.
 
 #### Scenario: Listado
-- **WHEN** se ejecuta `list` sobre el catálogo
-- **THEN** muestra `api`, `arrow` e `i18n` con su descripción
+- **WHEN** se ejecuta `list` sobre un catálogo con las librerías `a` y `b`
+- **THEN** muestra `a` y `b` con su descripción
+
+#### Scenario: Catálogo vacío
+- **WHEN** `project/libs/catalog/` no tiene manifiestos y se ejecuta `list`
+- **THEN** termina con código 0 e informa que no hay librerías
 
 ### Requirement: Plan sin escribir
 `plan <lib>` SHALL informar los archivos de destino con su estado (`new`, `same`, `update`, `edited`, `exists`), las dependencias que faltan según `package.json`, los archivos de otras skills que se necesitan, las notas y el gestor detectado, sin escribir nada.

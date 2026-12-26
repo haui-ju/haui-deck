@@ -1,207 +1,258 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { I18n } from '@lib/i18n';
+import { createI18n } from '@lib/i18n/createI18n';
+import type { Config } from '@lib/i18n/i18n.type';
+import { loadScopes } from '@lib/loadScopes';
 
-const es = {
-  title: 'Productos',
-  welcome: 'Hola {name}, {name} te damos la bienvenida',
-  status: { activo: 'Activo', baja: 'De baja', other: 'Desconocido' },
-  mode: { light: 'Claro', dark: 'Oscuro' },
-  items: {
-    '=0': 'Sin productos',
-    '=1': 'Un producto',
-    '<=10': '{value} productos',
-    '>10': 'Muchos ({value})',
-  },
-  stock: { '<=0': 'Agotado', '<5': 'Quedan {value} de {name}', other: 'Disponible' },
-} as const;
+const es = { title: 'Productos' } as const;
+const en = { title: 'Products' } as const;
 
-const LOCALES = ['es', 'en'];
-const MAIN_LOCALE = 'es';
-const other = 'en';
-
-const CONFIG = { locales: LOCALES, main: MAIN_LOCALE };
-
-const t = I18n.translator<typeof es>(es);
-
-const typeChecks = () => {
-  t('title');
-  t('welcome', { name: 'Ana' });
-  t('status', 'activo');
-  t('status', 'borrado');
-  t('mode', 'dark');
-  t('items', 3);
-  t('stock', { value: 3, name: 'café' });
-  // @ts-expect-error la clave no existe
-  t('titel');
-  // @ts-expect-error falta la variable name
-  t('welcome');
-  // @ts-expect-error sin other, solo valen los valores listados
-  t('mode', 'blue');
-  // @ts-expect-error las reglas numéricas exigen un número
-  t('items', 'tres');
-  // @ts-expect-error stock necesita además la variable name
-  t('stock', 3);
+const loaders = {
+  es: { '': es },
+  en: () => loadScopes({ '': async () => ({ default: en }) }),
 };
 
-describe('I18n', () => {
-  beforeEach(() => {
-    I18n.configure(CONFIG);
-  });
+const make = (extra: Partial<Config> = {}) =>
+  createI18n({ locales: ['es', 'en'], defaultLocale: 'es', loaders, detect: false, ...extra });
 
-  afterEach(async () => {
-    await I18n.setLocale(MAIN_LOCALE);
-  });
+const clearCookie = (name: string) => {
+  document.cookie = `${name}=; path=/; max-age=0`;
+};
 
-  it('devuelve el texto y la clave si no existe', () => {
-    expect(t('title')).toBe('Productos');
-    expect(I18n.translator(es)('no.existe' as never)).toBe('no.existe');
-  });
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-  it('inserta un valor las veces que aparezca', () => {
-    expect(t('welcome', { name: 'Ana' })).toBe('Hola Ana, Ana te damos la bienvenida');
-  });
-
-  it('elige por valor exacto y usa other como respaldo', () => {
-    expect(t('status', 'baja')).toBe('De baja');
-    expect(I18n.translator(es)('status', 'borrado' as never)).toBe('Desconocido');
-  });
-
-  it('elige por reglas numéricas, de arriba hacia abajo, e inserta {value}', () => {
-    expect(t('items', 0)).toBe('Sin productos');
-    expect(t('items', 1)).toBe('Un producto');
-    expect(t('items', 7)).toBe('7 productos');
-    expect(t('items', 12)).toBe('Muchos (12)');
-  });
-
-  it('parts divide el texto en trozos y variables, también con reglas numéricas', () => {
-    expect(I18n.parts(es, 'welcome', { name: 'Ana' })).toEqual([
-      'Hola ',
-      { name: 'name', value: 'Ana' },
-      ', ',
-      { name: 'name', value: 'Ana' },
-      ' te damos la bienvenida',
-    ]);
-    expect(I18n.parts(es, 'items', 7)).toEqual([{ name: 'value', value: '7' }, ' productos']);
-    expect(I18n.parts(es, 'no.existe')).toEqual(['no.existe']);
-  });
-
-  it('combina regla numérica y variables, con other por defecto', () => {
-    expect(t('stock', { value: 3, name: 'café' })).toBe('Quedan 3 de café');
-    expect(t('stock', { value: 0, name: 'café' })).toBe('Agotado');
-    expect(t('stock', { value: 9, name: 'café' })).toBe('Disponible');
-  });
-
-  it('cambia el idioma y avisa a los suscriptores una vez', async () => {
-    let calls = 0;
-    const unsubscribe = I18n.subscribe(() => {
-      calls += 1;
-    });
-    await I18n.setLocale(other);
-    expect(I18n.getLocale()).toBe(other);
-    unsubscribe();
-    expect(calls).toBe(1);
-  });
-
-  it('carga el idioma nuevo en los diccionarios registrados antes de cambiar (sin parpadeo)', async () => {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>(resolve => {
-      release = resolve;
-    });
-    const bundle = I18n.define(es, {
-      [other]: async () => {
-        await gate;
-        return { default: { ...es, title: 'Products' } };
-      },
-    });
-    const switching = I18n.setLocale(other);
-    expect(I18n.getLocale()).toBe(MAIN_LOCALE);
-    release();
-    await switching;
-    expect(I18n.getLocale()).toBe(other);
-    expect(I18n.translator<typeof es>(bundle.get(other))('title')).toBe('Products');
-  });
-
-  it('si se pide otro idioma antes de terminar, gana el último', async () => {
-    await Promise.all([I18n.setLocale(other), I18n.setLocale(MAIN_LOCALE)]);
-    expect(I18n.getLocale()).toBe(MAIN_LOCALE);
-  });
-
-  it('ready() carga el idioma activo para esperar antes del primer render', async () => {
-    let loads = 0;
-    I18n.define(es, {
-      [other]: async () => {
-        loads += 1;
-        return { default: es };
-      },
-    });
-    await I18n.setLocale(other);
-    await I18n.ready();
-    expect(loads).toBe(1);
-  });
-
-  it('carga un idioma bajo demanda una sola vez', async () => {
-    let loads = 0;
-    const bundle = I18n.define(es, {
-      [other]: async () => {
-        loads += 1;
-        return { default: { ...es, title: 'Products' } };
-      },
-    });
-    expect(bundle.get(other)).toBe(es);
-    await bundle.load(other);
-    await bundle.load(other);
-    expect(loads).toBe(1);
-    expect(I18n.translator<typeof es>(bundle.get(other))('title')).toBe('Products');
-  });
-
-  void typeChecks;
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  localStorage.clear();
+  clearCookie('locale');
+  clearCookie('idioma');
+  document.documentElement.lang = '';
 });
 
-describe('idioma inicial y <html lang>', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.resetModules();
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('configuración', () => {
+  it('lanza un error si defaultLocale no está en locales', () => {
+    expect(() => make({ defaultLocale: 'fr' })).toThrow('defaultLocale');
   });
 
-  const fresh = async (options: Record<string, unknown> = {}) => {
-    vi.resetModules();
-    const { I18n: Fresh } = await import('@lib/i18n');
-    Fresh.configure({ ...CONFIG, ...options });
-    return Fresh;
-  };
+  it('sin persist no escribe en ningún lado', async () => {
+    const i18n = make();
+    await i18n.ready();
+    await i18n.setLocale('en');
+    expect(document.cookie).toBe('');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+});
 
-  it('en la primera visita usa el idioma del navegador si está en locales (detect)', async () => {
-    vi.stubGlobal('navigator', { languages: [`${other}-XX`, MAIN_LOCALE] });
-    expect((await fresh()).getLocale()).toBe(other);
+describe('idioma inicial', () => {
+  it('el backend manda sobre la cookie', async () => {
+    document.cookie = 'locale=es; path=/';
+    const i18n = make({ persist: 'cookie', resolve: async () => 'en' });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('en');
+    expect(i18n.getDictionary().title).toBe('Products');
   });
 
-  it('con detect en false usa el idioma principal', async () => {
-    vi.stubGlobal('navigator', { languages: [other] });
-    expect((await fresh({ detect: false })).getLocale()).toBe(MAIN_LOCALE);
+  it('sin sesión (resolve no devuelve nada) usa la caché local', async () => {
+    localStorage.setItem('locale', 'en');
+    const i18n = make({ persist: 'localStorage', resolve: async () => undefined });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('en');
+  });
+
+  it('un idioma inexistente del backend usa el por defecto sin mirar la caché', async () => {
+    document.cookie = 'locale=en; path=/';
+    const i18n = make({ persist: 'cookie', resolve: async () => 'fr' });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('un backend con error usa el por defecto y ready no lanza', async () => {
+    localStorage.setItem('locale', 'en');
+    const i18n = make({
+      persist: 'localStorage',
+      resolve: async () => {
+        throw new Error('caído');
+      },
+    });
+    await expect(i18n.ready()).resolves.toBeUndefined();
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('un backend lento no bloquea: usa el por defecto y aplica la respuesta tardía sin guardar', async () => {
+    const save = vi.fn();
+    const i18n = make({
+      resolveTimeout: 10,
+      persist: { storage: 'localStorage', save },
+      resolve: async () => {
+        await wait(60);
+        return 'en';
+      },
+    });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('es');
+    await wait(120);
+    expect(i18n.getLocale()).toBe('en');
+    expect(save).not.toHaveBeenCalled();
+    expect(localStorage.getItem('locale')).toBe('en');
+  });
+
+  it('sin resolve usa la caché, luego el navegador y luego el por defecto', async () => {
+    vi.stubGlobal('navigator', { languages: ['en-US', 'es'] });
+    expect(await ready(make({ detect: true }))).toBe('en');
+    localStorage.setItem('locale', 'es');
+    expect(await ready(make({ detect: true, persist: 'localStorage' }))).toBe('es');
+  });
+
+  it('con detect en false ignora el navegador', async () => {
+    vi.stubGlobal('navigator', { languages: ['en'] });
+    expect(await ready(make({ detect: false }))).toBe('es');
   });
 
   it('ignora los idiomas del navegador que no están en locales', async () => {
     vi.stubGlobal('navigator', { languages: ['xx-YY'] });
-    expect((await fresh()).getLocale()).toBe(MAIN_LOCALE);
+    expect(await ready(make({ detect: true }))).toBe('es');
+  });
+});
+
+const ready = async (i18n: ReturnType<typeof make>) => {
+  await i18n.ready();
+  return i18n.getLocale();
+};
+
+describe('guardado', () => {
+  it('la cookie usa el nombre indicado', async () => {
+    const i18n = make({ persist: { storage: { type: 'cookie', name: 'idioma' } } });
+    await i18n.ready();
+    await i18n.setLocale('en');
+    expect(document.cookie).toContain('idioma=en');
   });
 
-  it('<html lang> sigue al idioma activo cuando htmlLang está activo', async () => {
-    const root = { lang: '' };
-    vi.stubGlobal('document', { documentElement: root });
-    await (await fresh()).setLocale(other);
-    expect(root.lang).toBe(other);
+  it('una función sola se llama con el idioma y no escribe en ningún storage', async () => {
+    const save = vi.fn();
+    const i18n = make({ persist: save });
+    await i18n.ready();
+    expect(await i18n.setLocale('en')).toBe(true);
+    expect(save).toHaveBeenCalledWith('en');
+    expect(document.cookie).toBe('');
+    expect(localStorage.length).toBe(0);
   });
 
-  it('con htmlLang en false no toca <html lang>', async () => {
-    const root = { lang: '' };
-    vi.stubGlobal('document', { documentElement: root });
-    await (await fresh({ htmlLang: false })).setLocale(other);
-    expect(root.lang).toBe('');
+  it('save se ejecuta antes de escribir el storage y de cambiar el idioma', async () => {
+    const order: string[] = [];
+    const i18n = make({
+      persist: {
+        storage: 'localStorage',
+        save: async () => {
+          order.push(`save:${i18n.getLocale()}:${localStorage.getItem('locale')}`);
+        },
+      },
+    });
+    await i18n.ready();
+    await i18n.setLocale('en');
+    expect(order).toEqual(['save:es:null']);
+    expect(localStorage.getItem('locale')).toBe('en');
   });
 
-  it('usar I18n antes de configure lanza un error claro', async () => {
-    vi.resetModules();
-    const { I18n: Fresh } = await import('@lib/i18n');
-    expect(() => Fresh.getLocale()).toThrow('I18n.configure');
+  it('si save falla mantiene el idioma, no escribe el storage, devuelve false y avisa', async () => {
+    const onError = vi.fn();
+    const error = new Error('servidor caído');
+    const i18n = make({
+      onError,
+      persist: {
+        storage: 'localStorage',
+        save: async () => {
+          throw error;
+        },
+      },
+    });
+    await i18n.ready();
+    expect(await i18n.setLocale('en')).toBe(false);
+    expect(i18n.getLocale()).toBe('es');
+    expect(localStorage.length).toBe(0);
+    expect(onError).toHaveBeenCalledWith(error, 'en');
+    expect(console.error).toHaveBeenCalledWith(error);
+  });
+
+  it('si se pide otro idioma antes de terminar, gana el último', async () => {
+    const i18n = make();
+    await i18n.ready();
+    const first = i18n.setLocale('en');
+    const second = i18n.setLocale('es');
+    expect(await Promise.all([first, second])).toEqual([false, true]);
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('un idioma que no existe no cambia nada', async () => {
+    const i18n = make();
+    await i18n.ready();
+    expect(await i18n.setLocale('fr')).toBe(false);
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('applyLocale cambia el idioma, actualiza el storage y no llama a save', async () => {
+    const save = vi.fn();
+    const i18n = make({ persist: { storage: 'cookie', save } });
+    await i18n.ready();
+    expect(await i18n.applyLocale('en')).toBe(true);
+    expect(i18n.getLocale()).toBe('en');
+    expect(save).not.toHaveBeenCalled();
+    expect(document.cookie).toContain('locale=en');
+  });
+});
+
+describe('cambio de idioma', () => {
+  it('avisa a los suscriptores una vez y carga el diccionario antes de cambiar', async () => {
+    const i18n = make();
+    await i18n.ready();
+    const listener = vi.fn(() => {
+      expect(i18n.getDictionary().title).toBe('Products');
+    });
+    const unsubscribe = i18n.subscribe(listener);
+    await i18n.setLocale('en');
+    unsubscribe();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('carga un idioma bajo demanda una sola vez', async () => {
+    let loads = 0;
+    const i18n = make({
+      loaders: {
+        es: { '': es },
+        en: async () => {
+          loads += 1;
+          return { title: 'Products' };
+        },
+      },
+    });
+    await i18n.ready();
+    await i18n.setLocale('en');
+    await i18n.setLocale('es');
+    await i18n.setLocale('en');
+    expect(loads).toBe(1);
+  });
+
+  it('<html lang> sigue al idioma activo con htmlLang y no se toca con false', async () => {
+    const on = make();
+    await on.ready();
+    await on.setLocale('en');
+    expect(document.documentElement.lang).toBe('en');
+    document.documentElement.lang = '';
+    const off = make({ htmlLang: false });
+    await off.ready();
+    await off.setLocale('en');
+    expect(document.documentElement.lang).toBe('');
+  });
+
+  it('translator y parts usan el diccionario del idioma activo', async () => {
+    const i18n = make();
+    await i18n.ready();
+    await i18n.setLocale('en');
+    expect(i18n.translator<typeof en>()('title')).toBe('Products');
+    expect(i18n.parts('title')).toEqual(['Products']);
   });
 });

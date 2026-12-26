@@ -1,13 +1,8 @@
 import type { ReactNode } from 'react';
 
-export type Locale = string;
+export interface Register {}
 
-export interface Config {
-  locales: readonly Locale[];
-  main: Locale;
-  detect?: boolean;
-  htmlLang?: boolean;
-}
+export type Locale = Register extends { locale: infer L extends string } ? L : string;
 
 type Value = string | number | boolean;
 
@@ -19,7 +14,7 @@ type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Re
   ? P | Placeholders<Rest>
   : never;
 
-type Params<P extends string> = { [K in P]: Value };
+type Params<P extends string> = { [K in P]: Value | null | undefined };
 
 type RuleKey = `${'=' | '<' | '<=' | '>' | '>='}${number}`;
 
@@ -71,12 +66,51 @@ export type Translation<D extends Dictionary> = {
   readonly [K in keyof D]: D[K] extends string ? string : { readonly [C in keyof D[K]]: string };
 };
 
-export type Loaders<D extends Dictionary> = Partial<
-  Record<Locale, () => Promise<{ default: Translation<D> }>>
->;
+type Join<P extends string, K extends string> = P extends '' ? K : `${P}.${K}`;
 
-export interface Bundle<D extends Dictionary> {
-  get: (locale: Locale) => Dictionary;
-  load: (locale: Locale) => Promise<void>;
-  main: D;
+type Entries<S> = {
+  [P in keyof S & string]: {
+    [K in keyof S[P] & string]: { key: Join<P, K>; value: S[P][K] };
+  }[keyof S[P] & string];
+}[keyof S & string];
+
+export type Flat<S> = { [E in Entries<S> as E['key']]: E['value'] };
+
+type RegisteredScopes = Register extends { scopes: infer S } ? S : never;
+
+export type Messages = [RegisteredScopes] extends [never] ? Dictionary : Flat<RegisteredScopes>;
+
+export type ScopeDictionaries = { readonly [scope: string]: Dictionary };
+
+export type ScopeLoaders = {
+  readonly [scope: string]: () => Promise<{ default: Dictionary }>;
+};
+
+export type LocaleLoader = ScopeDictionaries | (() => Promise<Dictionary>);
+
+export type Loaders = { readonly [L in Locale]?: LocaleLoader } & {
+  readonly [locale: string]: LocaleLoader | undefined;
+};
+
+export type StorageKind = 'cookie' | 'localStorage' | 'sessionStorage';
+
+export type StorageOption =
+  | StorageKind
+  | { type: 'cookie'; name?: string; maxAge?: number }
+  | { type: 'localStorage' | 'sessionStorage'; name?: string };
+
+export type Save = (locale: Locale) => void | Promise<void>;
+
+export type Persist = null | StorageOption | Save | { storage?: StorageOption; save?: Save };
+
+export interface Config {
+  locales: readonly Locale[];
+  defaultLocale: Locale;
+  loaders: Loaders;
+  resolve?: () => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
+  resolveTimeout?: number;
+  persist?: Persist;
+  detect?: boolean;
+  htmlLang?: boolean;
+  onError?: (error: unknown, locale: Locale) => void;
 }

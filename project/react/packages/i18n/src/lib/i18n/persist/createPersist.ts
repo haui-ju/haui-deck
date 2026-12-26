@@ -1,0 +1,75 @@
+import type { Locale, Persist, Save, StorageOption } from '../i18n.type';
+
+const DEFAULT_NAME = 'locale';
+const ONE_YEAR = 31536000;
+
+interface Reader {
+  read: () => string | undefined;
+  write: (locale: Locale) => void;
+}
+
+export interface Persistence {
+  save?: Save;
+  read: () => string | undefined;
+  write: (locale: Locale) => void;
+}
+
+const nothing: Reader = { read: () => undefined, write: () => undefined };
+
+const webStorage = (kind: 'localStorage' | 'sessionStorage', name: string): Reader => ({
+  read: () => {
+    try {
+      return globalThis[kind]?.getItem(name) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  write: locale => {
+    try {
+      globalThis[kind]?.setItem(name, locale);
+    } catch {
+      return;
+    }
+  },
+});
+
+const cookie = (name: string, maxAge: number): Reader => ({
+  read: () => {
+    const jar = globalThis.document?.cookie ?? '';
+    const found = jar.split('; ').find(pair => pair.startsWith(`${name}=`));
+    if (!found) return undefined;
+    return decodeURIComponent(found.slice(name.length + 1));
+  },
+  write: locale => {
+    if (!globalThis.document) return;
+    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  },
+});
+
+const normalized = (option: StorageOption) => {
+  if (typeof option === 'string') return { type: option };
+  return option;
+};
+
+const readerOf = (option: StorageOption | undefined): Reader => {
+  if (!option) return nothing;
+  const spec = normalized(option);
+  const name = ('name' in spec && spec.name) || DEFAULT_NAME;
+  if (spec.type === 'cookie') {
+    const maxAge = ('maxAge' in spec && spec.maxAge) || ONE_YEAR;
+    return cookie(name, maxAge);
+  }
+  return webStorage(spec.type, name);
+};
+
+/**
+ * Interpreta la opción `persist` y devuelve cómo leer y escribir la caché local y qué función guarda en el servidor.
+ *
+ * @param persist - `Persist | undefined`. `null` o ausente no guarda nada; un texto es un `storage`; una función es `save`; un objeto trae `storage`, `save` o los dos.
+ */
+export const createPersist = (persist: Persist | undefined): Persistence => {
+  if (!persist) return nothing;
+  if (typeof persist === 'function') return { ...nothing, save: persist };
+  if (typeof persist === 'string' || 'type' in persist) return readerOf(persist);
+  return { ...readerOf(persist.storage), save: persist.save };
+};

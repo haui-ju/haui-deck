@@ -1,6 +1,6 @@
 # libs
 
-Librerías agnósticas de framework, una por paquete `@haui-ju/<lib>` en `packages/<lib>/`. Hoy está vacío: aquí irán `arrow`, `api` y las que no dependan de React.
+Librerías agnósticas de framework, una por paquete `@haui-ju/<lib>` en `packages/<lib>/`. Hoy está vacío: aquí irán `arrow`, `api` y las que no dependan de React. Con `packages/` vacío, `pnpm check` falla (oxlint no encuentra archivos); por eso el `pnpm test` de la raíz no lo corre hasta que haya el primer paquete.
 
 | Comando | Qué hace |
 | --- | --- |

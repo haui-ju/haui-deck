@@ -1,186 +1,199 @@
-import type {
-  Bundle,
-  Config,
-  Dictionary,
-  Loaders,
-  Locale,
-  Part,
-  PlainTranslator,
-  Translation,
-} from './i18n.type';
+import { loadScopes } from '../loadScopes';
+import { Translate } from '../translate';
+import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
+import { createPersist } from './persist/createPersist';
 import { createLocaleStore } from './store/createLocaleStore';
 
-const RULE_PATTERN = /^(<=|>=|=|<|>)(-?\d+(?:\.\d+)?)$/;
-const PLACEHOLDER = /\{(\w+)\}/g;
-const NOT_CONFIGURED = 'I18n.configure debe llamarse antes de usar I18n';
-
-const RULES: Record<string, (value: number, limit: number) => boolean> = {
-  '=': (value, limit) => value === limit,
-  '<': (value, limit) => value < limit,
-  '<=': (value, limit) => value <= limit,
-  '>': (value, limit) => value > limit,
-  '>=': (value, limit) => value >= limit,
-};
+const DEFAULT_TIMEOUT = 1500;
 
 /**
- * Idioma activo, carga de diccionarios y traducción con inserción de valores, selección por valor y reglas numéricas.
+ * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma y lo guarda según `persist`.
  *
- * `I18n.configure({ locales, main, detect, htmlLang })` se llama una vez al arrancar, antes de definir diccionarios o renderizar. El idioma inicial es el guardado o, en la primera visita, el del navegador si está en `locales` (`detect`); `<html lang>` sigue al idioma activo (`htmlLang`). `I18n.define(main, loaders)` junta el diccionario del idioma principal (en el bundle) con los demás (bajo demanda) y lo registra. `await I18n.setLocale('en')` carga ese idioma en todos los diccionarios registrados antes de cambiar, lo guarda y repinta a quien use `useT`, sin parpadeo. `await I18n.ready()` hace lo mismo con el idioma guardado y se espera antes del primer render.
+ * El idioma inicial (`await i18n.ready()`, antes del primer render) sale de `resolve` (tu backend), luego de la caché local, del navegador y de `defaultLocale`; si `resolve` falla, tarda más de `resolveTimeout` o devuelve un idioma que no existe, se usa `defaultLocale`. `setLocale` es la elección del usuario (guarda con `persist.save` y `persist.storage`, y devuelve `false` sin cambiar nada si falla); `applyLocale` aplica un idioma que viene de la fuente de verdad y no llama a `save`.
+ *
+ * @param config - `Config`. Idiomas, cargadores y las opciones de lectura y guardado.
  *
  * @example
- * I18n.configure({ locales: ['es', 'en'], main: 'es' });
- * export const i18n = I18n.define(es, { en: () => import('./en.locale') });
+ * export const i18n = createI18n({ locales: ['es', 'en'], defaultLocale: 'es', loaders });
  */
 export class I18n {
-  private static bundles = new Set<{ load: (locale: Locale) => Promise<void> }>();
+  readonly locales: readonly Locale[];
 
-  private static requests = 0;
+  readonly defaultLocale: Locale;
 
-  private static config: Required<Config> | undefined;
+  private readonly config: Config;
 
-  private static store: ReturnType<typeof createLocaleStore> | undefined;
+  private readonly store;
 
-  static configure(options: Config) {
-    I18n.config = { detect: true, htmlLang: true, ...options };
-    I18n.store = createLocaleStore(I18n.config);
-    I18n.syncHtmlLang(I18n.store.getState().locale);
-    I18n.store.subscribe(state => I18n.syncHtmlLang(state.locale));
+  private readonly persistence;
+
+  private readonly dictionaries = new Map<Locale, Dictionary>();
+
+  private requests = 0;
+
+  private starting?: Promise<void>;
+
+  constructor(config: Config) {
+    if (!config.locales.includes(config.defaultLocale)) {
+      throw new Error(`defaultLocale "${config.defaultLocale}" no está en locales`);
+    }
+    this.config = config;
+    this.locales = config.locales;
+    this.defaultLocale = config.defaultLocale;
+    this.persistence = createPersist(config.persist);
+    this.store = createLocaleStore(config.defaultLocale);
+    this.store.subscribe(state => this.syncHtmlLang(state.locale));
   }
 
-  static getLocale(): Locale {
-    return I18n.localeStore().getState().locale;
+  ready(): Promise<void> {
+    this.starting ??= this.start();
+    return this.starting;
   }
 
-  static subscribe(listener: () => void) {
-    return I18n.localeStore().subscribe(listener);
+  getLocale = (): Locale => this.store.getState().locale;
+
+  getDictionary = (): Dictionary => this.dictionaries.get(this.getLocale()) ?? {};
+
+  subscribe = (listener: () => void) => this.store.subscribe(listener);
+
+  translator<D extends Dictionary>(): PlainTranslator<D> {
+    return Translate.translator<D>(this.getDictionary());
   }
 
-  static async setLocale(locale: Locale) {
-    I18n.requests += 1;
-    const request = I18n.requests;
-    await I18n.preload(locale);
-    if (request !== I18n.requests) return;
-    I18n.localeStore().setState({ locale });
+  parts(key: string, arg?: unknown): Part[] {
+    return Translate.parts(this.getDictionary(), key, arg);
   }
 
-  static ready() {
-    return I18n.preload(I18n.getLocale());
+  setLocale = async (locale: Locale): Promise<boolean> => {
+    return this.change(locale, true);
+  };
+
+  applyLocale = async (locale: Locale): Promise<boolean> => {
+    return this.change(locale, false);
+  };
+
+  private async change(locale: Locale, save: boolean): Promise<boolean> {
+    if (!this.isLocale(locale)) return false;
+    this.requests += 1;
+    const request = this.requests;
+    try {
+      await this.load(locale);
+      if (save) await this.persistence.save?.(locale);
+    } catch (error) {
+      this.report(error, locale);
+      return false;
+    }
+    if (request !== this.requests) return false;
+    this.persistence.write(locale);
+    this.store.setState({ locale });
+    return true;
   }
 
-  static define<D extends Dictionary>(main: D, loaders: Loaders<D> = {}): Bundle<D> {
-    const cache = new Map<Locale, Translation<D>>();
-    const bundle: Bundle<D> = {
-      main,
-      get: locale => cache.get(locale) ?? main,
-      load: async locale => {
-        const loader = loaders[locale];
-        if (!loader || cache.has(locale)) return;
-        cache.set(locale, (await loader()).default);
-      },
-    };
-    I18n.bundles.add(bundle);
-    return bundle;
+  private async start() {
+    const locale = await this.decide();
+    await this.load(locale).catch(error => this.report(error, locale));
+    this.store.setState({ locale });
+    this.syncHtmlLang(locale);
   }
 
-  static translator<D extends Dictionary>(dictionary: Dictionary): PlainTranslator<D> {
-    return ((key: string, arg?: unknown) =>
-      I18n.translate(dictionary, key, arg)) as unknown as PlainTranslator<D>;
+  private async decide(): Promise<Locale> {
+    const { resolve } = this.config;
+    if (!resolve) return this.fallback();
+    const pending = Promise.resolve().then(resolve);
+    const outcome = await this.race(pending);
+    if (outcome.kind === 'timeout') {
+      void this.applyLate(pending);
+      return this.defaultLocale;
+    }
+    if (outcome.kind === 'error') {
+      this.report(outcome.error, this.defaultLocale);
+      return this.defaultLocale;
+    }
+    if (outcome.value === undefined || outcome.value === null) return this.fallback();
+    if (this.isLocale(outcome.value)) return outcome.value;
+    return this.defaultLocale;
   }
 
-  static parts(dictionary: Dictionary, key: string, arg?: unknown): Part[] {
-    const resolved = I18n.resolve(dictionary, key, arg);
-    if (!resolved) return [key];
-    return I18n.split(resolved.text, resolved.params);
+  private async race(pending: Promise<unknown>) {
+    const ms = this.config.resolveTimeout ?? DEFAULT_TIMEOUT;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<{ kind: 'timeout' }>(resolve => {
+      timer = setTimeout(() => resolve({ kind: 'timeout' }), ms);
+    });
+    const answer = pending.then(
+      value => ({ kind: 'value' as const, value }),
+      error => ({ kind: 'error' as const, error })
+    );
+    const outcome = await Promise.race([answer, timeout]);
+    clearTimeout(timer);
+    return outcome;
   }
 
-  private static settings(): Required<Config> {
-    if (!I18n.config) throw new Error(NOT_CONFIGURED);
-    return I18n.config;
+  private async applyLate(pending: Promise<unknown>) {
+    const value = await pending.catch(() => undefined);
+    await this.starting;
+    if (this.isLocale(value)) await this.applyLocale(value);
   }
 
-  private static localeStore() {
-    if (!I18n.store) throw new Error(NOT_CONFIGURED);
-    return I18n.store;
+  private fallback(): Locale {
+    const saved = this.persistence.read();
+    if (this.isLocale(saved)) return saved;
+    return this.detected();
   }
 
-  private static syncHtmlLang(locale: Locale) {
+  private detected(): Locale {
+    if (this.config.detect === false) return this.defaultLocale;
+    for (const tag of globalThis.navigator?.languages ?? []) {
+      const match = this.matchLocale(tag);
+      if (match) return match;
+    }
+    return this.defaultLocale;
+  }
+
+  private matchLocale(tag: string): Locale | undefined {
+    const lower = tag.toLowerCase();
+    const language = lower.split('-')[0];
+    const exact = this.locales.find(locale => locale.toLowerCase() === lower);
+    return exact ?? this.locales.find(locale => locale.toLowerCase().split('-')[0] === language);
+  }
+
+  private async load(locale: Locale) {
+    if (this.dictionaries.has(locale)) return;
+    const loader = this.config.loaders[locale];
+    if (!loader) throw new Error(`No hay cargador para el idioma "${locale}"`);
+    if (typeof loader === 'function') {
+      this.dictionaries.set(locale, await loader());
+      return;
+    }
+    this.dictionaries.set(locale, await loadScopes(loader));
+  }
+
+  private isLocale(value: unknown): value is Locale {
+    return this.locales.includes(value as Locale);
+  }
+
+  private syncHtmlLang(locale: Locale) {
     const root = globalThis.document?.documentElement;
-    if (!I18n.settings().htmlLang || !root) return;
+    if (this.config.htmlLang === false || !root) return;
     root.lang = locale;
   }
 
-  private static async preload(locale: Locale) {
-    await Promise.allSettled([...I18n.bundles].map(bundle => bundle.load(locale)));
-  }
-
-  private static translate(dictionary: Dictionary, key: string, arg: unknown): string {
-    const resolved = I18n.resolve(dictionary, key, arg);
-    if (!resolved) return key;
-    return I18n.fill(resolved.text, resolved.params);
-  }
-
-  private static resolve(dictionary: Dictionary, key: string, arg: unknown) {
-    const entry = dictionary[key];
-    if (entry === undefined) return undefined;
-    const params = I18n.paramsOf(arg);
-    if (typeof entry === 'string') return { text: entry, params };
-    const selector = I18n.selectorOf(arg);
-    const text = I18n.pick(entry, selector);
-    if (text === undefined) return undefined;
-    return { text, params: { ...params, value: selector } };
-  }
-
-  private static split(text: string, params: Record<string, unknown>): Part[] {
-    const parts: Part[] = [];
-    let last = 0;
-    for (const match of text.matchAll(PLACEHOLDER)) {
-      if (match.index > last) parts.push(text.slice(last, match.index));
-      parts.push({ name: match[1], value: String(params[match[1]] ?? match[0]) });
-      last = match.index + match[0].length;
-    }
-    if (last < text.length) parts.push(text.slice(last));
-    return parts;
-  }
-
-  private static paramsOf(arg: unknown): Record<string, unknown> {
-    if (typeof arg === 'object' && arg !== null) return arg as Record<string, unknown>;
-    return {};
-  }
-
-  private static selectorOf(arg: unknown): unknown {
-    if (typeof arg === 'object' && arg !== null) return (arg as { value?: unknown }).value;
-    return arg;
-  }
-
-  private static pick(
-    entry: { readonly [caseKey: string]: string },
-    selector: unknown
-  ): string | undefined {
-    for (const [key, text] of Object.entries(entry)) {
-      if (I18n.matches(key, selector)) return text;
-    }
-    return entry.other;
-  }
-
-  private static matches(key: string, selector: unknown): boolean {
-    if (key === 'other') return false;
-    const rule = RULE_PATTERN.exec(key);
-    if (!rule) return String(selector) === key;
-    return typeof selector === 'number' && RULES[rule[1]](selector, Number(rule[2]));
-  }
-
-  private static fill(text: string, params: Record<string, unknown>): string {
-    return text.replace(PLACEHOLDER, (match, name: string) => String(params[name] ?? match));
+  private report(error: unknown, locale: Locale) {
+    console.error(error);
+    this.config.onError?.(error, locale);
   }
 }
 
 export type {
-  Bundle,
   Config,
   Dictionary,
+  Flat,
   Locale,
+  Messages,
   Part,
+  Persist,
   PlainTranslator,
+  Register,
   Translation,
   Translator,
 } from './i18n.type';

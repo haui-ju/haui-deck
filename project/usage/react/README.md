@@ -10,3 +10,5 @@ Ejemplo de uso de las librerías de `project/react` (hoy `@haui-ju/i18n`, enlaza
 | `pnpm typecheck` | Revisa los tipos |
 | `pnpm lint` | Corre oxlint |
 | `pnpm format:check` | Revisa el formato con prettier |
+
+`@haui-ju/i18n` está enlazado con `link:`, así que el paquete y la app verían dos copias de React; `vite.config.ts` las deduplica (`resolve.dedupe`). Con el paquete instalado desde el registro no hace falta.

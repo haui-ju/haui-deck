@@ -35,7 +35,7 @@ Cada concepto vive en un solo lugar.
 | Librerías con código | Mini repo `project/libs/` con manifiesto `catalog/<nombre>.json` (las versiones salen de su `package.json`); una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
 | Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
 | Hooks | Cada suit instala los suyos; comando protegido con `if [ -f … ]` y migración del formato anterior |
-| Pruebas | `pnpm test` en el repo; instalación real en `project/usage/react-app` (informe del MVP1: [playwright-mvp1.md](playwright-mvp1.md)) |
+| Pruebas | `pnpm test` en el repo; instalación real en `project/usage/react` (informe del MVP1: [playwright-mvp1.md](playwright-mvp1.md)) |
 
 ## Decisiones de código frontend
 

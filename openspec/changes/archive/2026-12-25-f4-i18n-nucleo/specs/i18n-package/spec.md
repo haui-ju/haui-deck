@@ -1,0 +1,134 @@
+## ADDED Requirements
+
+### Requirement: Configuración
+`createI18n` SHALL recibir `locales` (lista de idiomas), `defaultLocale` (uno de ellos) y `loaders`, y MUST lanzar un error al crearse si `defaultLocale` no está en `locales`. Las demás opciones (`resolve`, `resolveTimeout`, `persist`, `detect`, `htmlLang`, `onError`) SHALL ser opcionales, con `detect` y `htmlLang` en `true`, `resolveTimeout` en 1500 y sin `persist`.
+
+#### Scenario: Idioma por defecto inexistente
+- **WHEN** `defaultLocale` es `fr` y `locales` es `['es', 'en']`
+- **THEN** `createI18n` lanza un error que nombra `defaultLocale`
+
+#### Scenario: Sin persist
+- **WHEN** se crea sin `persist` y se llama a `setLocale('en')`
+- **THEN** no se escribe en cookie, `localStorage` ni `sessionStorage` y no se llama a ninguna función de guardado
+
+### Requirement: Idioma inicial
+`ready()` SHALL decidir el idioma inicial y cargar su diccionario antes de resolver. Si `resolve` devuelve un idioma de `locales`, SHALL usarlo; si no devuelve nada o no hay `resolve`, SHALL usar la caché de `persist.storage`, luego el idioma del navegador (`detect`) y luego `defaultLocale`; si devuelve un idioma que no está en `locales`, falla o no responde en `resolveTimeout`, SHALL usar `defaultLocale` sin mirar la caché.
+
+#### Scenario: El backend manda
+- **WHEN** `resolve` devuelve `en` y la cookie `locale` vale `es`
+- **THEN** `getLocale()` es `en` después de `ready()`
+
+#### Scenario: Sin sesión
+- **WHEN** `resolve` devuelve `undefined` y `localStorage` tiene `locale=en`
+- **THEN** `getLocale()` es `en`
+
+#### Scenario: Idioma inexistente
+- **WHEN** `resolve` devuelve `fr` y la cookie vale `en`
+- **THEN** `getLocale()` es `defaultLocale`
+
+#### Scenario: Backend lento
+- **WHEN** `resolve` tarda más de `resolveTimeout`
+- **THEN** `ready()` resuelve con `defaultLocale` sin esperar a `resolve`
+
+#### Scenario: Respuesta tardía
+- **WHEN** `resolve` responde `en` después de que `ready()` terminó
+- **THEN** el idioma pasa a `en` sin llamar a `persist.save`
+
+#### Scenario: Backend con error
+- **WHEN** `resolve` lanza un error
+- **THEN** `getLocale()` es `defaultLocale` y `ready()` no lanza
+
+### Requirement: Formas de `persist`
+`persist` SHALL aceptar `null`, un `storage` (`'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }`), una función `save`, o `{ storage?, save? }`. El nombre por defecto SHALL ser `locale`, y la cookie SHALL llevar ruta `/`, un año de duración y `SameSite=Lax`.
+
+#### Scenario: Nombre de la cookie
+- **WHEN** `persist` es `{ storage: { type: 'cookie', name: 'idioma' } }` y se llama a `setLocale('en')`
+- **THEN** `document.cookie` contiene `idioma=en`
+
+#### Scenario: Solo una función
+- **WHEN** `persist` es una función y se llama a `setLocale('en')`
+- **THEN** se llama a esa función con `en` y no se escribe en ningún `storage`
+
+### Requirement: Cambio de idioma
+`setLocale(locale)` SHALL cargar el diccionario, llamar a `persist.save` si existe, escribir en `persist.storage` si existe y cambiar el idioma, en ese orden, y devolver `true`. Si dos cambios se solapan, SHALL ganar el último.
+
+#### Scenario: Orden
+- **WHEN** `persist` es `{ storage: 'localStorage', save }` y se llama a `setLocale('en')`
+- **THEN** `save` se ejecuta antes de escribir `localStorage` y de cambiar el idioma
+
+#### Scenario: Dos cambios seguidos
+- **WHEN** se llama a `setLocale('en')` y enseguida a `setLocale('es')`
+- **THEN** el idioma final es `es`
+
+### Requirement: Fallo al guardar
+Si `save` lanza un error, `setLocale` MUST mantener el idioma anterior, no escribir en `storage`, registrar el error con `console.error`, llamar a `onError(error, locale)` si existe y devolver `false` sin rechazar.
+
+#### Scenario: Guardar falla
+- **WHEN** el idioma es `es`, `save` lanza un error y se llama a `setLocale('en')`
+- **THEN** `getLocale()` sigue siendo `es`, `localStorage` no cambia, la promesa resuelve `false` y `onError` recibe el error
+
+### Requirement: Aplicar sin guardar
+`applyLocale(locale)` SHALL cambiar el idioma igual que `setLocale` pero MUST NOT llamar a `persist.save`; sí SHALL escribir en `persist.storage` para mantener la caché al día.
+
+#### Scenario: Idioma del backend
+- **WHEN** se llama a `applyLocale('en')` con `persist.save` definido
+- **THEN** el idioma es `en`, `save` no se llamó y la cookie vale `en`
+
+### Requirement: `<html lang>`
+Con `htmlLang` en `true`, el paquete SHALL mantener `document.documentElement.lang` igual al idioma activo; con `false` MUST NOT tocarlo.
+
+#### Scenario: Cambio de idioma
+- **WHEN** `htmlLang` es `true` y se llama a `setLocale('en')`
+- **THEN** `document.documentElement.lang` es `en`
+
+### Requirement: Traducción
+La traducción SHALL insertar valores en `{nombre}`, elegir por valor exacto con `other` de respaldo, aplicar reglas numéricas (`=`, `<`, `<=`, `>`, `>=`) de arriba hacia abajo con `{value}`, y devolver la clave si no existe. Una variable ausente, `undefined` o `null` MUST pintarse como texto vacío (sin dejar `{nombre}`); `0` y el texto vacío SHALL pintarse.
+
+#### Scenario: Variable ausente
+- **WHEN** el texto es `Vas a eliminar {name}.` y no llega `name`
+- **THEN** el resultado es `Vas a eliminar .`
+
+#### Scenario: Valor cero
+- **WHEN** el texto es `{count} cosas` y `count` es `0`
+- **THEN** el resultado es `0 cosas`
+
+#### Scenario: Reglas numéricas
+- **WHEN** las reglas son `=0`, `=1`, `<=10` y `>10` y el valor es 7
+- **THEN** se elige la regla `<=10` y `{value}` vale 7
+
+### Requirement: Diccionarios por ámbito
+`loadScopes` SHALL cargar bajo demanda y una sola vez los diccionarios de un idioma, y las claves del conjunto SHALL ser `<prefijo>.<clave>`, o la clave sola si el prefijo es `''`. El diccionario del idioma pedido SHALL estar cargado antes de que `setLocale` cambie el idioma (sin parpadeo).
+
+#### Scenario: Prefijo
+- **WHEN** el ámbito `products` tiene la clave `header.title`
+- **THEN** la clave completa es `products.header.title`
+
+#### Scenario: Carga única
+- **WHEN** se pide dos veces el mismo idioma
+- **THEN** cada cargador se ejecuta una sola vez
+
+### Requirement: Entradas del paquete
+`@haui-ju/i18n` SHALL exponer la entrada `.` (`createI18n`, `loadScopes` y los tipos, sin importar `react`) y la entrada `/react` (`I18nProvider`, `useT`, `useLocale`), y `dist/react.mjs` MUST empezar con `'use client'`.
+
+#### Scenario: Núcleo sin React
+- **WHEN** se compila la entrada `.`
+- **THEN** `dist/index.mjs` no importa `react`
+
+#### Scenario: Entrada de cliente
+- **WHEN** se ejecuta `pnpm build` en `project/react/packages/i18n`
+- **THEN** la primera línea de `dist/react.mjs` es `'use client'`
+
+### Requirement: Hooks de React
+`useT()` SHALL devolver una función `t` y `t.rich` con claves, variables y valores tipados desde `Register`, leyendo el idioma del contexto de `I18nProvider`; `useLocale()` SHALL devolver `{ locale, locales, defaultLocale, setLocale, applyLocale }`. Ambos SHALL repintar al cambiar el idioma y MUST lanzar un error claro si no hay `I18nProvider`.
+
+#### Scenario: Texto con `t.rich`
+- **WHEN** `t.rich('welcome', { name: 'Ana' }, { name: value => <strong>{value}</strong> })`
+- **THEN** el resultado envuelve `Ana` en `<strong>` en cada aparición
+
+#### Scenario: Clave inexistente
+- **WHEN** se llama a `t('products.titel')` y la clave no está en `Register`
+- **THEN** TypeScript falla en `pnpm typecheck` de `usage/react`
+
+#### Scenario: Sin provider
+- **WHEN** `useT()` se usa fuera de `I18nProvider`
+- **THEN** lanza un error que nombra a `I18nProvider`

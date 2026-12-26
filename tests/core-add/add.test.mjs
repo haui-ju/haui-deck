@@ -36,6 +36,26 @@ function catalog(libs, deps = {}) {
   }
   return dir;
 }
+const FIXTURE = catalog(
+  {
+    api: {
+      files: { "src/lib/api/index.ts": "export class Api {}\n", "src/lib/api/__test__/Api.test.ts": "export {};\n" },
+    },
+    i18n: {
+      manifest: {
+        dependencies: ["zustand", "react", "react-dom"],
+        needs: ["tests/architecture/support.ts"],
+        notes: ["Los tests usan tests/architecture/support.ts: instala /deck-front-tooling"],
+      },
+      files: {
+        "src/lib/i18n/index.ts": "export class I18n {}\n",
+        "src/hooks/useT.ts": "export const useT = () => null;\n",
+        "tests/architecture/i18n-scope.test.ts": "export {};\n",
+      },
+    },
+  },
+  { zustand: "5.1.1", react: "19.3.1", "react-dom": "19.3.1" }
+);
 const simple = (extra = {}) => ({ x: { manifest: extra, files: { "src/lib/x/a.ts": "export const a = 1;\n" } } });
 
 function test(name, fn) {
@@ -49,29 +69,31 @@ function test(name, fn) {
   }
 }
 
-test("list muestra las librerías reales del catálogo", () => {
-  const result = run(project(), ["list", "--source", REAL_CATALOG]);
+test("list sobre un catálogo con librerías las muestra", () => {
+  const result = run(project(), ["list", "--source", FIXTURE]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(out(result).libs.map((lib) => lib.name), ["api", "arrow", "i18n"]);
+  assert.deepEqual(out(result).libs.map((lib) => lib.name), ["api", "i18n"]);
+});
+
+test("list sobre un catálogo vacío termina en 0 e informa que no hay librerías", () => {
+  const empty = catalog({});
+  const result = run(project(), ["list", "--source", empty]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(out(result).libs, []);
+  assert.match(out(result).message, /no hay librerías/i);
 });
 
 test("cada librería real del catálogo tiene un manifiesto válido (archivos y dependencias existentes)", () => {
   const libs = out(run(project(), ["list", "--source", REAL_CATALOG])).libs.map((lib) => lib.name);
-  assert.ok(libs.length >= 3);
   for (const name of libs) {
     const result = run(project(), ["plan", name, "--source", REAL_CATALOG]);
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
   }
 });
 
-test("tests/architecture/support.ts de project/libs es copia del de deck-front-tooling", () => {
-  const original = fs.readFileSync(path.join(repo, "suit/front/deck-front-tooling/assets/files/tests/architecture/support.ts.tmpl"), "utf8");
-  assert.equal(fs.readFileSync(path.join(REAL_CATALOG, "tests/architecture/support.ts"), "utf8"), original);
-});
-
 test("plan api: archivos nuevos y ninguna dependencia", () => {
   const root = project();
-  const [api] = out(run(root, ["plan", "api", "--source", REAL_CATALOG])).libs;
+  const [api] = out(run(root, ["plan", "api", "--source", FIXTURE])).libs;
   assert.deepEqual(api.files.map((f) => [f.to, f.state]), [["src/lib/api/index.ts", "new"], ["src/lib/api/__test__/Api.test.ts", "new"]]);
   assert.deepEqual(api.dependencies, {});
   assert.ok(!fs.existsSync(path.join(root, "src")), "plan no escribe");
@@ -79,7 +101,7 @@ test("plan api: archivos nuevos y ninguna dependencia", () => {
 
 test("plan i18n: dependencias que faltan, needs y notas", () => {
   const root = project({ "package.json": JSON.stringify({ dependencies: { react: "^19.0.0" } }) });
-  const [lib] = out(run(root, ["plan", "i18n", "--source", REAL_CATALOG])).libs;
+  const [lib] = out(run(root, ["plan", "i18n", "--source", FIXTURE])).libs;
   assert.deepEqual(Object.keys(lib.dependencies).sort(), ["react-dom", "zustand"]);
   assert.deepEqual(lib.needs, ["tests/architecture/support.ts"]);
   assert.match(lib.notes.join(" "), /deck-front-tooling/);
@@ -88,7 +110,7 @@ test("plan i18n: dependencias que faltan, needs y notas", () => {
 
 test("apply sin --install ni --no-install se niega cuando hay dependencias y no escribe nada", () => {
   const root = project();
-  const result = run(root, ["apply", "i18n", "--source", REAL_CATALOG]);
+  const result = run(root, ["apply", "i18n", "--source", FIXTURE]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /aprobación del usuario.*--install.*--no-install/);
   assert.ok(!fs.existsSync(path.join(root, "src")));
@@ -96,7 +118,7 @@ test("apply sin --install ni --no-install se niega cuando hay dependencias y no 
 
 test("apply --no-install copia los archivos y deja las dependencias pendientes", () => {
   const root = project();
-  const [lib] = out(run(root, ["apply", "i18n", "--no-install", "--source", REAL_CATALOG])).libs;
+  const [lib] = out(run(root, ["apply", "i18n", "--no-install", "--source", FIXTURE])).libs;
   assert.equal(lib.files["src/hooks/useT.ts"], "created");
   assert.deepEqual(lib.installed, []);
   assert.deepEqual(Object.keys(lib.pendingDependencies).sort(), ["react", "react-dom", "zustand"]);
@@ -107,7 +129,7 @@ test("apply --no-install copia los archivos y deja las dependencias pendientes",
 test("apply --install arma el comando del gestor detectado (pnpm, yarn, bun, npm)", () => {
   for (const [lockfile, command] of [["pnpm-lock.yaml", "pnpm add "], ["yarn.lock", "yarn add "], ["bun.lock", "bun add "], [null, "npm install "]]) {
     const root = project(lockfile ? { [lockfile]: "" } : {});
-    const [lib] = out(run(root, ["apply", "i18n", "--install", "--source", REAL_CATALOG])).libs;
+    const [lib] = out(run(root, ["apply", "i18n", "--install", "--source", FIXTURE])).libs;
     assert.equal(lib.installed.length, 1);
     assert.ok(lib.installed[0].startsWith(command), lib.installed[0]);
     assert.match(lib.installed[0], /zustand@5\.1\.1/);
@@ -261,9 +283,9 @@ test("un manifiesto inválido se rechaza con un mensaje claro", () => {
 });
 
 test("una librería inexistente lista las disponibles", () => {
-  const result = run(project(), ["plan", "nada", "--source", REAL_CATALOG]);
+  const result = run(project(), ["plan", "nada", "--source", FIXTURE]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /"nada" no existe.*Disponibles: api, arrow, i18n/);
+  assert.match(result.stderr, /"nada" no existe.*Disponibles: api, i18n/);
 });
 
 test("el catálogo se trae de un repositorio git bajo demanda (solo project/libs)", () => {

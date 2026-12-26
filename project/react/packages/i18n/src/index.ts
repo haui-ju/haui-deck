@@ -1,12 +1,16 @@
-export { useT } from '@hooks/useT';
-export { I18n } from '@lib/i18n';
+export { createI18n } from './lib/i18n/createI18n';
+export { I18n } from './lib/i18n';
+export { loadScopes } from './lib/loadScopes';
 export type {
-  Bundle,
   Config,
   Dictionary,
+  Flat,
   Locale,
+  Messages,
   Part,
+  Persist,
   PlainTranslator,
+  Register,
   Translation,
   Translator,
-} from '@lib/i18n';
+} from './lib/i18n/i18n.type';

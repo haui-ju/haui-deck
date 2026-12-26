@@ -1,0 +1,10 @@
+export default {
+  'header.title': 'Productos',
+  'header.create': 'Nuevo producto',
+  'list.count': {
+    '=0': 'Sin productos',
+    '=1': 'Un producto',
+    other: '{value} productos',
+  },
+  'list.removeConfirm': 'Vas a eliminar {name}. No se puede deshacer.',
+} as const;

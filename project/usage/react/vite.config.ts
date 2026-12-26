@@ -2,9 +2,14 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+const ALIASES = ['components', 'views', 'i18n', 'i18n-app'];
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { '@components': path.resolve(import.meta.dirname, 'src/components') },
+    dedupe: ['react', 'react-dom'],
+    alias: Object.fromEntries(
+      ALIASES.map(name => [`@${name}`, path.resolve(import.meta.dirname, 'src', name)])
+    ),
   },
 });
