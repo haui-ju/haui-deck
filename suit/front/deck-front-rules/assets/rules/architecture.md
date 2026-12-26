@@ -99,7 +99,7 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 
 Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
 
-**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores).
+**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores) y en el `src/index.ts` de un paquete publicado (su API pública, sin lógica).
 
 ### Imports
 

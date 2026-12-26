@@ -7,8 +7,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
-import { I18n } from './I18n';
-import type { Bundle, Dictionary, Part, Translator } from './i18n.type';
+import { I18n } from '@lib/i18n';
+import type { Bundle, Dictionary, Part, Translator } from '@lib/i18n';
 
 type Renderers = Record<string, (value: string) => ReactNode>;
 

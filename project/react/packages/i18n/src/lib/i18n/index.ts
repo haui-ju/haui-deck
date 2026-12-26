@@ -1,6 +1,3 @@
-import { createJSONStorage, persist } from 'zustand/middleware';
-import type { StateStorage } from 'zustand/middleware';
-import { createStore } from 'zustand/vanilla';
 import type {
   Bundle,
   Config,
@@ -11,85 +8,11 @@ import type {
   PlainTranslator,
   Translation,
 } from './i18n.type';
+import { createLocaleStore } from './store/createLocaleStore';
 
-const STORAGE_KEY = 'locale';
 const RULE_PATTERN = /^(<=|>=|=|<|>)(-?\d+(?:\.\d+)?)$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
-
-const memory = new Map<string, string>();
-
-const memoryStorage: StateStorage = {
-  getItem: name => memory.get(name) ?? null,
-  setItem: (name, value) => {
-    memory.set(name, value);
-  },
-  removeItem: name => {
-    memory.delete(name);
-  },
-};
-
-const availableStorage = (): StateStorage => {
-  try {
-    return globalThis.localStorage ?? memoryStorage;
-  } catch {
-    return memoryStorage;
-  }
-};
-
-let config: Required<Config> | undefined;
-
-let localeStore: LocaleStore | undefined;
-
-type LocaleStore = ReturnType<typeof createLocaleStore>;
-
-const settings = (): Required<Config> => {
-  if (!config) throw new Error('I18n.configure debe llamarse antes de usar I18n');
-  return config;
-};
-
-const store = (): LocaleStore => {
-  if (!localeStore) throw new Error('I18n.configure debe llamarse antes de usar I18n');
-  return localeStore;
-};
-
-const isLocale = (value: unknown): value is Locale => settings().locales.includes(value as Locale);
-
-const matchLocale = (tag: string): Locale | undefined => {
-  const { locales } = settings();
-  const lower = tag.toLowerCase();
-  const language = lower.split('-')[0];
-  const exact = locales.find(locale => locale.toLowerCase() === lower);
-  return exact ?? locales.find(locale => locale.toLowerCase().split('-')[0] === language);
-};
-
-const detectedLocale = (): Locale => {
-  const { detect, main } = settings();
-  if (!detect) return main;
-  for (const tag of globalThis.navigator?.languages ?? []) {
-    const match = matchLocale(tag);
-    if (match) return match;
-  }
-  return main;
-};
-
-const syncHtmlLang = (locale: Locale) => {
-  const root = globalThis.document?.documentElement;
-  if (!settings().htmlLang || !root) return;
-  root.lang = locale;
-};
-
-const createLocaleStore = () =>
-  createStore<{ locale: Locale }>()(
-    persist(() => ({ locale: detectedLocale() }), {
-      name: STORAGE_KEY,
-      storage: createJSONStorage(availableStorage),
-      merge: (persisted, current) => {
-        const saved = (persisted as { locale?: unknown } | undefined)?.locale;
-        if (isLocale(saved)) return { ...current, locale: saved };
-        return current;
-      },
-    })
-  );
+const NOT_CONFIGURED = 'I18n.configure debe llamarse antes de usar I18n';
 
 const RULES: Record<string, (value: number, limit: number) => boolean> = {
   '=': (value, limit) => value === limit,
@@ -113,19 +36,23 @@ export class I18n {
 
   private static requests = 0;
 
+  private static config: Required<Config> | undefined;
+
+  private static store: ReturnType<typeof createLocaleStore> | undefined;
+
   static configure(options: Config) {
-    config = { detect: true, htmlLang: true, ...options };
-    localeStore = createLocaleStore();
-    syncHtmlLang(localeStore.getState().locale);
-    localeStore.subscribe(state => syncHtmlLang(state.locale));
+    I18n.config = { detect: true, htmlLang: true, ...options };
+    I18n.store = createLocaleStore(I18n.config);
+    I18n.syncHtmlLang(I18n.store.getState().locale);
+    I18n.store.subscribe(state => I18n.syncHtmlLang(state.locale));
   }
 
   static getLocale(): Locale {
-    return store().getState().locale;
+    return I18n.localeStore().getState().locale;
   }
 
   static subscribe(listener: () => void) {
-    return store().subscribe(listener);
+    return I18n.localeStore().subscribe(listener);
   }
 
   static async setLocale(locale: Locale) {
@@ -133,7 +60,7 @@ export class I18n {
     const request = I18n.requests;
     await I18n.preload(locale);
     if (request !== I18n.requests) return;
-    store().setState({ locale });
+    I18n.localeStore().setState({ locale });
   }
 
   static ready() {
@@ -164,6 +91,22 @@ export class I18n {
     const resolved = I18n.resolve(dictionary, key, arg);
     if (!resolved) return [key];
     return I18n.split(resolved.text, resolved.params);
+  }
+
+  private static settings(): Required<Config> {
+    if (!I18n.config) throw new Error(NOT_CONFIGURED);
+    return I18n.config;
+  }
+
+  private static localeStore() {
+    if (!I18n.store) throw new Error(NOT_CONFIGURED);
+    return I18n.store;
+  }
+
+  private static syncHtmlLang(locale: Locale) {
+    const root = globalThis.document?.documentElement;
+    if (!I18n.settings().htmlLang || !root) return;
+    root.lang = locale;
   }
 
   private static async preload(locale: Locale) {
@@ -230,3 +173,14 @@ export class I18n {
     return text.replace(PLACEHOLDER, (match, name: string) => String(params[name] ?? match));
   }
 }
+
+export type {
+  Bundle,
+  Config,
+  Dictionary,
+  Locale,
+  Part,
+  PlainTranslator,
+  Translation,
+  Translator,
+} from './i18n.type';

@@ -1,5 +1,5 @@
-export { I18n } from './I18n';
-export { useT } from './useT';
+export { useT } from '@hooks/useT';
+export { I18n } from '@lib/i18n';
 export type {
   Bundle,
   Config,
@@ -9,4 +9,4 @@ export type {
   PlainTranslator,
   Translation,
   Translator,
-} from './i18n.type';
+} from '@lib/i18n';
