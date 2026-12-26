@@ -23,6 +23,7 @@ import { readConfig, requireApprovedPaths } from "./haui-config.mjs";
 const DEFAULT_SOURCE = "github:haui-ju/haui-deck";
 const DEFAULT_REF = "main";
 const CATALOG_PATH = "project/libs";
+const TOKEN_ENV = "GITHUB_TOKEN";
 const SRC_FOLDERS = ["lib", "hooks", "components", "core", "views", "store"];
 const LOCK = path.join(".haui-deck", "libs.lock.json");
 
@@ -116,12 +117,32 @@ export function readManifest(catalogDir, name) {
   } catch {
     throw new Error(`catalog/${name}.json no es JSON válido`);
   }
+  if (manifest.kind === "package") return { manifest: readPackage(catalogDir, name, manifest), dir: catalogDir };
   const pkg = readJson(path.join(catalogDir, "package.json"));
   const versions = { ...pkg.dependencies, ...pkg.devDependencies };
   const errors = manifestErrors(manifest, catalogDir, versions);
   if (errors.length) throw new Error(`catalog/${name}.json inválido: ${errors.join("; ")}`);
   const pin = (names) => Object.fromEntries((names ?? []).map((dep) => [dep, versions[dep]]));
   return { manifest: { ...manifest, name, dependencies: pin(manifest.dependencies), devDependencies: pin(manifest.devDependencies) }, dir: catalogDir };
+}
+
+function readPackage(catalogDir, name, manifest) {
+  const file = path.join(catalogDir, "packages", name, "package.json");
+  if (typeof manifest.package !== "string") throw new Error(`catalog/${name}.json inválido: package debe ser el nombre del paquete`);
+  if (!fs.existsSync(file)) throw new Error(`catalog/${name}.json inválido: no existe packages/${name}/package.json`);
+  const pkg = readJson(file);
+  if (pkg.name !== manifest.package) throw new Error(`catalog/${name}.json inválido: packages/${name}/package.json se llama ${pkg.name} y el manifiesto dice ${manifest.package}`);
+  return { ...manifest, name, version: pkg.version, registry: pkg.publishConfig?.registry, files: [], dependencies: {}, devDependencies: {} };
+}
+
+function npmrcPlan(root, manifest) {
+  const scope = manifest.package.split("/")[0];
+  const host = manifest.registry.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const wanted = [`${scope}:registry=${manifest.registry}`, `//${host}/:_authToken=\${${TOKEN_ENV}}`];
+  const file = path.join(root, ".npmrc");
+  const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/) : [];
+  const has = (line) => current.some((item) => item.split("=")[0] === line.split("=")[0]);
+  return { missing: wanted.filter((line) => !has(line)), tokenEnv: TOKEN_ENV, tokenSet: Boolean(process.env[TOKEN_ENV]) };
 }
 
 function manifestErrors(manifest, dir, versions) {
@@ -158,10 +179,13 @@ const INSTALL = {
   npm: { prod: ["npm", "install"], dev: ["npm", "install", "--save-dev"] },
 };
 
-export function installCommands(manager, dependencies, devDependencies) {
+const EXACT = { pnpm: "--save-exact", yarn: "--exact", bun: "--exact", npm: "--save-exact" };
+
+export function installCommands(manager, dependencies, devDependencies, exact = false) {
   const spec = (map) => Object.entries(map).map(([name, range]) => `${name}@${range}`);
   const commands = [];
-  if (Object.keys(dependencies).length) commands.push([...INSTALL[manager].prod, ...spec(dependencies)]);
+  const flag = exact ? [EXACT[manager]] : [];
+  if (Object.keys(dependencies).length) commands.push([...INSTALL[manager].prod, ...flag, ...spec(dependencies)]);
   if (Object.keys(devDependencies).length) commands.push([...INSTALL[manager].dev, ...spec(devDependencies)]);
   return commands;
 }
@@ -183,8 +207,9 @@ export function planLib(root, config, catalogDir, name, seen = new Set()) {
   const pkg = readJson(path.join(root, "package.json"));
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([dep]) => !(dep in declared)));
+  const paths = manifest.files.length && typeof config === "function" ? config() : config;
   const files = manifest.files.map((file) => {
-    const to = destination(file, config);
+    const to = destination(file, paths);
     const content = fs.readFileSync(path.join(dir, file), "utf8");
     return { to, content, state: fileState(root, to, content, lock) };
   });
@@ -199,11 +224,28 @@ export function planLib(root, config, catalogDir, name, seen = new Set()) {
     needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(root, need))),
     notes: manifest.notes ?? [],
   };
+  if (manifest.kind === "package") {
+    own.kind = "package";
+    own.package = manifest.package;
+    own.registry = manifest.registry;
+    own.dependencies = declared[manifest.package] === manifest.version ? {} : { [manifest.package]: manifest.version };
+    own.npmrc = npmrcPlan(root, manifest);
+    if (!own.npmrc.tokenSet) own.notes = [...own.notes, `Falta ${TOKEN_ENV} en el entorno (token con permiso read:packages): sin él la instalación falla`];
+  }
   return [...required, own];
 }
 
 function describePlan(plan) {
   return plan.map(({ files, ...rest }) => ({ ...rest, files: files.map(({ to, state }) => ({ to, state })) }));
+}
+
+function writeNpmrc(root, lines) {
+  if (!lines.length) return [];
+  const file = path.join(root, ".npmrc");
+  const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+  fs.writeFileSync(file, `${current}${separator}${lines.join("\n")}\n`, "utf8");
+  return lines;
 }
 
 export function applyPlan(root, plan, { install, force, manager, dryRun }) {
@@ -214,10 +256,11 @@ export function applyPlan(root, plan, { install, force, manager, dryRun }) {
   const lock = readJson(path.join(root, LOCK));
   const results = [];
   for (const lib of plan) {
-    const commands = install ? installCommands(manager, lib.dependencies, lib.devDependencies) : [];
+    const npmrcWritten = install && lib.kind === "package" ? writeNpmrc(root, lib.npmrc.missing) : [];
+    const commands = install ? installCommands(manager, lib.dependencies, lib.devDependencies, lib.kind === "package") : [];
     for (const command of commands) if (!dryRun) execFileSync(command[0], command.slice(1), { cwd: root, stdio: "inherit" });
     const states = {};
-    const entry = (lock[lib.name] = { version: lib.version, files: lock[lib.name]?.files ?? {} });
+    const entry = (lock[lib.name] = { version: lib.version, ...(lib.kind === "package" ? { package: lib.package } : {}), files: lock[lib.name]?.files ?? {} });
     for (const file of lib.files) {
       const dest = path.join(root, file.to);
       const writable = ["new", "update"].includes(file.state) || (force && file.state !== "same");
@@ -233,6 +276,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun }) {
     results.push({
       name: lib.name,
       files: states,
+      ...(lib.kind === "package" ? { package: lib.package, npmrcWritten } : {}),
       installed: install ? commands.map((command) => command.join(" ")) : [],
       pendingDependencies: install ? {} : { ...lib.dependencies, ...lib.devDependencies },
       needs: lib.needs,
@@ -254,7 +298,7 @@ function main(argv) {
   if (!["list", "plan", "apply"].includes(command) || (command !== "list" && !name)) {
     throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …]");
   }
-  const config = command === "list" ? {} : requireApprovedPaths(root);
+  const config = () => requireApprovedPaths(root);
   const catalog = fetchCatalog(source, ref);
   try {
     if (command === "list") return console.log(JSON.stringify({ origin: catalog.origin, libs: listLibs(catalog.dir) }, null, 2));

@@ -11,7 +11,7 @@ Cada concepto vive en un solo lugar (tabla en `docs/SOLUTIONS.md`): estándares 
 - Source siempre bajo **`suit/<suit>/<skill>/`**. `.claude/skills/` es una copia instalada: no se edita a mano. Nunca skills en la raíz.
 - Tras editar source: `npx skills add ./suit/<suit> --skill <name> -a claude-code -y` (o `npx skills update`).
 - Antes de mergear: **`/deck-meta-review-skill`** y `pnpm test`.
-- Mini repos probados en `project/` (versionados: `libs`, `react`, `backend`); `project/example` es un espacio de pruebas que git ignora. El informe del MVP1 está en `docs/playwright-mvp1.md`.
+- `project/` tiene un workspace por tecnología que publica paquetes (`libs` ahora; `react`, `nextjs`, `astrojs` cuando existan), `project/usage/` con el deck usado de verdad (`react-app`, `backend`) y `project/example`, un espacio de pruebas que git ignora. El informe del MVP1 está en `docs/playwright-mvp1.md`.
 - Todo SOLUTIONS/ROADMAP va en `docs/`.
 
 ## Plan y OpenSpec
@@ -27,7 +27,7 @@ Cada concepto vive en un solo lugar (tabla en `docs/SOLUTIONS.md`): estándares 
 - Skills con slash/efectos → `disable-model-invocation: true`. Argumentos: `$ARGUMENTS` + `argument-hint`.
 - Scripts propios: `${CLAUDE_SKILL_DIR}/scripts/…` (no rutas relativas al cwd). Limitar herramientas con `allowed-tools`.
 - Código de plantilla (`.ts`, `.test.ts`) dentro de una skill va con sufijo `.tmpl`. El código de las librerías no: es código real en `project/libs`.
-- Las librerías con código que se copia a los proyectos viven en el mini repo `project/libs/` (archivos reales con sus pruebas y `package.json`; `pnpm -C project/libs check` los verifica; dentro de `project/libs`: `pnpm install` una vez, `pnpm test arrow` prueba una librería, `pnpm dev arrow` la deja en watch) con un manifiesto `catalog/<nombre>.json`; las mueve `/deck-core-add`; no van dentro de las skills.
+- Las librerías con código viven en el workspace `project/libs/`: cada una es un paquete `@haui-ju/<lib>` en `packages/<lib>/` (las que ya migraron: `arrow`) o archivos reales bajo `src/` que se copian (las demás); `pnpm -C project/libs check` las verifica; dentro de `project/libs`: `pnpm install` una vez, `pnpm test arrow` prueba una librería, `pnpm dev arrow` la deja en watch). Un manifiesto `catalog/<nombre>.json` por librería; las instala o mueve `/deck-core-add`; no van dentro de las skills.
 
 ## Git
 

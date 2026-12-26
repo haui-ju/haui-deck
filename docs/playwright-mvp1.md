@@ -174,8 +174,8 @@ Se reinstalaron las suits en la app con `npx skills add`, se volvió a aplicar t
 ## Cómo repetirlo
 
 ```bash
-cd project/backend && .venv/bin/uvicorn main:app --port 8199      # backend (venv: python -m venv .venv && pip install fastapi uvicorn)
-cd project/react && pnpm install && npx playwright install chromium
+cd project/usage/backend && .venv/bin/uvicorn main:app --port 8199      # backend (venv: python -m venv .venv && pip install fastapi uvicorn)
+cd project/usage/react-app && pnpm install && npx playwright install chromium
 pnpm lint && pnpm format:check && pnpm test:arch && pnpm e2e                   # app
 pnpm test                                                                       # en la raíz del repo
 ```

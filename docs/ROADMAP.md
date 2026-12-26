@@ -53,13 +53,13 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F1.16 | Plantilla de `lib/api` | Clase estática `Api` que usan los services del core | ✅ |
 | F1.17 | Validación con backend real | Flujo completo sobre FastAPI (OpenAPI 3.1) con app React y Playwright; ver [playwright-mvp1.md](playwright-mvp1.md) | ✅ |
 
-**Criterio de salida (cumplido):** en un proyecto limpio (`project/react`), con un backend real (FastAPI): `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
+**Criterio de salida (cumplido):** en un proyecto limpio (`project/usage/react-app`), con un backend real (FastAPI): `/deck-core-init` → `/deck-front-rules` → `/deck-front-endpoint-doc` → `/deck-front-core-make` → el índice no tiene `pending` para esos endpoints → `lint` y el test de arquitectura en verde. `pnpm test` del repo en verde.
 
 **Changes (archivados):** `f1-cumplimiento-lint-y-arquitectura` (F1.13, F1.14), `f1-flujo-endpoints-backend-real` (F1.15–F1.17).
 
 ## MVP2 — Front: UI base
 
-**Estado:** sin empezar en tokens, Tailwind, shadcn y componentes (F2.1–F2.9). Adelantado el i18n opcional (F2.10–F2.12): regla, librería, hook y skill, probados en `project/react`.
+**Estado:** sin empezar en tokens, Tailwind, shadcn y componentes (F2.1–F2.9). Adelantado el i18n opcional (F2.10–F2.12): regla, librería, hook y skill, probados en `project/usage/react-app`.
 
 **Qué se construye:** tokens `--st-*` (basados en los de rupert, renombrados), Tailwind, shadcn, `/deck-add`, variante `base` y variante `periodo` (tokens + estilos de componente), y los patrones de UI de rupert.
 
@@ -114,7 +114,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.10 | Config en YAML | Toda la config del deck es `.haui-deck/config.yaml` (sin JSON ni compatibilidad); un lector YAML mínimo, sin dependencias, compartido por las skills | ✅ |
 | F4.11 | Rutas aprobadas | `/deck-core-init` detecta `paths` (`src`, `core`, `lib`, `hooks`, `components`, `views`, `store`, `endpointDocs`) y los deja con `paths.approved: false`; `/deck-core-add` y las demás skills que escriben se niegan hasta que se apruebe (a mano o con `/deck-core-init approve`) | ✅ |
 | F4.12 | Mini repo `project/libs` | Las librerías del catálogo son archivos reales (sin `.tmpl`) en un repo con `package.json`, tipos (tsc nativo), lint, formato y vitest: lo que `/deck-core-add` copia ya está probado; las versiones salen de su `package.json` | ✅ |
-| F4.13 | Mini repos `project/react` y `project/backend` | La app y el backend de la validación del MVP1 pasan de `project/pruebas/` a mini repos versionados; `project/example` queda como espacio de pruebas que git ignora | ✅ |
+| F4.13 | `project/usage/` | La app y el backend de la validación del MVP1 pasan de `project/pruebas/` a `project/usage/react-app` y `project/usage/backend`, versionados; `project/example` queda como espacio de pruebas que git ignora | ✅ |
+| F4.14 | Paquetes por librería (piloto `arrow`) | `project/libs` pasa a workspace pnpm con un paquete por librería (`@haui-ju/<lib>`, versión exacta, publicado en GitHub Packages con changesets); `/deck-core-add` instala el paquete en vez de copiar; el modo copia queda para lo adaptable. Piloto `arrow` hecho (probado instalando el `.tgz`; sin publicar aún); faltan `api` e `i18n` (con `I18n.configure`) | ⬜ |
 
 **Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 

@@ -1,15 +1,6 @@
 {
+  "kind": "package",
+  "package": "@haui-ju/arrow",
   "description": "Filas de objetos a buffer Arrow IPC y de vuelta, con objetos anidados, arreglos, selección de columnas y recortes (clase estática Arrow)",
-  "version": 1,
-  "dependencies": [
-    "apache-arrow"
-  ],
-  "files": [
-    "src/lib/arrow/index.ts",
-    "src/lib/arrow/arrow.type.ts",
-    "src/lib/arrow/__test__/Arrow.test.ts"
-  ],
-  "notes": [
-    "Arrow es una clase estática: Arrow.createArrowBuffer(filas). En rupert era una instancia (new Arrow())."
-  ]
+  "notes": ["Arrow es una clase estática: Arrow.createArrowBuffer(filas). En rupert era una instancia (new Arrow())."]
 }

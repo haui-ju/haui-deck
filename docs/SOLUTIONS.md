@@ -35,7 +35,7 @@ Cada concepto vive en un solo lugar.
 | Librerías con código | Mini repo `project/libs/` con manifiesto `catalog/<nombre>.json` (las versiones salen de su `package.json`); una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
 | Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
 | Hooks | Cada suit instala los suyos; comando protegido con `if [ -f … ]` y migración del formato anterior |
-| Pruebas | `pnpm test` en el repo; instalación real en `project/react` (informe del MVP1: [playwright-mvp1.md](playwright-mvp1.md)) |
+| Pruebas | `pnpm test` en el repo; instalación real en `project/usage/react-app` (informe del MVP1: [playwright-mvp1.md](playwright-mvp1.md)) |
 
 ## Decisiones de código frontend
 
@@ -78,6 +78,7 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Docs de endpoints: OpenAPI 3.x, `## Notas` se conserva | spec `endpoint-doc` | 2026-12-23 |
 | Raíz del proyecto en los scripts | specs `endpoint-index`, `deck-init` | 2026-12-23 |
 | Distribución del código pesado: catálogo + una skill que mueve, archivos desde GitHub (no dentro de cada skill) | spec `core-add`, [avances.md § 12](avances.md) | 2026-12-25 |
+| Librerías genéricas como paquetes `@haui-ju/<lib>` (uno por librería, versión exacta, GitHub Packages, changesets) en vez de copiar código; lo adaptable se sigue copiando; `project/` = un workspace por tecnología + `usage/` con el deck usado | specs `core-add`, [avances.md § 12](avances.md) | 2026-12-25 |
 | Config del deck en YAML (sin JSON ni compatibilidad) con lector mínimo sin dependencias, copiado en cada skill; rutas detectadas por `init` y aprobadas por el usuario antes de que cualquier skill escriba (flag general `paths.approved`) | specs `config-yaml`, `deck-init`, `core-add` | 2026-12-25 |
 | Frontera core/front: core es lo transversal; cada suit instala lo suyo | tabla «Quién es dueño de qué» | 2026-12-24 |
 

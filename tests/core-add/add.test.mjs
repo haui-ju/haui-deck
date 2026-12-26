@@ -178,6 +178,64 @@ test("un archivo que sale del manifiesto deja de figurar en el lock", () => {
   assert.deepEqual(Object.keys(JSON.parse(read(root, ".haui-deck/libs.lock.json")).x.files), ["src/lib/x/a.ts"]);
 });
 
+const pkgCatalog = (version = "1.0.0") => {
+  const dir = tmp("add-pkg-");
+  write(dir, "package.json", "{}");
+  write(dir, "packages/p/package.json", JSON.stringify({ name: "@haui-ju/p", version, publishConfig: { registry: "https://npm.pkg.github.com" } }));
+  write(dir, "catalog/p.json", JSON.stringify({ kind: "package", package: "@haui-ju/p", description: "paquete", notes: ["nota"] }));
+  return dir;
+};
+
+test("una librería paquete se planifica sin archivos ni rutas aprobadas: versión exacta, .npmrc y token", () => {
+  const root = project({ ".haui-deck/config.yaml": configYaml({}, {}, false) });
+  const [lib] = out(run(root, ["plan", "p", "--source", pkgCatalog()], { GITHUB_TOKEN: "" })).libs;
+  assert.equal(lib.kind, "package");
+  assert.deepEqual(lib.dependencies, { "@haui-ju/p": "1.0.0" });
+  assert.deepEqual(lib.files, []);
+  assert.deepEqual(lib.npmrc.missing, ["@haui-ju:registry=https://npm.pkg.github.com", "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}"]);
+  assert.equal(lib.npmrc.tokenSet, false);
+  assert.match(lib.notes.join(" "), /GITHUB_TOKEN/);
+});
+
+test("apply de un paquete: se niega sin decisión; con --install escribe el .npmrc una vez y usa versión exacta", () => {
+  const cat = pkgCatalog();
+  const refused = run(project(), ["apply", "p", "--source", cat]);
+  assert.equal(refused.status, 1);
+  for (const [lockfile, command] of [["pnpm-lock.yaml", "pnpm add --save-exact @haui-ju/p@1.0.0"], ["yarn.lock", "yarn add --exact @haui-ju/p@1.0.0"], ["bun.lock", "bun add --exact @haui-ju/p@1.0.0"], [null, "npm install --save-exact @haui-ju/p@1.0.0"]]) {
+    const root = project(lockfile ? { [lockfile]: "" } : {});
+    const [lib] = out(run(root, ["apply", "p", "--install", "--source", cat])).libs;
+    assert.deepEqual(lib.installed, [command]);
+    assert.equal(lib.npmrcWritten.length, 2);
+    assert.match(read(root, ".npmrc"), /^@haui-ju:registry=https:\/\/npm\.pkg\.github\.com\n\/\/npm\.pkg\.github\.com\/:_authToken=\$\{GITHUB_TOKEN\}\n$/);
+    assert.equal(JSON.parse(read(root, ".haui-deck/libs.lock.json")).p.package, "@haui-ju/p");
+  }
+  const root = project();
+  run(root, ["apply", "p", "--install", "--source", cat]);
+  assert.deepEqual(out(run(root, ["apply", "p", "--install", "--source", cat])).libs[0].npmrcWritten, []);
+});
+
+test("--no-install de un paquete no toca el .npmrc y deja la dependencia pendiente", () => {
+  const root = project();
+  const [lib] = out(run(root, ["apply", "p", "--no-install", "--source", pkgCatalog()])).libs;
+  assert.deepEqual(lib.pendingDependencies, { "@haui-ju/p": "1.0.0" });
+  assert.ok(!fs.existsSync(path.join(root, ".npmrc")));
+});
+
+test("un paquete ya declarado con la misma versión no se vuelve a pedir; con otra, se propone", () => {
+  const same = project({ "package.json": JSON.stringify({ dependencies: { "@haui-ju/p": "1.0.0" } }) });
+  assert.deepEqual(out(run(same, ["plan", "p", "--source", pkgCatalog()])).libs[0].dependencies, {});
+  const other = project({ "package.json": JSON.stringify({ dependencies: { "@haui-ju/p": "0.9.0" } }) });
+  assert.deepEqual(out(run(other, ["plan", "p", "--source", pkgCatalog("1.1.0")])).libs[0].dependencies, { "@haui-ju/p": "1.1.0" });
+});
+
+test("un manifiesto de paquete cuyo package.json no coincide se rechaza", () => {
+  const dir = pkgCatalog();
+  write(dir, "catalog/p.json", JSON.stringify({ kind: "package", package: "@haui-ju/otro" }));
+  const result = run(project(), ["plan", "p", "--source", dir]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /se llama @haui-ju\/p y el manifiesto dice @haui-ju\/otro/);
+});
+
 test("requires: primero las librerías de las que depende y sin ciclos", () => {
   const cat = catalog({
     ...simple({ requires: ["y"] }),

@@ -4,14 +4,17 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src",
-    "format:check": "prettier --check src",
+    "lint": "oxlint src packages",
+    "format:check": "prettier --check src packages",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "dev": "vitest"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test",
+    "dev": "vitest",
+    "build": "pnpm -r --filter \"./packages/*\" build",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "pnpm build && changeset publish"
   },
   "dependencies": {
-    "apache-arrow": "18.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "5.1.1"
@@ -24,6 +27,8 @@
     "oxlint": "1.99.0",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "tsdown": "0.23.12",
+    "@changesets/cli": "3.2.0"
   }
 }

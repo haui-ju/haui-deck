@@ -1,7 +1,7 @@
 {
   "skills": {
     "deck-core-add": {
-      "computedHash": "7de42aab43033e5144c0df5744e5e43c6a4c9b9a41fe081d828d8ebd3e00a808",
+      "computedHash": "129c3e3bc861608f1193d986202b39a15e32637f3b675706b9931fbd174efa81",
       "source": "./suit/core",
       "sourceType": "local"
     },

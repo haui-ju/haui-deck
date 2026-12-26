@@ -7,5 +7,5 @@ export default defineConfig({
   resolve: {
     alias: Object.fromEntries(ALIASES.map(name => [`@${name}`, path.resolve(__dirname, 'src', name)])),
   },
-  test: { include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'] },
+  test: { include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}', 'packages/*/src/**/*.test.ts'] },
 });

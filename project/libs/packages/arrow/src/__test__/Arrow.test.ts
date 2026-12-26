@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Arrow } from '@lib/arrow';
+import { Arrow } from '..';
 
 const rows = [
   { id: 1, user: { name: 'Ana', age: 30 }, tags: ['a', 'b'] },

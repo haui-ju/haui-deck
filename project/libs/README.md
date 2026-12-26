@@ -9,4 +9,7 @@
 | `pnpm typecheck` | Revisa los tipos |
 | `pnpm lint` | Corre oxlint |
 | `pnpm format:check` | Revisa el formato con prettier |
-| `pnpm check` | Tipos, lint, formato y pruebas |
+| `pnpm build` | Compila los paquetes de `packages/` |
+| `pnpm check` | Tipos, lint, formato, build y pruebas |
+| `pnpm changeset` | Anota un cambio en un paquete (versión y changelog) |
+| `pnpm release` | Compila y publica los paquetes con cambios (lo hace el CI) |

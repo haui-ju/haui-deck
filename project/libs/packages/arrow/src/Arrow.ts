@@ -136,5 +136,3 @@ export class Arrow {
     target[parts[parts.length - 1] as string] = value;
   }
 }
-
-export type { ArrowResult, Plain } from './arrow.type';
