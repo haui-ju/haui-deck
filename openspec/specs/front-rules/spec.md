@@ -171,14 +171,14 @@ La estructura de ejemplo SHALL mostrar `src/styles/globals.css` (Tailwind, token
 - **THEN** vive en `src/styles/variants/periodo.css` y cambia los tokens
 
 ### Requirement: Regla de i18n opcional
-`deck-front-rules` SHALL instalar `i18n.md`, que establece que aplica solo si el config tiene `libs.i18n`, que entonces ningún texto de interfaz va literal en el JSX, que el diccionario vive por ámbito en `<ámbito>/i18n/<locale>.locale.ts` con el idioma principal como fuente, y que `useT` se importa de `@hooks/useT` sin ser global.
+`deck-front-rules` SHALL instalar `i18n.md`, que establece que aplica solo si existe `src/i18n/config.ts`, que entonces ningún texto de interfaz va literal en el JSX, que el diccionario vive por ámbito en `<ámbito>/i18n/<locale>.locale.ts` (los textos del componente raíz en `src/i18n-app/`) con el idioma por defecto como fuente, que `useT()` no recibe argumentos y que las claves llevan el prefijo de la carpeta dueña.
 
 #### Scenario: Sin configuración
-- **WHEN** el config no tiene `libs.i18n`
-- **THEN** la regla indica que el texto va directo en el JSX y que no existen los archivos de i18n
+- **WHEN** no existe `src/i18n/config.ts`
+- **THEN** la regla indica que el texto va directo en el JSX
 
 #### Scenario: Con configuración
-- **WHEN** el config tiene `libs.i18n { locales: ["es","en"], main: "es" }`
+- **WHEN** existe `src/i18n/config.ts` con `locales: ['es', 'en']`
 - **THEN** la regla exige `es.locale.ts` escrito por el usuario y `en.locale.ts` generado
 
 ### Requirement: Formas de valor del diccionario
@@ -203,11 +203,11 @@ La regla SHALL establecer que el idioma principal se incluye en el bundle y los 
 - **THEN** vive en `src/i18n/es.locale.ts`
 
 ### Requirement: Carga de i18n sin parpadeo
-`i18n.md` SHALL establecer que `I18n.define` registra los diccionarios, que `setLocale` carga el idioma nuevo antes de cambiar y que `main.tsx` espera `I18n.ready()` antes del primer render.
+`i18n.md` SHALL establecer que `createI18n` recibe los `loaders` de `generated.ts`, que `setLocale` carga el idioma nuevo antes de cambiar y que `main.tsx` espera `i18n.ready()` antes de pintar dentro del `I18nProvider`.
 
 #### Scenario: Arranque
 - **WHEN** se lee la regla
-- **THEN** incluye el ejemplo de `main.tsx` con `I18n.ready()`
+- **THEN** incluye el ejemplo de `main.tsx` con `i18n.ready()` y `I18nProvider`
 
 ### Requirement: Regla de t.rich
 `i18n.md` SHALL describir `t.rich(clave, datos, renderers)` con su ejemplo: renderer por variable, uso en cada aparición, variable sin renderer como texto y retorno como nodo de React.
@@ -217,25 +217,25 @@ La regla SHALL establecer que el idioma principal se incluye en el bundle y los 
 - **THEN** incluye el ejemplo de `t.rich` con un renderer en negrita
 
 ### Requirement: Claves detect y htmlLang
-`i18n.md` SHALL documentar las claves opcionales `detect` y `htmlLang` de `libs.i18n`, su valor por defecto (`true`) y su efecto.
+`i18n.md` SHALL documentar las opciones `detect`, `htmlLang`, `resolve`, `persist` y `onError` de `createI18n`, su valor por defecto y su efecto.
 
 #### Scenario: Lectura
 - **WHEN** se lee `i18n.md`
-- **THEN** una tabla describe `detect` y `htmlLang`
+- **THEN** una tabla describe las opciones de `createI18n`
 
 ### Requirement: Regla de textos literales
-`i18n.md` SHALL describir qué revisa el test `i18n-literals` con una tabla de ejemplos que fallan y su forma correcta, qué no cuenta como texto y cómo declarar excepciones en `libs.i18n.literals`.
+`i18n.md` SHALL describir qué no puede ir literal en el JSX con una tabla de ejemplos que fallan y su forma correcta, y marcar el test `i18n-literals` como pendiente.
 
 #### Scenario: Lectura
 - **WHEN** se lee `i18n.md`
-- **THEN** incluye la tabla de lo que se revisa y el ejemplo de `literals`
+- **THEN** incluye la tabla de lo que se revisa
 
 ### Requirement: Estructura de ejemplo con i18n
-La estructura de ejemplo de `architecture.md` SHALL mostrar los archivos del i18n: `libs.i18n` en el config, el test `i18n-literals`, `src/i18n/` del componente raíz con `es.locale.ts`, `en.locale.ts` e `index.ts`, `hooks/useT.ts`, `lib/i18n/` y la carpeta `i18n/` de una sección, indicando cuáles escribe el usuario y cuáles genera la skill.
+La estructura de ejemplo de `architecture.md` SHALL mostrar `src/i18n/` (`config.ts`, `generated.ts`, `locale.map.ts`, `actions/`), `src/i18n-app/` y la carpeta `i18n/` de una vista, y SHALL incluir los alias `@i18n/*` e `@i18n-app/*`.
 
 #### Scenario: Lectura del árbol
 - **WHEN** se abre `architecture.md`
-- **THEN** el árbol de ejemplo incluye las carpetas `i18n/` y el hook `useT`
+- **THEN** el árbol incluye `src/i18n/`, `src/i18n-app/` y los dos alias
 
 ### Requirement: Diccionario por vista
 `i18n.md` SHALL establecer que la unidad de traducción es lo que viaja junto: el diccionario vive en la vista y es compartido por sus secciones con claves agrupadas por sección, y solo los componentes de app y comunes llevan el suyo; las secciones nunca tienen `i18n/` propio.
@@ -254,3 +254,10 @@ La regla SHALL definir una vista como una carpeta de `views/` con `index.tsx`, q
 #### Scenario: Nivel máximo
 - **WHEN** una ruta tiene 5 niveles bajo `views/`
 - **THEN** la regla la considera fuera del máximo
+
+### Requirement: Instancia con estado y rol de mapa
+`code-quality.md` SHALL admitir como excepción a «libs = clases estáticas» la instancia con estado que devuelve `createI18n`, y `*.map.ts` como nombre de rol de un mapa de presentación; `state-and-data.md` SHALL admitir el store vanilla dentro de una lib.
+
+#### Scenario: Lectura
+- **WHEN** se leen las reglas
+- **THEN** la excepción y el rol `*.map.ts` están documentados

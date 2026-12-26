@@ -1,11 +1,11 @@
 import { useContext } from 'react';
-import type { I18n } from '@lib/i18n';
+import type { I18nInstance } from '@lib/i18n';
 import { I18nContext } from '@store/I18nContext';
 
 /**
  * Instancia de `I18n` del `I18nProvider` más cercano; lanza un error claro si no hay ninguno.
  */
-export const useI18n = (): I18n => {
+export const useI18n = (): I18nInstance => {
   const i18n = useContext(I18nContext);
   if (!i18n) throw new Error('useT y useLocale deben usarse dentro de <I18nProvider>');
   return i18n;

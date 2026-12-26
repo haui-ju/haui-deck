@@ -73,3 +73,30 @@ export const createPersist = (persist: Persist | undefined): Persistence => {
   if (typeof persist === 'string' || 'type' in persist) return readerOf(persist);
   return { ...readerOf(persist.storage), save: persist.save };
 };
+
+const storageOf = (persist: StorageOption | { storage?: StorageOption }) => {
+  if (typeof persist === 'string' || 'type' in persist) return persist;
+  return persist.storage;
+};
+
+export interface CookieSpec {
+  name: string;
+  maxAge: number;
+}
+
+/**
+ * Nombre y duración de la cookie de `persist`, o `null` si el `storage` no es una cookie (o no hay `persist`).
+ *
+ * @param persist - `Persist | undefined`. La opción `persist` de `createI18n`.
+ */
+export const cookieOf = (persist: Persist | undefined): CookieSpec | null => {
+  if (!persist || typeof persist === 'function') return null;
+  const option = storageOf(persist);
+  if (!option) return null;
+  const spec = normalized(option);
+  if (spec.type !== 'cookie') return null;
+  return {
+    name: ('name' in spec && spec.name) || DEFAULT_NAME,
+    maxAge: ('maxAge' in spec && spec.maxAge) || ONE_YEAR,
+  };
+};

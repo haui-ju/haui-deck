@@ -1,5 +1,7 @@
-import { loadScopes } from '../loadScopes';
+import { loadLocale } from '../loadLocale';
+import { matchLocale } from '../matchLocale';
 import { Translate } from '../translate';
+import { withTimeout } from '../withTimeout';
 import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
 import { createPersist } from './persist/createPersist';
 import { createLocaleStore } from './store/createLocaleStore';
@@ -114,19 +116,8 @@ export class I18n {
     return this.defaultLocale;
   }
 
-  private async race(pending: Promise<unknown>) {
-    const ms = this.config.resolveTimeout ?? DEFAULT_TIMEOUT;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<{ kind: 'timeout' }>(resolve => {
-      timer = setTimeout(() => resolve({ kind: 'timeout' }), ms);
-    });
-    const answer = pending.then(
-      value => ({ kind: 'value' as const, value }),
-      error => ({ kind: 'error' as const, error })
-    );
-    const outcome = await Promise.race([answer, timeout]);
-    clearTimeout(timer);
-    return outcome;
+  private race(pending: Promise<unknown>) {
+    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_TIMEOUT);
   }
 
   private async applyLate(pending: Promise<unknown>) {
@@ -144,28 +135,15 @@ export class I18n {
   private detected(): Locale {
     if (this.config.detect === false) return this.defaultLocale;
     for (const tag of globalThis.navigator?.languages ?? []) {
-      const match = this.matchLocale(tag);
+      const match = matchLocale(this.locales, tag);
       if (match) return match;
     }
     return this.defaultLocale;
   }
 
-  private matchLocale(tag: string): Locale | undefined {
-    const lower = tag.toLowerCase();
-    const language = lower.split('-')[0];
-    const exact = this.locales.find(locale => locale.toLowerCase() === lower);
-    return exact ?? this.locales.find(locale => locale.toLowerCase().split('-')[0] === language);
-  }
-
   private async load(locale: Locale) {
     if (this.dictionaries.has(locale)) return;
-    const loader = this.config.loaders[locale];
-    if (!loader) throw new Error(`No hay cargador para el idioma "${locale}"`);
-    if (typeof loader === 'function') {
-      this.dictionaries.set(locale, await loader());
-      return;
-    }
-    this.dictionaries.set(locale, await loadScopes(loader));
+    this.dictionaries.set(locale, await loadLocale(this.config.loaders, locale));
   }
 
   private isLocale(value: unknown): value is Locale {
@@ -188,12 +166,14 @@ export type {
   Config,
   Dictionary,
   Flat,
+  I18nInstance,
   Locale,
   Messages,
   Part,
   Persist,
   PlainTranslator,
   Register,
+  Save,
   Translation,
   Translator,
 } from './i18n.type';

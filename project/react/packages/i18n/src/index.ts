@@ -5,6 +5,7 @@ export type {
   Config,
   Dictionary,
   Flat,
+  I18nInstance,
   Locale,
   Messages,
   Part,

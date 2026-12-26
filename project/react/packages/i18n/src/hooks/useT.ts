@@ -1,17 +1,7 @@
-import { Fragment, createElement, useMemo, useSyncExternalStore } from 'react';
-import type { ReactNode } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useI18n } from '@hooks/useI18n';
-import type { Dictionary, Messages, Part, Translator } from '@lib/i18n';
-import { Translate } from '@lib/translate';
-
-type Renderers = Record<string, (value: string) => ReactNode>;
-
-const renderPart = (part: Part, index: number, renderers: Renderers): ReactNode => {
-  if (typeof part === 'string') return part;
-  const render = renderers[part.name];
-  if (!render) return part.value;
-  return createElement(Fragment, { key: index }, render(part.value));
-};
+import type { Dictionary, Messages, Translator } from '@lib/i18n';
+import { richTranslator } from '@lib/richTranslator';
 
 /**
  * Función de traducción del idioma activo, con las claves prefijadas por su carpeta (`products.header.title`).
@@ -28,16 +18,5 @@ export const useT = <D extends Dictionary = Messages>(): Translator<D> => {
   useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
   const dictionary = i18n.getDictionary();
 
-  return useMemo(() => {
-    const plain = Translate.translator<D>(dictionary);
-    const rich = (key: string, ...args: unknown[]) => {
-      const renderers = (args.at(-1) ?? {}) as Renderers;
-      const [arg] = args.slice(0, -1);
-      const nodes = Translate.parts(dictionary, key, arg).map((part, index) =>
-        renderPart(part, index, renderers)
-      );
-      return createElement(Fragment, null, ...nodes);
-    };
-    return Object.assign(plain, { rich }) as unknown as Translator<D>;
-  }, [dictionary]);
+  return useMemo(() => richTranslator(dictionary as D), [dictionary]);
 };

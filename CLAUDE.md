@@ -11,7 +11,7 @@ Cada concepto vive en un solo lugar (tabla en `docs/SOLUTIONS.md`): estándares 
 - Source siempre bajo **`suit/<suit>/<skill>/`**. `.claude/skills/` es una copia instalada: no se edita a mano. Nunca skills en la raíz.
 - Tras editar source: `npx skills add ./suit/<suit> --skill <name> -a claude-code -y` (o `npx skills update`).
 - Antes de mergear: **`/deck-meta-review-skill`** y `pnpm test`.
-- `project/` tiene un workspace por tecnología que publica paquetes (`libs` ahora; `react`, `nextjs`, `astrojs` cuando existan), `project/usage/` con el deck usado de verdad (`react`; `nextjs` cuando exista) y `project/example`, un espacio de pruebas que git ignora. El informe del MVP1 está en `docs/playwright-mvp1.md`.
+- `project/` tiene un workspace por tecnología que publica paquetes (`libs` ahora; `react`, `nextjs`, `astrojs` cuando existan), `project/usage/` con el deck usado de verdad (`react` y `nextjs`) y `project/example`, un espacio de pruebas que git ignora. El informe del MVP1 está en `docs/playwright-mvp1.md`.
 - Todo SOLUTIONS/ROADMAP va en `docs/`.
 
 ## Plan y OpenSpec

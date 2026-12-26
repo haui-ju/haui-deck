@@ -1,0 +1,102 @@
+import { act } from 'react';
+import type { ReactElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useLocale } from '@hooks/useLocale';
+import { useT } from '@hooks/useT';
+import NextI18nProvider from '../index';
+
+const refresh = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+
+const Probe = () => {
+  const t = useT();
+  const { locale, setLocale } = useLocale();
+  return (
+    <button type="button" onClick={() => void setLocale('en')}>
+      {locale}:{(t as unknown as (key: string) => string)('title')}
+    </button>
+  );
+};
+
+const props = {
+  locale: 'es',
+  locales: ['es', 'en'],
+  defaultLocale: 'es',
+  dictionary: { title: 'Productos' },
+  cookie: { name: 'locale', maxAge: 60 },
+};
+
+const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+let host: HTMLElement;
+let root: Root;
+
+const show = (element: ReactElement) => {
+  act(() => root.render(element));
+};
+
+const button = () => host.querySelector('button') as HTMLButtonElement;
+
+describe('NextI18nProvider', () => {
+  beforeEach(() => {
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+    refresh.mockClear();
+    document.cookie = 'locale=; max-age=0; path=/';
+    host = document.createElement('div');
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+  });
+
+  it('reparte el idioma y el diccionario a useT y useLocale', () => {
+    show(
+      <NextI18nProvider {...props}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    expect(button().textContent).toBe('es:Productos');
+  });
+
+  it('al montar corrige la cookie si difiere del idioma recibido', () => {
+    document.cookie = 'locale=es; path=/';
+    show(
+      <NextI18nProvider {...props} locale="en" dictionary={{ title: 'Products' }}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    expect(document.cookie).toContain('locale=en');
+  });
+
+  it('setLocale llama a save, escribe la cookie y refresca', async () => {
+    const save = vi.fn(async () => undefined);
+    show(
+      <NextI18nProvider {...props} save={save}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => {
+      button().click();
+    });
+    expect(save).toHaveBeenCalledWith('en');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('repinta cuando el servidor manda otro idioma por las props', () => {
+    show(
+      <NextI18nProvider {...props}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    show(
+      <NextI18nProvider {...props} locale="en" dictionary={{ title: 'Products' }}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    expect(button().textContent).toBe('en:Products');
+  });
+});

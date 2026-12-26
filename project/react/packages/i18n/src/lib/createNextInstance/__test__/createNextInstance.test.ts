@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createNextInstance } from '../index';
+
+const make = (save?: (locale: string) => Promise<void>) => {
+  const refresh = vi.fn();
+  const onError = vi.fn();
+  const instance = createNextInstance({
+    locale: 'es',
+    locales: ['es', 'en'],
+    defaultLocale: 'es',
+    dictionary: { 'products.title': 'Productos' },
+    cookie: { name: 'locale', maxAge: 60 },
+    save,
+    refresh,
+    onError,
+  });
+  return { instance, refresh, onError };
+};
+
+const cookieValue = () => document.cookie.split('; ').find(pair => pair.startsWith('locale='));
+
+describe('createNextInstance', () => {
+  beforeEach(() => {
+    document.cookie = 'locale=; max-age=0; path=/';
+  });
+
+  it('expone el idioma y el diccionario recibidos', () => {
+    const { instance } = make();
+    expect(instance.getLocale()).toBe('es');
+    expect(instance.getDictionary()).toEqual({ 'products.title': 'Productos' });
+    expect(instance.locales).toEqual(['es', 'en']);
+  });
+
+  it('setLocale guarda, escribe la cookie y refresca', async () => {
+    const save = vi.fn(async () => undefined);
+    const { instance, refresh } = make(save);
+    expect(await instance.setLocale('en')).toBe(true);
+    expect(save).toHaveBeenCalledWith('en');
+    expect(cookieValue()).toBe('locale=en');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('si save falla devuelve false, no escribe la cookie ni refresca', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { instance, refresh, onError } = make(async () => {
+      throw new Error('boom');
+    });
+    expect(await instance.setLocale('en')).toBe(false);
+    expect(cookieValue()).toBeUndefined();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+  });
+
+  it('applyLocale no llama a save pero escribe la cookie y refresca', async () => {
+    const save = vi.fn(async () => undefined);
+    const { instance, refresh } = make(save);
+    expect(await instance.applyLocale('en')).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+    expect(cookieValue()).toBe('locale=en');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('un idioma inexistente se rechaza', async () => {
+    const { instance, refresh } = make();
+    expect(await instance.setLocale('xx')).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});

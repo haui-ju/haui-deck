@@ -10,14 +10,21 @@ import { configYaml } from "../helpers/config.mjs";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
 const SCOPE = "src/views/products/i18n";
-const yaml = (i18n) => configYaml({ libs: i18n && { i18n } });
+const configTs = ({ locales, main }) =>
+  `import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: [${locales.map((l) => `'${l}'`).join(", ")}] as const,\n  defaultLocale: '${main}',\n  loaders,\n});\n`;
 
-function project(i18n = { locales: ["es", "en"], main: "es" }) {
+function project(i18n = { locales: ["es", "en"], main: "es" }, yamlExtra = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-"));
   fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml(i18n));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml(yamlExtra));
+  if (i18n) {
+    fs.mkdirSync(path.join(root, "src/i18n"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/i18n/config.ts"), configTs(i18n));
+  }
   return root;
 }
+
+const setConfig = (root, i18n) => fs.writeFileSync(path.join(root, "src/i18n/config.ts"), configTs(i18n));
 
 const write = (root, rel, body) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -56,87 +63,120 @@ function synced() {
 test("un idioma que no existe detiene todo y no escribe nada", () => {
   const root = project({ locales: ["es", "xx", "en"], main: "es" });
   write(root, `${SCOPE}/es.locale.ts`, MAIN);
-  for (const command of ["check", "status", "install"]) {
+  for (const command of ["check", "status", "generate"]) {
     const result = run(root, command);
     assert.equal(result.status, 1, command);
     assert.match(json(result).errors[0], /"xx".*no es un idioma que exista/);
   }
-  assert.ok(!fs.existsSync(path.join(root, "src/lib")));
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/generated.ts")));
   assert.ok(!fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
 });
 
-test("config inválido: repetidos, main fuera de locales, región inexistente, sin libs.i18n", () => {
+test("config inválido: repetidos, defaultLocale fuera de locales, región inexistente, sin config.ts", () => {
   assert.match(json(run(project({ locales: ["es", "es"], main: "es" }), "check")).errors.join(" "), /repetido/);
-  assert.match(json(run(project({ locales: ["es", "en"], main: "fr" }), "check")).errors.join(" "), /main/);
+  assert.match(json(run(project({ locales: ["es", "en"], main: "fr" }), "check")).errors.join(" "), /defaultLocale/);
   assert.match(json(run(project({ locales: ["es", "en-ZZ"], main: "es" }), "check")).errors.join(" "), /región/);
-  assert.match(json(run(project(null), "check")).errors.join(" "), /falta libs\.i18n/);
+  assert.match(json(run(project(null), "check")).errors.join(" "), /config\.ts no existe.*init/);
 });
 
-test("literals debe ser { allow, ignore } con listas de textos", () => {
-  const bad = project({ locales: ["es", "en"], main: "es", literals: { allow: "Rupert", ignore: [1] } });
-  const result = run(bad, "check");
-  assert.equal(result.status, 1);
-  assert.match(json(result).errors.join(" "), /literals\.allow debe ser una lista de textos/);
-  assert.match(json(result).errors.join(" "), /literals\.ignore debe ser una lista de textos/);
-  assert.match(json(run(project({ locales: ["es"], main: "es", literals: 5 }), "check")).errors.join(" "), /literals debe ser un objeto/);
-  const valid = project({ locales: ["es"], main: "es", literals: { allow: ["Rupert"], ignore: ["views/legacy/"] } });
-  assert.equal(run(valid, "check").status, 0);
-});
-
-test("detect y htmlLang deben ser booleanos", () => {
-  const result = run(project({ locales: ["es", "en"], main: "es", detect: "si", htmlLang: 1 }), "check");
-  assert.equal(result.status, 1);
-  assert.match(json(result).errors.join(" "), /detect debe ser true o false/);
-  assert.match(json(result).errors.join(" "), /htmlLang debe ser true o false/);
-});
-
-test("install usa paths.lib y paths.hooks; con las rutas sin aprobar, index/install/apply se niegan y check/status siguen", () => {
+test("locales y defaultLocale deben ser literales", () => {
   const root = project();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({ libs: { i18n: { locales: ["es", "en"], main: "es" } } }, { lib: "app/libs", hooks: "app/hooks" }));
-  const done = json(run(root, "install"));
-  assert.deepEqual(Object.keys(done.files), ["app/libs/i18n/locales.ts"]);
-  assert.deepEqual(done.missingLib, ["app/libs/i18n/index.ts", "app/hooks/useT.ts"]);
+  write(root, "src/i18n/config.ts", "const L = ['es'];\nexport const i18n = createI18n({ locales: L, defaultLocale: DEFAULT });\n");
+  const errors = json(run(root, "check")).errors.join(" ");
+  assert.match(errors, /locales debe ser una lista de textos literales/);
+  assert.match(errors, /defaultLocale debe ser un texto literal/);
+  write(root, "src/i18n/config.ts", "export const i18n = createI18n({\n  // locales: ['xx'],\n  locales: ['es', 'en'] as const, /* x */\n  defaultLocale: \"es\",\n});\n");
+  assert.equal(json(run(root, "check")).errors, undefined);
+});
+
+test("con las rutas sin aprobar, init/generate se niegan y check/status siguen; paths.src manda", () => {
   const blocked = project();
-  fs.writeFileSync(path.join(blocked, ".haui-deck/config.yaml"), configYaml({ libs: { i18n: { locales: ["es", "en"], main: "es" } } }, {}, false));
-  for (const command of ["index", "install"]) {
+  fs.writeFileSync(path.join(blocked, ".haui-deck/config.yaml"), configYaml({}, {}, false));
+  for (const command of ["generate", "init"]) {
     const result = run(blocked, command);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /deck-core-init approve/);
   }
-  assert.ok(!fs.existsSync(path.join(blocked, "src")));
   for (const command of ["check", "status"]) assert.doesNotMatch(run(blocked, command).stderr, /aprobadas/);
-});
-
-test("install escribe DETECT y HTML_LANG desde el config (true por defecto)", () => {
-  const defaults = project();
-  run(defaults, "install");
-  assert.match(read(defaults, "src/lib/i18n/locales.ts"), /DETECT = true;[\s\S]*HTML_LANG = true;/);
-  const off = project({ locales: ["es", "en"], main: "es", detect: false, htmlLang: false });
-  run(off, "install");
-  assert.match(read(off, "src/lib/i18n/locales.ts"), /DETECT = false;[\s\S]*HTML_LANG = false;/);
+  const other = project(null);
+  fs.writeFileSync(path.join(other, ".haui-deck/config.yaml"), configYaml({}, { src: "app" }));
+  assert.equal(json(run(other, "init", "--locales", "es,en", "--default", "es")).files["app/i18n/config.ts"], "created");
+  assert.ok(!fs.existsSync(path.join(other, "src")));
 });
 
 test("pt-BR y es-PE son válidos", () => {
-  assert.equal(run(project({ locales: ["es", "pt-BR", "es-PE"], main: "es" }), "check").status, 0);
+  assert.equal(json(run(project({ locales: ["es", "pt-BR", "es-PE"], main: "es" }), "check")).errors, undefined);
 });
 
-test("install escribe locales.ts desde el config e indica si falta la librería del catálogo", () => {
+test("init crea las plantillas sin pisar lo existente", () => {
+  const root = project(null);
+  const first = json(run(root, "init", "--locales", "es,en", "--default", "es"));
+  assert.deepEqual(first.files, {
+    "src/i18n/config.ts": "created",
+    "src/i18n/locale.map.ts": "created",
+    "src/i18n-app/es.locale.ts": "created",
+  });
+  const config = read(root, "src/i18n/config.ts");
+  assert.match(config, /locales: \['es', 'en'\] as const,\n {2}defaultLocale: 'es',/);
+  assert.match(config, /save: async \(\) => \{\}, \/\/ TODO/);
+  assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español' \},\n {2}en: \{ label: 'English' \},/);
+  assert.match(first.next.join(" "), /@haui-ju\/i18n/);
+  fs.writeFileSync(path.join(root, "src/i18n/config.ts"), `${config}// mía\n`);
+  const again = json(run(root, "init", "--locales", "es,en", "--default", "es"));
+  assert.equal(again.files["src/i18n/config.ts"], "exists");
+  assert.ok(read(root, "src/i18n/config.ts").endsWith("// mía\n"));
+  assert.equal(run(root, "check").status, 1);
+  assert.equal(json(run(root, "check")).generated, "missing");
+});
+
+test("init --next agrega el server action y lo usa como save; locales inválidos no escriben", () => {
+  const root = project(null);
+  const result = json(run(root, "init", "--next"));
+  assert.equal(result.files["src/i18n/actions/saveLocale.ts"], "created");
+  const config = read(root, "src/i18n/config.ts");
+  assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
+  assert.match(config, /export const i18nConfig = \{/);
+  assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.ok(!config.includes("createI18n"));
+  assert.equal(run(root, "check").status, 1);
+  assert.equal(json(run(root, "check")).errors, undefined);
+  assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /^'use server';/);
+  const bad = project(null);
+  assert.equal(run(bad, "init", "--locales", "es,xx").status, 1);
+  assert.ok(!fs.existsSync(path.join(bad, "src/i18n")));
+});
+
+test("generate escribe generated.ts con prefijos por carpeta dueña y alias", () => {
   const root = project();
-  const first = json(run(root, "install"));
-  assert.deepEqual(first.files, { "src/lib/i18n/locales.ts": "created" });
-  assert.match(read(root, "src/lib/i18n/locales.ts"), /LOCALES = \['es', 'en'\] as const/);
-  assert.match(read(root, "src/lib/i18n/locales.ts"), /MAIN_LOCALE.*'es'/);
-  assert.deepEqual(first.missingLib, ["src/lib/i18n/index.ts", "src/hooks/useT.ts"]);
-  assert.match(first.next, /\/deck-core-add i18n/);
-  assert.equal(json(run(root, "install")).files["src/lib/i18n/locales.ts"], "unchanged");
-  write(root, "src/lib/i18n/index.ts", "export {};\n");
-  write(root, "src/hooks/useT.ts", "export {};\n");
-  const done = json(run(root, "install"));
-  assert.deepEqual(done.missingLib, []);
-  assert.equal(done.next, null);
+  write(root, "src/i18n-app/es.locale.ts", "export default { app: 'Mi app' } as const;\n");
+  write(root, "src/views/billing/invoices/i18n/es.locale.ts", MAIN);
+  write(root, "src/views/billing/invoices/components/common/Price/i18n/es.locale.ts", "export default { label: 'Precio' } as const;\n");
+  write(root, "src/components/app/LocaleSwitch/i18n/es.locale.ts", "export default { label: 'Idioma' } as const;\n");
+  assert.deepEqual(json(run(root, "generate")).written, ["src/i18n/generated.ts"]);
+  const generated = read(root, "src/i18n/generated.ts");
+  assert.match(generated, /^\/\/ Generado por \/deck-front-i18n/);
+  assert.match(generated, /import es_app from '@i18n-app\/es\.locale';/);
+  assert.match(generated, /import es_billing_invoices from '@views\/billing\/invoices\/i18n\/es\.locale';/);
+  assert.match(generated, /'': es_app,/);
+  assert.match(generated, /'billing\.invoices': es_billing_invoices,/);
+  assert.match(generated, /price: es_price,/);
+  assert.match(generated, /localeSwitch: es_localeSwitch,/);
+  assert.match(generated, /'': \(\) => import\('@i18n-app\/en\.locale'\),/);
+  assert.match(generated, /locale: 'es' \| 'en';/);
+  assert.deepEqual(json(run(root, "generate")).written, []);
+  assert.equal(json(run(root, "status")).generated, "ok");
 });
 
-test("status lista como pendiente todo lo del principal y apply genera el idioma, el index y el lock", () => {
+test("un solo idioma: loaders sin loadScopes", () => {
+  const root = project({ locales: ["es"], main: "es" });
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  run(root, "generate");
+  const generated = read(root, "src/i18n/generated.ts");
+  assert.ok(!generated.includes("loadScopes"));
+  assert.match(generated, /export const loaders = \{\n {2}es,\n\};/);
+});
+
+test("status lista como pendiente todo lo del principal y apply genera el idioma, generated.ts y el lock", () => {
   const root = project();
   write(root, `${SCOPE}/es.locale.ts`, MAIN);
   const item = json(run(root, "status")).items[0];
@@ -146,7 +186,8 @@ test("status lista como pendiente todo lo del principal y apply genera el idioma
   assert.match(en, /^\/\/ Generado por \/deck-front-i18n/);
   assert.match(en, /as const satisfies Translation<typeof es>/);
   assert.match(en, /'=0': 'No products'/);
-  assert.match(read(root, `${SCOPE}/index.ts`), /I18n\.define\(es, \{\n {2}en: \(\) => import\('\.\/en\.locale'\),\n\}\);/);
+  assert.match(read(root, "src/i18n/generated.ts"), /products: es_products,/);
+  assert.match(read(root, "src/i18n/generated.ts"), /products: \(\) => import\('@views\/products\/i18n\/en\.locale'\),/);
   assert.equal(run(root, "check").status, 0);
 });
 
@@ -218,43 +259,35 @@ test("si cambia el principal y alguien corrigió a mano, es un conflicto: no se 
   assert.deepEqual(json(run(root, "status")).items[0].conflicts, ["title"]);
 });
 
-test("un idioma nuevo en el config crea su archivo en cada ámbito", () => {
+test("un idioma nuevo en el config crea su archivo en cada ámbito y deja generated.ts viejo hasta regenerarlo", () => {
   const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es", "en", "pt-BR"], main: "es" }));
-  const items = json(run(root, "status")).items;
-  const pt = items.find((i) => i.locale === "pt-BR");
+  setConfig(root, { locales: ["es", "en", "pt-BR"], main: "es" });
+  const report = json(run(root, "status"));
+  assert.equal(report.generated, "stale");
+  const pt = report.items.find((i) => i.locale === "pt-BR");
   assert.deepEqual(Object.keys(pt.pending), ["title", "welcome", "items"]);
   assert.equal(applyJson(root, { [SCOPE]: { "pt-BR": { title: "Produtos", welcome: "Olá {name}, {name}", items: { "=0": "Sem produtos", "<=10": "{value} produtos" } } } }).status, 0);
-  assert.match(read(root, `${SCOPE}/index.ts`), /'pt-BR': \(\) => import\('\.\/pt-BR\.locale'\)/);
+  assert.match(read(root, "src/i18n/generated.ts"), /'pt-BR': \(\) =>/);
+  assert.match(read(root, "src/i18n/generated.ts"), /locale: 'es' \| 'en' \| 'pt-BR';/);
+  assert.equal(run(root, "check").status, 0);
 });
 
-test("con un solo idioma no hay nada que traducir pero el index.ts se crea con el comando index", () => {
+test("con un solo idioma no hay nada que traducir pero generated.ts se crea con generate", () => {
   const root = project({ locales: ["es"], main: "es" });
   write(root, `${SCOPE}/es.locale.ts`, MAIN);
-  const before = json(run(root, "status"));
-  assert.deepEqual(before.indexes, [{ scope: SCOPE, state: "missing" }]);
+  assert.equal(json(run(root, "status")).generated, "missing");
   assert.equal(run(root, "check").status, 1);
-  assert.deepEqual(json(run(root, "index")).written, [`${SCOPE}/index.ts`]);
-  assert.match(read(root, `${SCOPE}/index.ts`), /export const i18n = I18n\.define\(es\);/);
+  assert.deepEqual(json(run(root, "generate")).written, ["src/i18n/generated.ts"]);
   assert.equal(run(root, "check").status, 0);
-  assert.deepEqual(json(run(root, "index")).written, []);
 });
 
-test("agregar un idioma deja el index viejo hasta regenerarlo", () => {
+test("quitar un idioma del config deja su archivo como huérfano y generated.ts ya no lo carga", () => {
   const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es", "en", "pt-BR"], main: "es" }));
-  assert.deepEqual(json(run(root, "status")).indexes, [{ scope: SCOPE, state: "stale" }]);
-  run(root, "index");
-  assert.match(read(root, `${SCOPE}/index.ts`), /'pt-BR': \(\) => import\('\.\/pt-BR\.locale'\)/);
-});
-
-test("quitar un idioma del config deja su archivo como huérfano y regenera el index", () => {
-  const root = synced();
-  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), yaml({ locales: ["es"], main: "es" }));
+  setConfig(root, { locales: ["es"], main: "es" });
   const report = json(run(root, "status"));
   assert.deepEqual(report.orphans, [`${SCOPE}/en.locale.ts`]);
-  run(root, "index");
-  assert.ok(!read(root, `${SCOPE}/index.ts`).includes("en.locale"));
+  run(root, "generate");
+  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.locale"));
   assert.ok(fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
 });
 

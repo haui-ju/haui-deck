@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Mantiene los diccionarios i18n a partir del idioma principal (libs.i18n en .haui-deck/config.yaml).
+ * Mantiene los diccionarios i18n a partir del idioma por defecto. i18n se activa con <src>/i18n/config.ts:
+ * de ahí se leen `locales` y `defaultLocale` (solo literales).
  *
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
- *                      traducciones con valores perdidos), los index.ts que faltan o están viejos y los idiomas huérfanos
- *   index              regenera los index.ts de cada ámbito (determinista; no traduce)
+ *                      traducciones con valores perdidos), el estado de generated.ts y los idiomas huérfanos
+ *   generate           regenera <src>/i18n/generated.ts (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
- *                      conserven los {valores} y las reglas, actualiza el lock y el index.ts de cada ámbito
- *   install            escribe lib/i18n/locales.ts desde el config e indica si falta la librería (la mueve /deck-core-add i18n)
+ *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
+ *   init [--locales es,en] [--default es] [--next]
+ *                      crea config.ts, locale.map.ts y <src>/i18n-app/<default>.locale.ts sin pisar nada
+ *                      (con --next también actions/saveLocale.ts)
  *
  * Todos los comandos validan primero el config: un idioma inexistente detiene todo antes de escribir.
  */
@@ -20,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { CONFIG_FILE, readConfig, requireApprovedPaths } from "./haui-config.mjs";
 
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
+const APP_DIR = "i18n-app";
 const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 const HEADER = "// Generado por /deck-front-i18n. No modificar: las correcciones a mano se respetan.";
@@ -41,20 +45,29 @@ export function resolveRoot(start = process.cwd()) {
 
 const hash = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-export function validateConfig(root) {
-  const file = path.join(root, CONFIG_FILE);
-  if (!fs.existsSync(file)) return { errors: [`${CONFIG_FILE} no existe: ejecuta /deck-core-init`] };
-  let config;
+const CONFIG_TS = "i18n/config.ts";
+
+function srcOf(root) {
   try {
-    config = readConfig(root);
-  } catch (error) {
-    return { errors: [error.message] };
+    const src = readConfig(root).paths?.src;
+    return typeof src === "string" && src ? src : "src";
+  } catch {
+    return "src";
   }
-  const i18n = config.libs?.i18n;
-  if (!i18n) return { errors: [`falta libs.i18n en ${CONFIG_FILE} (p. ej. libs:, i18n:, locales: [es, en], main: es, cada uno anidado con 2 espacios)`] };
+}
+
+function readLiterals(text) {
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/.*$/gm, "");
+  const list = /\blocales\s*:\s*\[([^\]]*)\]/.exec(clean)?.[1];
+  const items = list === undefined ? null : [...list.matchAll(/\s*(['"])([^'"]*)\1\s*(,|$)/g)];
+  const locales = items && items.map((m) => m[0]).join("").length === list.length ? items.map((m) => m[2]) : null;
+  const defaultLocale = /\bdefaultLocale\s*:\s*(['"])([^'"]*)\1/.exec(clean)?.[2] ?? null;
+  return { locales, defaultLocale };
+}
+
+export function validateLocales(locales, main, label = "") {
   const errors = [];
-  const { locales, main } = i18n;
-  if (!Array.isArray(locales) || !locales.length) errors.push("libs.i18n.locales debe ser una lista con al menos un idioma");
+  if (!Array.isArray(locales) || !locales.length) errors.push(`${label}locales debe ser una lista con al menos un idioma`);
   else {
     const names = new Intl.DisplayNames(["en"], { type: "language" });
     const regions = new Intl.DisplayNames(["en"], { type: "region" });
@@ -65,20 +78,21 @@ export function validateConfig(root) {
       errors.push(...localeErrors(code, names, regions));
     }
   }
-  if (!main || !locales?.includes(main)) errors.push(`libs.i18n.main ("${main}") debe estar en libs.i18n.locales`);
-  for (const flag of ["detect", "htmlLang"]) {
-    if (flag in i18n && typeof i18n[flag] !== "boolean") errors.push(`libs.i18n.${flag} debe ser true o false`);
-  }
-  errors.push(...literalErrors(i18n.literals));
-  return { errors, locales, main, detect: i18n.detect !== false, htmlLang: i18n.htmlLang !== false };
+  if (!main || !locales?.includes(main)) errors.push(`${label}defaultLocale ("${main}") debe estar en locales`);
+  return errors;
 }
 
-function literalErrors(literals) {
-  if (literals === undefined) return [];
-  if (typeof literals !== "object" || literals === null) return ["libs.i18n.literals debe ser un objeto { allow, ignore }"];
-  return ["allow", "ignore"]
-    .filter((key) => key in literals && !(Array.isArray(literals[key]) && literals[key].every((item) => typeof item === "string")))
-    .map((key) => `libs.i18n.literals.${key} debe ser una lista de textos`);
+export function validateConfig(root) {
+  const src = srcOf(root);
+  const file = path.join(root, src, CONFIG_TS);
+  const rel = `${src}/${CONFIG_TS}`;
+  if (!fs.existsSync(file)) return { errors: [`${rel} no existe: i18n se activa con ese archivo (ejecuta init)`] };
+  const { locales, defaultLocale } = readLiterals(fs.readFileSync(file, "utf8"));
+  const errors = [];
+  if (!locales) errors.push(`${rel}: locales debe ser una lista de textos literales (p. ej. ['es', 'en'] as const)`);
+  if (!defaultLocale) errors.push(`${rel}: defaultLocale debe ser un texto literal (p. ej. 'es')`);
+  if (!errors.length) errors.push(...validateLocales(locales, defaultLocale));
+  return { errors, locales, main: defaultLocale, src };
 }
 
 function localeErrors(code, names, regions) {
@@ -114,11 +128,33 @@ function walk(dir, found = []) {
   return found;
 }
 
-export function findScopes(root, main) {
-  return walk(root)
-    .filter((file) => file.endsWith(`${path.sep}i18n${path.sep}${main}.locale.ts`))
+export function findScopes(root, config) {
+  const base = path.join(root, config.src);
+  if (!fs.existsSync(base)) return [];
+  return walk(base)
+    .filter((file) => path.basename(file) === `${config.main}.locale.ts`)
     .map((file) => path.dirname(file))
+    .filter((dir) => {
+      const rel = path.relative(base, dir).split(path.sep).join("/");
+      return rel === APP_DIR || (path.basename(dir) === "i18n" && rel !== "i18n");
+    })
     .sort();
+}
+
+const camel = (name) => name.charAt(0).toLowerCase() + name.slice(1);
+
+export function scopeInfo(root, config, dir) {
+  const rel = path.relative(path.join(root, config.src), dir).split(path.sep).join("/");
+  const segments = rel.split("/");
+  if (rel === APP_DIR) return { dir, prefix: "", alias: `@${APP_DIR}` };
+  const owner = segments.slice(0, -1);
+  const component = owner.lastIndexOf("components");
+  const prefix = component === -1 ? owner.slice(1).join(".") : camel(owner[owner.length - 1]);
+  return { dir, prefix, alias: `@${segments[0]}/${segments.slice(1).join("/")}` };
+}
+
+export function scopeInfos(root, config) {
+  return findScopes(root, config).map((dir) => scopeInfo(root, config, dir));
 }
 
 const placeholders = (text) => [...new Set([...String(text).matchAll(PLACEHOLDER)].map((m) => m[1]))].sort();
@@ -152,7 +188,7 @@ function readLock(root) {
 export function status(root, config) {
   const lock = readLock(root);
   const report = [];
-  for (const dir of findScopes(root, config.main)) {
+  for (const dir of findScopes(root, config)) {
     const scope = path.relative(root, dir).split(path.sep).join("/");
     const mainDict = readLocaleFile(path.join(dir, `${config.main}.locale.ts`));
     for (const locale of config.locales.filter((l) => l !== config.main)) {
@@ -191,40 +227,56 @@ function serialize(dict) {
   return lines.join("\n");
 }
 
-function indexText(config) {
+const ident = (text) => text.replace(/\W/g, "_");
+const GENERATED_HEADER = "// Generado por /deck-front-i18n. No modificar.";
+
+export function generatedText(root, config) {
+  const scopes = scopeInfos(root, config).sort((a, b) => a.prefix.localeCompare(b.prefix));
+  const name = (locale, scope) => `${ident(locale)}_${scope.prefix === "" ? "app" : ident(scope.prefix)}`;
+  const main = ident(config.main);
   const others = config.locales.filter((l) => l !== config.main);
-  const loaders = others.map((l) => `  ${propName(l)}: () => import('./${l}.locale'),`).join("\n");
-  const body = others.length ? `I18n.define(${config.main}, {\n${loaders}\n});` : `I18n.define(${config.main});`;
-  return `import { I18n } from '@lib/i18n';\nimport ${config.main} from './${config.main}.locale';\n\nexport const i18n = ${body}\n`;
+  const imports = scopes.map((scope) => ({ line: `import ${name(config.main, scope)} from '${scope.alias}/${config.main}.locale';`, key: scope.alias }));
+  imports.sort((a, b) => a.key.localeCompare(b.key));
+  const head = [GENERATED_HEADER];
+  if (others.length) head.push("import { loadScopes } from '@haui-ju/i18n';");
+  head.push(...imports.map((i) => i.line));
+  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${name(config.main, scope)},`);
+  const mainBlock = `const ${main} = {\n${entries.join("\n")}\n};`;
+  const loaderLines = others.map((locale) => {
+    const inner = scopes.map((scope) => `      ${propName(scope.prefix)}: () => import('${scope.alias}/${locale}.locale'),`);
+    return `  ${propName(locale)}: () =>\n    loadScopes({\n${inner.join("\n")}\n    }),`;
+  });
+  const mainKey = main === config.main ? `  ${main},` : `  ${propName(config.main)}: ${main},`;
+  const loaders = `export const loaders = {\n${[mainKey, ...loaderLines].join("\n")}\n};`;
+  const union = config.locales.map(quote).join(" | ");
+  const register = `declare module '@haui-ju/i18n' {\n  interface Register {\n    scopes: typeof ${main};\n    locale: ${union};\n  }\n}`;
+  return `${head.join("\n")}\n\n${mainBlock}\n\n${loaders}\n\n${register}\n`;
 }
 
-function writeIndex(dir, config) {
-  fs.writeFileSync(path.join(dir, "index.ts"), indexText(config), "utf8");
+const generatedPath = (root, config) => path.join(root, config.src, "i18n/generated.ts");
+
+export function generatedState(root, config) {
+  const file = generatedPath(root, config);
+  if (!fs.existsSync(file)) return "missing";
+  return fs.readFileSync(file, "utf8") === generatedText(root, config) ? "ok" : "stale";
+}
+
+export function writeGenerated(root, config) {
+  const state = generatedState(root, config);
+  if (state !== "ok") fs.writeFileSync(generatedPath(root, config), generatedText(root, config), "utf8");
+  return state === "ok" ? [] : [`${config.src}/i18n/generated.ts`];
 }
 
 export function scopeReport(root, config) {
-  const indexes = [];
   const orphans = [];
-  for (const dir of findScopes(root, config.main)) {
+  for (const dir of findScopes(root, config)) {
     const scope = path.relative(root, dir).split(path.sep).join("/");
-    const file = path.join(dir, "index.ts");
-    if (!fs.existsSync(file)) indexes.push({ scope, state: "missing" });
-    else if (fs.readFileSync(file, "utf8") !== indexText(config)) indexes.push({ scope, state: "stale" });
     for (const name of fs.readdirSync(dir)) {
       const locale = /^(.+)\.locale\.ts$/.exec(name)?.[1];
       if (locale && !config.locales.includes(locale)) orphans.push(`${scope}/${name}`);
     }
   }
-  return { indexes, orphans };
-}
-
-export function writeIndexes(root, config) {
-  const written = [];
-  for (const { scope } of scopeReport(root, config).indexes) {
-    writeIndex(path.join(root, scope), config);
-    written.push(`${scope}/index.ts`);
-  }
-  return written;
+  return { generated: generatedState(root, config), orphans };
 }
 
 export function apply(root, config, translations) {
@@ -275,64 +327,136 @@ export function apply(root, config, translations) {
       else if (manual) lockNext[key] = { src: hash(value), out: null };
       else lockNext[key] = { src: hash(value), out: hash(out) };
     }
-    const text = `${HEADER}\nimport type { Translation } from '@lib/i18n';\nimport type ${config.main} from './${config.main}.locale';\n\nexport default {\n${serialize(next)}\n} as const satisfies Translation<typeof ${config.main}>;\n`;
+    const text = `${HEADER}\nimport type { Translation } from '@haui-ju/i18n';\nimport type ${config.main} from './${config.main}.locale';\n\nexport default {\n${serialize(next)}\n} as const satisfies Translation<typeof ${config.main}>;\n`;
     fs.writeFileSync(file, text, "utf8");
     lock[scope][locale] = lockNext;
     written.push(path.relative(root, file).split(path.sep).join("/"));
   }
-  for (const scope of new Set(plan.map((p) => p.scope))) writeIndex(path.join(root, scope), config);
   for (const scope of Object.keys(lock)) {
     if (!fs.existsSync(path.join(root, scope, `${config.main}.locale.ts`))) delete lock[scope];
   }
   fs.mkdirSync(path.dirname(lockPath(root)), { recursive: true });
   fs.writeFileSync(lockPath(root), `${JSON.stringify(lock, null, 2)}\n`, "utf8");
+  written.push(...writeGenerated(root, config));
   return { ok: true, written };
 }
 
-export function install(root, config, paths) {
-  const locales = `export const LOCALES = [${config.locales.map(quote).join(", ")}] as const;\n\nexport const MAIN_LOCALE: (typeof LOCALES)[number] = ${quote(config.main)};\n\nexport const DETECT = ${config.detect};\n\nexport const HTML_LANG = ${config.htmlLang};\n`;
-  const dest = path.join(root, paths.lib, "i18n/locales.ts");
-  const prev = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  if (prev !== locales) fs.writeFileSync(dest, locales, "utf8");
-  const state = prev === null ? "created" : prev === locales ? "unchanged" : "updated";
-  const missingLib = [path.posix.join(paths.lib, "i18n/index.ts"), path.posix.join(paths.hooks, "useT.ts")].filter((file) => !fs.existsSync(path.join(root, file)));
-  return {
-    files: { [path.posix.join(paths.lib, "i18n/locales.ts")]: state },
-    missingLib,
-    next: missingLib.length ? "Falta la librería: ejecuta /deck-core-add i18n (copia lib/i18n y useT e instala zustand, react y react-dom con tu aprobación)" : null,
+const configTemplate = (config, next) => `import { createI18n } from '@haui-ju/i18n';
+${next ? "import { saveLocale } from './actions/saveLocale';\n" : ""}import { loaders } from './generated';
+
+export const i18n = createI18n({
+  locales: [${config.locales.map(quote).join(", ")}] as const,
+  defaultLocale: ${quote(config.main)},
+  loaders,
+  resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
+  persist: {
+    storage: 'cookie',
+${next ? "    save: saveLocale,\n" : "    save: async () => {}, // TODO: guardar el idioma en tu backend\n"}  },
+});
+`;
+
+const ACTION_TEMPLATE = `'use server';
+
+export async function saveLocale(locale: string) {
+  // TODO: guardar el idioma en tu backend
+  void locale;
+}
+`;
+
+const label = (code) => {
+  const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+const mapTemplate = (config) => `import type { Locale } from '@haui-ju/i18n';
+
+interface LocaleInfo {
+  label: string;
+}
+
+const LOCALE_MAP: Record<Locale, LocaleInfo> = {
+${config.locales.map((code) => `  ${propName(code)}: { label: ${quote(label(code))} },`).join("\n")}
+};
+
+export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });
+
+export const mapLocales = (locales: readonly Locale[]) => locales.map(mapLocale);
+`;
+
+export function init(root, config, next) {
+  const files = {
+    [`${config.src}/i18n/config.ts`]: configTemplate(config, next),
+    [`${config.src}/i18n/locale.map.ts`]: mapTemplate(config),
+    [`${config.src}/${APP_DIR}/${config.main}.locale.ts`]: "export default {} as const;\n",
+    ...(next ? { [`${config.src}/i18n/actions/saveLocale.ts`]: ACTION_TEMPLATE } : {}),
   };
+  const result = {};
+  for (const [rel, text] of Object.entries(files)) {
+    const file = path.join(root, rel);
+    if (fs.existsSync(file)) {
+      result[rel] = "exists";
+      continue;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, "utf8");
+    result[rel] = "created";
+  }
+  return {
+    files: result,
+    next: [
+      "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
+      `Declara los alias @i18n/* → ${config.src}/i18n/* y @i18n-app/* → ${config.src}/${APP_DIR}/* en tsconfig y en el bundler`,
+      "Ejecuta generate (o sync) para escribir generated.ts",
+    ],
+  };
+}
+
+function option(args, name) {
+  const at = args.indexOf(name);
+  return at === -1 ? null : (args[at + 1] ?? null);
 }
 
 function main(argv) {
   const [command, ...rest] = argv;
   const root = resolveRoot();
-  const { errors, locales, main: mainLocale, detect, htmlLang } = validateConfig(root);
+  if (command === "init") return runInit(root, rest);
+  const { errors, locales, main: mainLocale, src } = validateConfig(root);
   if (errors.length) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
     process.exit(1);
   }
-  const config = { locales, main: mainLocale, detect, htmlLang };
+  const config = { locales, main: mainLocale, src };
   if (command === "check") {
     const items = status(root, config);
     const outOfDate = items.filter((i) => Object.keys(i.pending).length || i.removed.length || i.conflicts.length || i.invalid.length);
-    const { indexes, orphans } = scopeReport(root, config);
+    const { generated, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
-    const failing = outOfDate.length || indexes.length;
-    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, mainLocale).length, outOfDate: outOfDate.length, invalid, indexes, orphans }, null, 2));
+    const failing = outOfDate.length || generated !== "ok";
+    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, orphans }, null, 2));
     process.exit(failing ? 1 : 0);
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
-  if (["index", "install", "apply"].includes(command)) requireApprovedPaths(root);
-  if (command === "index") return console.log(JSON.stringify({ written: writeIndexes(root, config) }, null, 2));
-  if (command === "install") return console.log(JSON.stringify(install(root, config, requireApprovedPaths(root)), null, 2));
+  if (["generate", "apply"].includes(command)) requireApprovedPaths(root);
+  if (command === "generate") return console.log(JSON.stringify({ written: writeGenerated(root, config) }, null, 2));
   if (command === "apply") {
     const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | index | apply <archivo.json> | install");
+  console.error("Uso: i18n.mjs check | status | generate | apply <archivo.json> | init [--locales es,en] [--default es] [--next]");
   process.exit(1);
+}
+
+function runInit(root, args) {
+  const paths = requireApprovedPaths(root);
+  const locales = (option(args, "--locales") ?? "es,en").split(",").map((l) => l.trim());
+  const main = option(args, "--default") ?? locales[0];
+  const errors = validateLocales(locales, main, "--");
+  if (errors.length) {
+    console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
+    process.exit(1);
+  }
+  console.log(JSON.stringify(init(root, { locales, main, src: paths.src }, args.includes("--next")), null, 2));
 }
 
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

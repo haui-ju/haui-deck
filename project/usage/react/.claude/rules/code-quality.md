@@ -16,7 +16,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 ## 2. Un símbolo principal por archivo
 
 - Símbolo principal = componente, hook, función, clase o store. Tipos y constantes `MAYUSCULAS_CON_GUION_BAJO` no cuentan.
-- El nombre del archivo es el del símbolo. Excepciones: el `index` de la carpeta de un componente o de una lib, y los archivos con nombre de rol que no exportan un símbolo principal (`*.type.ts`, `*.keys.ts`, `*.locale.ts`, `schema.ts`, `columns.tsx`).
+- El nombre del archivo es el del símbolo. Excepciones: el `index` de la carpeta de un componente o de una lib, y los archivos con nombre de rol que no exportan un símbolo principal (`*.type.ts`, `*.keys.ts`, `*.locale.ts`, `*.map.ts`, `schema.ts`, `columns.tsx`).
 - Un export lo importa otro archivo; si solo se usa dentro del suyo, no se exporta.
 
 ## 3. Cero duplicación
@@ -38,6 +38,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 
 - Una utilidad recibe entradas y devuelve una salida; no lee DOM, almacenamiento, reloj ni variables globales salvo que ese sea su único propósito.
 - **Una librería de piezas independientes** (los validadores: correo, teléfono…) es un archivo por pieza con su nombre (`email.ts` exporta `email`) y un `index.ts` que las reexporta, para importar solo lo que se usa.
+- **Excepción: la instancia con estado** de un paquete (p. ej. `createI18n`, que devuelve una instancia por app o por petición porque un estado global se filtraría entre peticiones en el servidor). La instancia se crea en su propio archivo (`i18n/config.ts`) y la lógica pura de esa lib sigue siendo una clase estática.
 - **Cada otra librería propia es una clase con métodos estáticos** (públicos y `private static` para ayudas), exportada desde su `index`: `Format.percent()`, `Toast.show()`. Una carpeta por librería en `lib/<nombre>/`, en el ámbito que le toca (`architecture.md`); nunca `utils/`, `helpers/` ni `misc/`.
 - Una librería de terceros se esconde tras una función o clase propia con nombre por lo que hace: cambiarla toca un solo archivo.
 - Antes de escribir infraestructura propia, buscar una librería mantenida y liviana; si se descarta, se justifica en `docs/`.

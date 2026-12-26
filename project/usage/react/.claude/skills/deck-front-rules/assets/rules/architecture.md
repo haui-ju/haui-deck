@@ -12,28 +12,30 @@ paths:
 Un proyecto de una app. Cada línea tiene el motivo al lado; las secciones de abajo desarrollan cada regla.
 
 ```
-.haui-deck/config.yaml             configuración del deck (design, product, paths aprobados, libs.i18n y claves de cada suit)
+.haui-deck/config.yaml             configuración del deck (design, product, paths aprobados y claves de cada suit)
 docs/endpoints/<servicio>/<versión>/…   contratos de los endpoints (OpenAPI → .md); fuente de los tipos de core
 e2e/                               flujos de pantalla con Playwright
-tests/architecture/                test de arquitectura: hace cumplir estas reglas (y i18n-literals e i18n-scope si hay i18n)
+tests/architecture/                test de arquitectura: hace cumplir estas reglas (i18n-literals e i18n-scope: pendientes)
 src/
-  main.tsx                         entrada: monta providers y la app (espera I18n.ready() si hay i18n)
-  i18n/                            textos del componente raíz (App) → i18n.md
-    es.locale.ts                   idioma principal (libs.i18n.main): lo escribe el usuario
+  main.tsx                         entrada: monta providers y la app (con i18n, dentro de I18nProvider)
+  i18n/                            infraestructura del i18n (su existencia activa i18n) → i18n.md
+    config.ts                      createI18n({ locales, defaultLocale, loaders, resolve, persist }): lo escribe el usuario
+    generated.ts                   generado por /deck-front-i18n: cargadores y tipos
+    locale.map.ts                  presentación de los idiomas (label…)
+    actions/saveLocale.ts          solo en Next: server action que guarda el idioma
+  i18n-app/                        textos del componente raíz (App)
+    es.locale.ts                   idioma por defecto: lo escribe el usuario
     en.locale.ts                   idioma generado por /deck-front-i18n; no se modifica a mano
-    index.ts                       generado: I18n.define(es, { en: … }); el que importan los componentes
   styles/
     globals.css                    Tailwind (@theme con los tokens --st-*), base y animaciones: el único css general
     variants/periodo.css           variantes visuales: cambian los tokens (data-theme)
   hooks/
     useDebounce.ts                 hook usado por 2+ vistas        → Ámbito (proyecto)
-    useT.ts                        traducción: useT(i18n) y t.rich (instalado por /deck-front-i18n)
   lib/
     api/
       index.ts                     caja negra: clase estática con código (el index NO es solo un barrel)
       __test__/Api.test.ts         pruebas de la lib, en el __test__/ de su carpeta
     format/index.ts
-    i18n/                          clase I18n, tipos y locales.ts (generado desde libs.i18n) → i18n.md
   store/useSessionStore.ts         estado global                   → state-and-data.md
   core/                            espejo del backend              → core.md
     users/v2/
@@ -62,7 +64,7 @@ src/
     products/                      vista plana (por defecto)
       index.tsx                    solo compone las secciones de primer nivel
       DOMAIN.md                    negocio y decisiones; se lee antes de editar
-      i18n/                        textos de TODA la vista: es.locale.ts, en.locale.ts e index.ts; claves por sección (header.title)
+      i18n/                        textos de TODA la vista: es.locale.ts y en.locale.ts; claves por sección (header.title) y prefijo = su carpeta (products.header.title)
       dictionary.ts                etiquetas e iconos de enums
       hooks/ lib/ store/           de la vista: los usan 2+ secciones
       components/
@@ -99,13 +101,13 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 
 Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
 
-**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores).
+**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores) y en el `src/index.ts` de un paquete publicado (su API pública, sin lógica).
 
 ### Imports
 
 `./` solo para lo que vive dentro de la misma carpeta de componente (o el mismo archivo hermano); al cruzar ámbitos se usa el **alias de su ámbito**. Nunca `../`.
 
-Son 6 alias fijos, uno por carpeta de primer nivel de `src/`: `@core/*`, `@store/*`, `@lib/*`, `@hooks/*`, `@components/*` y `@views/*`. No hay un alias por vista: no crecen con el número de vistas.
+Son 8 alias fijos, uno por carpeta de primer nivel de `src/`: `@core/*`, `@store/*`, `@lib/*`, `@hooks/*`, `@components/*`, `@views/*` y, con i18n, `@i18n/*` y `@i18n-app/*`. No hay un alias por vista: no crecen con el número de vistas.
 
 ```tsx
 // dentro de ProductCard/

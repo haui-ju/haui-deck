@@ -114,3 +114,13 @@ export interface Config {
   htmlLang?: boolean;
   onError?: (error: unknown, locale: Locale) => void;
 }
+
+export interface I18nInstance {
+  readonly locales: readonly Locale[];
+  readonly defaultLocale: Locale;
+  getLocale: () => Locale;
+  getDictionary: () => Dictionary;
+  subscribe: (listener: () => void) => () => void;
+  setLocale: (locale: Locale) => Promise<boolean>;
+  applyLocale: (locale: Locale) => Promise<boolean>;
+}

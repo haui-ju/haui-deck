@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { cookieOf } from '../createPersist';
+
+describe('cookieOf', () => {
+  it('devuelve nombre y duración por defecto de una cookie', () => {
+    expect(cookieOf('cookie')).toEqual({ name: 'locale', maxAge: 31536000 });
+    expect(cookieOf({ storage: 'cookie' })).toEqual({ name: 'locale', maxAge: 31536000 });
+  });
+
+  it('respeta name y maxAge', () => {
+    expect(
+      cookieOf({
+        storage: { type: 'cookie', name: 'idioma', maxAge: 60 },
+        save: async () => undefined,
+      })
+    ).toEqual({
+      name: 'idioma',
+      maxAge: 60,
+    });
+    expect(cookieOf({ type: 'cookie', name: 'x' })).toEqual({ name: 'x', maxAge: 31536000 });
+  });
+
+  it('devuelve null si no es una cookie o no hay persist', () => {
+    expect(cookieOf(undefined)).toBeNull();
+    expect(cookieOf(null)).toBeNull();
+    expect(cookieOf('localStorage')).toBeNull();
+    expect(cookieOf(async () => undefined)).toBeNull();
+    expect(cookieOf({ save: async () => undefined })).toBeNull();
+  });
+});
