@@ -1,6 +1,0 @@
-{
-  "kind": "package",
-  "package": "@haui-ju/arrow",
-  "description": "Filas de objetos a buffer Arrow IPC y de vuelta, con objetos anidados, arreglos, selección de columnas y recortes (clase estática Arrow)",
-  "notes": ["Arrow es una clase estática: Arrow.createArrowBuffer(filas). En rupert era una instancia (new Arrow())."]
-}
