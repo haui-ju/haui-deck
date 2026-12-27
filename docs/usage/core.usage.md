@@ -1140,7 +1140,7 @@ Agrupado por tema; el número es solo una referencia.
 
 | Change | Contenido |
 | --- | --- |
-| `f4-api-paquete` | `@haui-ju/api`: `axiosFactory`, interceptores, `ApiError` (con `retryAfter`), `isRetryable`, tipos y pruebas (el código de `temp/api`); reemplaza al `Api` basado en `fetch` |
+| `f4-api-paquete` | `@haui-ju/api`: `axiosFactory`, interceptores, `ApiError` (con `retryAfter`), `isRetryable`, tipos y pruebas; reemplaza al `Api` basado en `fetch` |
 | `f4-query-paquete` | `@haui-ju/query` con subrutas (raíz, `/react`, `/next`): `createQueryClient` (con `retryPolicy` y `retryDelay`, sin reintentos en el servidor), `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |
 | `f4-endpoint-skills` | `endpoint-init` nueva (`services:` y `core:`); `endpoint-doc` con el contrato nuevo (hora, reglas, mensajes de error, `## Output`/`## Input`, YAML); `core-make` → `endpoint-core` con la regla de carpetas (sección 2), la pregunta en los choques, plantillas nuevas (mappers de input y output, `dictionary.ts` desde el `enum`, `options`, `invalidate`, keys planas privadas, `useLockedMutation`, archivos), y `endpoint-index` con `queries.yml` |
 | `f4-core-reglas` | `core.md`, `state-and-data.md`, `code-quality.md` y `architecture.md` (sin `DOMAIN.md` en core, espejo del path, nombres fijos por endpoint, `input`/`output`, `dictionary.ts`, defaults, cache, keys privadas, `export default`, `useLockedMutation`, `useQueryFeedback`) |

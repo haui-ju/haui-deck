@@ -3,6 +3,7 @@
 import { useQueryFeedback } from '@haui-ju/query/react';
 import type { FC } from 'react';
 import { useGetPlants } from '@core/config/company/v2/plants';
+import CreateMetric from './CreateMetric';
 import PlantsEmpty from './empty';
 import PlantsError from './error';
 import PlantsList from './PlantsList';
@@ -30,7 +31,12 @@ const PlantsView: FC<Props> = ({ companyId }) => {
   if (feedback.phase === 'error') return <PlantsError retry={feedback.retry} />;
   if (feedback.phase === 'empty') return <PlantsEmpty />;
 
-  return <PlantsList plants={feedback.data} />;
+  return (
+    <>
+      <PlantsList plants={feedback.data} />
+      <CreateMetric companyId={companyId ?? 0} />
+    </>
+  );
 };
 
 export default PlantsView;

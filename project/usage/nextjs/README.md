@@ -14,6 +14,10 @@ Ejemplo de uso de `@haui-ju/i18n` en Next.js (App Router), enlazado con `link:`.
 - `next.config.ts` ajusta Turbopack por el `link:`: `root` abarca `project/` (si no, no sigue el enlace) y el alias de `react` evita dos copias. Con el paquete instalado desde el registro no hace falta.
 
 
-## `/plants` (core con precarga)
+## `/plants` (core con precarga) y su backend de pruebas
 
-`src/app/plants/page.tsx` precarga `plantsOptions(1)` en el servidor y entrega los datos con `HydrationBoundary`; `src/views/plants/` los consume con `useQueryFeedback`. El backend simulado (`src/lib/fakeApi.ts`) elige el escenario del servidor con la variable `SCENARIO` (`ok`, `empty`, `500`, `401`, `503`, `flaky`) y el del navegador con `?scenario=`. Si el backend falla, el servidor **no reintenta**: la página responde al instante con «Cargando…» y el navegador reintenta hasta 5 veces. `next.config.ts` apunta `@tanstack/react-query` a la copia de la app porque el paquete va enlazado.
+`src/app/plants/page.tsx` precarga `plantsOptions(1)` en el servidor y entrega los datos con `HydrationBoundary`; `src/views/plants/` los consume con `useQueryFeedback` y `CreateMetric` prueba la mutación bloqueada. La instancia `configApi` habla con una API real de esta misma app (`src/app/api/config/…`, lógica en `src/lib/backend.ts`) con timeout de 3 s.
+
+El escenario se elige con `GET /api/control?scenario=<nombre>[&delay=ms][&retryAfter=s]` (reinicia los contadores; sin parámetros solo lee `hits`, `aborted` y las últimas cabeceras). Escenarios: `ok`, `empty`, `slow` (1.5 s), `hang` (8 s, supera el timeout), `flaky` (503 dos veces), `auth` (401 hasta renovar el token), `expired` (401 siempre), `badjson`, `429`, `429-long` (Retry-After 60) y los estados 400, 403, 404, 409, 422, 500, 502, 503 y 504.
+
+El servidor no reintenta (una página no espera ~15 s): responde con «Cargando…» y el navegador reintenta hasta 5 veces. `next.config.ts` apunta `@tanstack/react-query` a la copia de la app porque el paquete va enlazado.
