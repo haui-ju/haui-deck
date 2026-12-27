@@ -30,6 +30,8 @@ export function parseTokens(tokens) {
 
 const clean = (text) =>
   text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -142,7 +144,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const flags = { write: argv.includes("--write"), overwrite: argv.includes("--overwrite") };
   const coreAt = argv.indexOf("--core");
   const coreArg = coreAt === -1 ? undefined : argv[coreAt + 1];
-  const tokens = argv.filter((a, i) => !a.startsWith("--") && i !== coreAt + 1);
+  const tokens = argv.filter((a, i) => !a.startsWith("--") && (coreAt === -1 || i !== coreAt + 1));
   const root = process.cwd();
   const pairs = parseTokens(tokens);
   const { rows, core } = await plan({ root, pairs });

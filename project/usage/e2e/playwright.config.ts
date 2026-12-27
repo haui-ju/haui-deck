@@ -13,7 +13,7 @@ export default defineConfig({
   projects: [
     {
       name: "react",
-      testMatch: /react\.spec\.ts/,
+      testMatch: /(react|catalogo)\.spec\.ts/,
       use: { baseURL: "http://localhost:5199" },
     },
     {
@@ -23,6 +23,12 @@ export default defineConfig({
     },
   ],
   webServer: [
+    {
+      command: "pnpm -C ../nestjs build && pnpm -C ../nestjs start",
+      url: "http://localhost:5197/openapi.json",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
     {
       command: "pnpm -C ../react dev",
       url: "http://localhost:5199",

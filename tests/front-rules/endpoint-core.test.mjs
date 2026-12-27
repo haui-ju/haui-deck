@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -89,6 +90,17 @@ await test("init: alias propuestos, JSON, pares y token", async () => {
   ]);
   assert.deepEqual(init.parseTokens(['{ "agne": "https://a.com/docs" }']), [{ alias: "agne", link: "https://a.com/docs" }]);
   assert.equal(init.hasSecret("https://a.com/openapi.json?token=abc"), true);
+});
+
+await test("init: el alias pierde los acentos y el CLI respeta el primer argumento (alias)", async () => {
+  assert.equal(init.proposeAlias("http://localhost:5197", "Catálogo"), "catalogo");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "init-cli-"));
+  fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), "version: 1\n");
+  const spec = path.join(root, "spec.json");
+  fs.writeFileSync(spec, JSON.stringify({ openapi: "3.0.0", info: { title: "Catálogo" }, paths: {} }));
+  const run = spawnSync("node", [path.resolve(here, "../../suit/front/deck-front-endpoint-init/scripts/init-services.mjs"), "tienda", spec], { cwd: root, encoding: "utf8" });
+  assert.equal(JSON.parse(run.stdout).rows[0].alias, "tienda");
 });
 
 await test("init: escribe services y core, conserva el resto y no pisa un alias sin overwrite", async () => {

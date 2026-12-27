@@ -129,6 +129,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.25 | Backend de pruebas y e2e de `usage` | `usage/nextjs` tiene una API real (`/api/config/…`, escenarios con `/api/control`: errores 4xx/5xx, `Retry-After`, timeout, `flaky`, sesión) y un botón que prueba la mutación; `project/usage/e2e` (Playwright) corre 56 casos sobre `usage/react` y `usage/nextjs`: estados, conteo exacto de reintentos, cancelación, red, sesión, precarga y mutación bloqueada | ✅ |
 | F4.26 | Hook en `endpoint-init` | El instalador del hook `refresh-index` (`install-hook.mjs` + `assets/hooks/refresh-index.mjs`) pasa de `endpoint-index` a `endpoint-init` (`/deck-front-endpoint-init hook`); avisa si `endpoint-index` no está instalada; `endpoint-index` solo escribe y consulta la traza | ✅ |
 | F4.27 | `i18n` en dos skills | `deck-front-i18n-init` crea las plantillas (`config.ts`, `locale.map.ts`, locale base, action de Next) y `deck-front-i18n` solo hace `sync` y `generate` | ✅ |
+| F4.28 | Backend NestJS de `usage` y prueba de las skills de endpoint | `project/usage/nestjs` (NestJS con Swagger y Scalar, spec en `/openapi.json`, puerto 5197) y el core `catalogo` de `usage/react` generado con `endpoint-init` → `endpoint-doc` → `endpoint-core` → `endpoint-index`; 4 casos Playwright; corrige `endpoint-init` (alias sin acentos y el primer argumento ya no se pierde) | ✅ |
 
 **Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 
