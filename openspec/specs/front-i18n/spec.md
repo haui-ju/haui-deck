@@ -75,23 +75,12 @@ Una traducción editada a mano SHALL conservarse y reportarse como `edited`; si 
 - **WHEN** un diccionario de sección se reemplaza por uno de vista
 - **THEN** tras `apply` el lock solo contiene los ámbitos vigentes
 
-### Requirement: Plantillas iniciales con init
-`init` SHALL crear `src/i18n/config.ts`, `src/i18n/locale.map.ts` y `src/i18n-app/<defaultLocale>.locale.ts` sin sobrescribir los existentes (con `--next` también `src/i18n/actions/saveLocale.ts`) e indicar instalar `@haui-ju/i18n` con el gestor de paquetes.
-
-#### Scenario: Primera vez
-- **WHEN** se ejecuta `init --locales es,en --default es` en un proyecto vacío
-- **THEN** crea esos archivos y `config.ts` contiene `locales: ['es', 'en'] as const` y `defaultLocale: 'es'`
-
-#### Scenario: Archivo existente
-- **WHEN** `src/i18n/config.ts` ya existe
-- **THEN** `init` lo informa `exists` y no lo modifica
-
 ### Requirement: Escritura con rutas aprobadas
-`init`, `generate` y `apply` SHALL exigir las rutas aprobadas; `check` y `status` no. Los archivos se escriben bajo `paths.src` y `locales`/`defaultLocale` se leen de `<paths.src>/i18n/config.ts`.
+`generate` y `apply` SHALL exigir las rutas aprobadas; `check` y `status` no. Los archivos se escriben bajo `paths.src` y `locales`/`defaultLocale` se leen de `<paths.src>/i18n/config.ts`.
 
 #### Scenario: Otra carpeta de src
-- **WHEN** `paths.src` es `app` y se ejecuta `init`
-- **THEN** escribe `app/i18n/config.ts`
+- **WHEN** `paths.src` es `app` y se ejecuta `generate`
+- **THEN** escribe `app/i18n/generated.ts`
 
 #### Scenario: Sin aprobar
 - **WHEN** `paths.approved` es `false` y se ejecuta `generate`

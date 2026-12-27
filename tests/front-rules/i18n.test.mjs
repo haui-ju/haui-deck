@@ -9,6 +9,7 @@ import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
+const INIT = path.join(repo, "suit/front/deck-front-i18n-init/scripts/init.mjs");
 const SCOPE = "src/views/products/i18n";
 const configTs = ({ locales, main }) =>
   `import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: [${locales.map((l) => `'${l}'`).join(", ")}] as const,\n  defaultLocale: '${main}',\n  loaders,\n});\n`;
@@ -32,6 +33,7 @@ const write = (root, rel, body) => {
 };
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const run = (root, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
+const runInit = (root, ...args) => spawnSync("node", [INIT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
 const json = (result) => JSON.parse(result.stdout || result.stderr);
 const applyJson = (root, data) => {
   const file = path.join(root, "translations.json");
@@ -76,7 +78,7 @@ test("config inválido: repetidos, defaultLocale fuera de locales, región inexi
   assert.match(json(run(project({ locales: ["es", "es"], main: "es" }), "check")).errors.join(" "), /repetido/);
   assert.match(json(run(project({ locales: ["es", "en"], main: "fr" }), "check")).errors.join(" "), /defaultLocale/);
   assert.match(json(run(project({ locales: ["es", "en-ZZ"], main: "es" }), "check")).errors.join(" "), /región/);
-  assert.match(json(run(project(null), "check")).errors.join(" "), /config\.ts no existe.*init/);
+  assert.match(json(run(project(null), "check")).errors.join(" "), /config\.ts no existe.*deck-front-i18n-init/);
 });
 
 test("locales y defaultLocale deben ser literales", () => {
@@ -92,15 +94,14 @@ test("locales y defaultLocale deben ser literales", () => {
 test("con las rutas sin aprobar, init/generate se niegan y check/status siguen; paths.src manda", () => {
   const blocked = project();
   fs.writeFileSync(path.join(blocked, ".haui-deck/config.yaml"), configYaml({}, {}, false));
-  for (const command of ["generate", "init"]) {
-    const result = run(blocked, command);
+  for (const result of [run(blocked, "generate"), runInit(blocked)]) {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /deck-core-init approve/);
   }
   for (const command of ["check", "status"]) assert.doesNotMatch(run(blocked, command).stderr, /aprobadas/);
   const other = project(null);
   fs.writeFileSync(path.join(other, ".haui-deck/config.yaml"), configYaml({}, { src: "app" }));
-  assert.equal(json(run(other, "init", "--locales", "es,en", "--default", "es")).files["app/i18n/config.ts"], "created");
+  assert.equal(json(runInit(other, "--locales", "es,en", "--default", "es")).files["app/i18n/config.ts"], "created");
   assert.ok(!fs.existsSync(path.join(other, "src")));
 });
 
@@ -110,7 +111,7 @@ test("pt-BR y es-PE son válidos", () => {
 
 test("init crea las plantillas sin pisar lo existente", () => {
   const root = project(null);
-  const first = json(run(root, "init", "--locales", "es,en", "--default", "es"));
+  const first = json(runInit(root, "--locales", "es,en", "--default", "es"));
   assert.deepEqual(first.files, {
     "src/i18n/config.ts": "created",
     "src/i18n/locale.map.ts": "created",
@@ -122,7 +123,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
   assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español' \},\n {2}en: \{ label: 'English' \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
   fs.writeFileSync(path.join(root, "src/i18n/config.ts"), `${config}// mía\n`);
-  const again = json(run(root, "init", "--locales", "es,en", "--default", "es"));
+  const again = json(runInit(root, "--locales", "es,en", "--default", "es"));
   assert.equal(again.files["src/i18n/config.ts"], "exists");
   assert.ok(read(root, "src/i18n/config.ts").endsWith("// mía\n"));
   assert.equal(run(root, "check").status, 1);
@@ -131,7 +132,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
 
 test("init --next agrega el server action y lo usa como save; locales inválidos no escriben", () => {
   const root = project(null);
-  const result = json(run(root, "init", "--next"));
+  const result = json(runInit(root, "--next"));
   assert.equal(result.files["src/i18n/actions/saveLocale.ts"], "created");
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
@@ -142,7 +143,7 @@ test("init --next agrega el server action y lo usa como save; locales inválidos
   assert.equal(json(run(root, "check")).errors, undefined);
   assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /^'use server';/);
   const bad = project(null);
-  assert.equal(run(bad, "init", "--locales", "es,xx").status, 1);
+  assert.equal(runInit(bad, "--locales", "es,xx").status, 1);
   assert.ok(!fs.existsSync(path.join(bad, "src/i18n")));
 });
 

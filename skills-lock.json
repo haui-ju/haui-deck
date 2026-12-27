@@ -11,37 +11,42 @@
       "sourceType": "local"
     },
     "deck-front-domain-doc": {
-      "computedHash": "f991d04180424f4f3a1ca0a62d68be181d401b70bf346d6ac9f37f90c0c460d9",
+      "computedHash": "51f12c27aa70d45eab472b7acae90ea14dda13907a1ccee58fbac6764490c40b",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-core": {
-      "computedHash": "2beb1c470b47721b357d2c0a9147d1049860b20482611c7381cd5078fa533c6f",
+      "computedHash": "962f3ccfc0fa617370eab5d308904c7efb47825876c815bc81700bdc92eb01c9",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-doc": {
-      "computedHash": "4d63fae6b737bfd63ba537b600fc5acef87ff8604cd0d6e4220b8eb07f8205cf",
+      "computedHash": "a04ec509c160da9009dca597065fb0d9013fa477c088bf4d89bb11ff851bf73f",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-index": {
-      "computedHash": "846b4be03368ae20c3b251d4cc74c9bdb494945bf4b58a3e9e9dd4789818b662",
+      "computedHash": "2a08e46ccb87d5123f7dd48b619d914200cf11e9748a4c031b76f483b0e318e9",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-init": {
-      "computedHash": "66394e37dfcb1c8b49e3be76388ea7a2cce867aca4fc16f3101ec319aaae1711",
+      "computedHash": "5942a82bc9bcf04151ef4f409d9f7504d63b71650e5ef220fbcf28677814bb77",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "623756ddeca5376f27bcb18dd86eab92ebbf4ec9c5ee43c079c9b9237781c740",
+      "computedHash": "8366212f9f667b473ad97c43266f3a11961af1ec8429c3c8aa2ad353f19a1417",
+      "source": "./suit/front",
+      "sourceType": "local"
+    },
+    "deck-front-i18n-init": {
+      "computedHash": "2dd6142b4903a2796806ea269777d997b9544a36107627cd80a60d1c8ddea1c7",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "b83fcdee4f3a76b5cd5653d6af2169075d1c8c2e58dbea4a5d061b2d4ba4b434",
+      "computedHash": "d4c16b65d475930fb494a3bfc659576328cb76a76e7d12af8b39798845e7f93e",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -56,7 +61,7 @@
       "sourceType": "local"
     },
     "deck-meta-review-skill": {
-      "computedHash": "45b436b9730fb254b229141884e2f45d369d081d5976e1495450bf7d5eb65534",
+      "computedHash": "591004726830e70df777868a592777308049b6f5ce9245a03941958f334c2c37",
       "source": "./suit/meta",
       "sourceType": "local"
     },

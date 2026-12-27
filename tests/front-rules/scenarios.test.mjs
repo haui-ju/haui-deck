@@ -16,7 +16,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const script = (rel) => path.join(repo, "suit", rel);
 const INIT = script("core/deck-core-init/scripts/ensure-haui-deck.mjs");
 const READING = script("core/deck-core-init/scripts/install-reading.mjs");
-const HOOK = script("front/deck-front-endpoint-index/scripts/install-hook.mjs");
+const HOOK = script("front/deck-front-endpoint-init/scripts/install-hook.mjs");
 const RULES = script("front/deck-front-rules/scripts/apply-rules.mjs");
 const TOOLING = script("front/deck-front-tooling/scripts/apply-tooling.mjs");
 const DOC = script("front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs");
@@ -207,7 +207,8 @@ test("S2 el hook refresh-index regenera el índice al editar core", () => {
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(fs.existsSync(path.join(root, "docs/endpoints/index.yml")));
+  assert.ok(fs.existsSync(path.join(root, path.dirname(path.dirname(CORE_FILE)), "queries.yml")));
+  assert.ok(!fs.existsSync(path.join(root, "docs/endpoints/index.yml")));
 });
 
 test("S2 el init respeta los paths ya definidos y no pierde la aprobación", () => {

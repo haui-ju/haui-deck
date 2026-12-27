@@ -9,7 +9,7 @@ description: >-
   consume or wire an endpoint that already has its endpoint doc.
 disable-model-invocation: true
 argument-hint: "<servicio> <ruta> [método] | <ruta del doc .md>"
-allowed-tools: Read, Glob, Grep, Write, Edit, Bash(node *plan-folder.mjs*), Bash(node *index-endpoints.mjs*), Bash(node *endpoint-find.mjs*)
+allowed-tools: Read, Glob, Grep, Write, Edit, Bash(node *plan-folder.mjs*), Bash(node *index-endpoints.mjs*)
 ---
 
 # Deck endpoint core

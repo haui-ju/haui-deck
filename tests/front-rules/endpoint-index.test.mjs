@@ -39,34 +39,33 @@ function test(name, fn) {
   }
 }
 
-test("empareja service ↔ doc y encuentra hook y vista", () => {
-  const { items } = scan.buildIndex(project());
+const entriesOf = (root) => scan.buildQueries(root).flatMap((g) => g.items);
+const traceOfProject = (root) => {
+  const { endpointDocs } = scan.loadConfig(root);
+  return scan.traceOf(entriesOf(root), scan.scanDocs(path.resolve(root, endpointDocs)));
+};
+
+test("empareja el endpoint del core con su doc y encuentra la vista", () => {
+  const { items } = traceOfProject(project());
   const list = items.find((i) => i.endpoint === "GET /v2/users/list");
   assert.equal(list.doc, "api/v2/users/list.get.md");
-  assert.deepEqual(list.hooks, ["useGetUsersList"]);
-  assert.deepEqual(list.views, ["src/views/users/index.tsx"]);
+  assert.deepEqual(list.usedBy, ["src/views/users/index.tsx"]);
 });
 
 test("path con parámetros empareja por forma", () => {
-  const { items } = scan.buildIndex(project());
-  assert.equal(items.find((i) => i.endpoint === "GET /v2/users/{param}").doc, "api/v2/users/{id}.get.md");
+  const { items } = traceOfProject(project());
+  assert.equal(items.find((i) => i.endpoint === "GET /v2/users/{id}").doc, "api/v2/users/{id}.get.md");
 });
 
 test("llamada sin doc es pending; doc sin core es uncovered", () => {
-  const { items, uncovered } = scan.buildIndex(project());
-  assert.equal(items.find((i) => i.endpoint === "POST /v2/users").doc, null);
-  assert.deepEqual(uncovered.map((u) => u.endpoint), []);
-});
-
-test("el yml se escribe y se parsea de vuelta", () => {
-  const { items, uncovered } = scan.buildIndex(project());
-  const parsed = scan.parseIndex(scan.dumpIndex(items, uncovered));
-  assert.equal(parsed.length, items.length + uncovered.length);
-  assert.deepEqual(parsed.find((p) => p.endpoint === "GET /v2/users/list").hooks, ["useGetUsersList"]);
+  const root = project();
+  const { pending, uncovered } = traceOfProject(root);
+  assert.deepEqual(pending.map((i) => i.endpoint), ["POST /v2/users"]);
+  assert.deepEqual(uncovered, []);
 });
 
 test("reconoce la clase estática Api con genéricos", () => {
-  const { items } = scan.buildIndex(project());
+  const { items } = traceOfProject(project());
   const orders = items.find((i) => i.endpoint === "GET /v2/orders/list");
   assert.ok(orders);
   assert.equal(orders.doc, "api/v2/orders/list.get.md");
@@ -74,7 +73,25 @@ test("reconoce la clase estática Api con genéricos", () => {
 
 test("sin paths.core lanza error claro", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "idx-"));
-  assert.throws(() => scan.buildIndex(root), /paths\.core/);
+  assert.throws(() => scan.buildQueries(root), /paths\.core/);
+});
+
+test("parseQueries lee de vuelta lo que escribe dumpQueries", () => {
+  const root = plantsProject();
+  const group = scan.buildQueries(root).find((g) => g.file.endsWith("metrics/queries.yml"));
+  const parsed = scan.parseQueries(scan.dumpQueries(group.items, group.file, root));
+  assert.deepEqual(parsed, group.items);
+});
+
+test("readAllQueries junta los queries.yml escritos y traceOf avisa de docs sin core", () => {
+  const root = plantsProject();
+  for (const g of scan.buildQueries(root)) fs.writeFileSync(g.file, scan.dumpQueries(g.items, g.file, root));
+  const entries = scan.readAllQueries(root);
+  assert.deepEqual(entries.map((e) => e.endpoint).sort(), ["GET /v2/company/{companyId}/plants", "POST /v2/company/{companyId}/plants/metricts"]);
+  const docs = [{ doc: "config/v2/company/{companyId}/plants.get.md", method: "GET", apiPath: "/v2/company/{companyId}/plants", key: "GET v2/company/*/plants" }, { doc: "config/v2/x/y.get.md", method: "GET", apiPath: "/v2/x/y", key: "GET v2/x/y" }];
+  const trace = scan.traceOf(entries, docs);
+  assert.deepEqual(trace.uncovered.map((u) => u.endpoint), ["GET /v2/x/y"]);
+  assert.deepEqual(trace.pending.map((p) => p.endpoint), ["POST /v2/company/{companyId}/plants/metricts"]);
 });
 
 function plantsProject() {

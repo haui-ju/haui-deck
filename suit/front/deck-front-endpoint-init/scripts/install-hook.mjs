@@ -9,7 +9,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resolveRoot } from "./scan.mjs";
+
+function findUp(start, name) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, name))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
+}
 
 const SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/hooks/refresh-index.mjs");
 const NAME = "refresh-index";
@@ -54,6 +68,7 @@ export function installHook(root) {
     hookFile: prev === null ? "created" : prev === next ? "unchanged" : "updated",
     settingsHooksAdded: registered ? 0 : 1,
     settingsHooksMigrated: migrated,
+    indexSkill: fs.existsSync(path.join(absRoot, ".claude", "skills", "deck-front-endpoint-index", "scripts", "index-endpoints.mjs")) ? "installed" : "missing",
   };
 }
 
@@ -63,7 +78,9 @@ const isMain =
 
 if (isMain) {
   try {
-    console.log(JSON.stringify(installHook(process.argv[2] ?? resolveRoot()), null, 2));
+    const result = installHook(process.argv[2] ?? resolveRoot());
+    console.log(JSON.stringify(result, null, 2));
+    if (result.indexSkill === "missing") console.error("aviso: deck-front-endpoint-index no está instalada; el hook no hará nada hasta instalarla (npx skills add)");
   } catch (err) {
     console.error(String(err?.message ?? err));
     process.exit(1);

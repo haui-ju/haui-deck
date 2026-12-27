@@ -21,7 +21,7 @@ Hay **dos caminos**:
 | --- | --- | --- | --- | --- |
 | Reglas | `suit/front/deck-front-rules/assets/rules/*.md` | `.claude/rules/` | `apply-rules.mjs` (hash: no pisa ediciones) | ninguna |
 | Lectura + hook `domain-first` | `suit/core/deck-core-init/assets/` | `.claude/rules/reading.md`, `.claude/hooks/` y `settings.json` | `install-reading.mjs` | ninguna |
-| Hook `refresh-index` | `suit/front/deck-front-endpoint-index/assets/hooks/` | `.claude/hooks/haui-refresh-index.mjs` | `install-hook.mjs` | ninguna |
+| Hook `refresh-index` | `suit/front/deck-front-endpoint-init/assets/hooks/` | `.claude/hooks/haui-refresh-index.mjs` | `install-hook.mjs` | ninguna |
 | Tooling | `suit/front/deck-front-tooling/assets/files/` | `.oxlintrc.json`, `.prettierrc`, `.prettierignore`, `tests/architecture/` | `apply-tooling.mjs` (hash) | informa `missing`: oxlint, prettier, vitest, oxc-parser, typescript, @types/node |
 | **Lib `Api`** | `project/libs/` (`src/lib/api`) | `src/lib/api/` | `/deck-core-add api` | ninguna (usa `fetch`) |
 | **Lib `Arrow`** (paquete) | `project/libs/packages/arrow/` | `node_modules/@haui-ju/arrow` (no se copia) | `/deck-core-add arrow` | instala `@haui-ju/arrow` con versión exacta y su `.npmrc`; apache-arrow viene con el paquete |
@@ -775,7 +775,7 @@ describe('mapUsersList', () => {
 | Qué viaja | De dónde | A dónde |
 | --- | --- | --- |
 | Lib `Api` | `project/libs/src/lib/api/` | `src/lib/api/` (con su prueba), por `/deck-core-add api` |
-| Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint-index/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
+| Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint-init/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
 | Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-endpoint-core/references/templates.md)) | `src/core/<recurso>/<versión>/` |
 
 - **Skills:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve `Api`) · [`deck-front-endpoint-doc`](../suit/front/deck-front-endpoint-doc/SKILL.md) · [`deck-front-endpoint-core`](../suit/front/deck-front-endpoint-core/SKILL.md) · [`deck-front-endpoint-index`](../suit/front/deck-front-endpoint-index/SKILL.md) · [`deck-front-domain-doc`](../suit/front/deck-front-domain-doc/SKILL.md)

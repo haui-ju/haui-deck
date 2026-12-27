@@ -4,16 +4,20 @@ description: >-
   Registers the backend services of a project in .haui-deck/config.yaml
   (services: alias → OpenAPI spec, and core: where the core lives): finds the
   OpenAPI spec behind each docs link, proposes an alias, asks for confirmation
-  and writes. Use when the user runs /deck-front-endpoint-init, or wants to add
-  a backend, swagger or openapi link before generating endpoint docs.
+  and writes; with `hook` it also installs the hook that refreshes queries.yml
+  on core edits. Use when the user runs /deck-front-endpoint-init, or wants to
+  add a backend, swagger or openapi link before generating endpoint docs, or to
+  install the refresh hook.
 disable-model-invocation: true
-argument-hint: "[enlace…] | [alias enlace]… | '{ \"alias\": \"enlace\" }'"
-allowed-tools: Read, Bash(node *init-services.mjs*)
+argument-hint: "[hook] | [enlace…] | [alias enlace]… | '{ \"alias\": \"enlace\" }'"
+allowed-tools: Read, Bash(node *init-services.mjs*), Bash(node *install-hook.mjs*)
 ---
 
 # Deck endpoint init
 
 ## Instructions
+
+Si `$ARGUMENTS` es `hook`, salta a «Hook».
 
 1. Si `$ARGUMENTS` está vacío, pregunta «¿Qué enlaces deseas agregar?» y espera enlaces (uno por línea) o un JSON `{ alias: enlace }`.
 2. Ejecuta sin escribir, desde la raíz del proyecto, con los argumentos tal cual (alias, enlaces o JSON entre comillas simples):
@@ -36,6 +40,14 @@ node "${CLAUDE_SKILL_DIR}/scripts/init-services.mjs" <argumentos>
 6. Con el sí, repite el comando con `--write` (y `--core <ruta>` si aplica, `--overwrite` si lo aceptó) y responde con los alias escritos (`written`).
 
 Guarda la URL **del spec** que encontró, no la de la página. `/deck-front-endpoint-doc` la usa desde `services:`.
+
+## Hook
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/install-hook.mjs"
+```
+
+Copia `assets/hooks/refresh-index.mjs` a `.claude/hooks/haui-refresh-index.mjs` y lo registra en `.claude/settings.json` (idempotente, conserva lo existente). Al editar un `.ts/.tsx` dentro de `paths.core`, el hook corre `index-endpoints.mjs` de `deck-front-endpoint-index`. Si `indexSkill` es `missing`, avisa que esa skill debe instalarse; mientras tanto el hook no hace nada.
 
 ## No hace
 

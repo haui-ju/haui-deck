@@ -101,86 +101,6 @@ export function viewsUsing(root, coreDir, hookNames) {
   return used;
 }
 
-export function buildIndex(root) {
-  const { core, endpointDocs } = loadConfig(root);
-  const coreDir = path.resolve(root, core);
-  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
-  const docsDir = path.resolve(root, endpointDocs);
-  const docs = scanDocs(docsDir);
-  const { calls, unrecognized } = scanCore(coreDir, root);
-
-  const byKey = new Map(docs.map((d) => [d.key, d]));
-  const byUnversioned = new Map(docs.map((d) => [`${d.method} ${shape(withoutVersion(d.apiPath))}`, d]));
-
-  const hooksByDir = new Map();
-  const hookDirs = [...new Set(calls.map((c) => c.dir))];
-  hookDirs.forEach((dir) => hooksByDir.set(dir, hooksIn(dir)));
-  const viewMap = viewsUsing(root, coreDir, [...new Set([...hooksByDir.values()].flat())]);
-
-  const entries = new Map();
-  for (const call of calls) {
-    const key = `${call.method} ${shape(call.apiPath)}`;
-    const doc = byKey.get(key) ?? byUnversioned.get(`${call.method} ${shape(withoutVersion(call.apiPath))}`) ?? null;
-    const id = `${call.method} ${call.apiPath}`;
-    const entry = entries.get(id) ?? { endpoint: id, doc: doc?.doc ?? null, service: [], hooks: [], views: [] };
-    entry.service.push(call.file);
-    const hooks = hooksByDir.get(call.dir) ?? [];
-    entry.hooks.push(...hooks);
-    hooks.forEach((h) => entry.views.push(...(viewMap[h] ?? [])));
-    entries.set(id, entry);
-  }
-  const unique = (list) => [...new Set(list)].sort();
-  const items = [...entries.values()]
-    .map((e) => ({ ...e, service: unique(e.service), hooks: unique(e.hooks), views: unique(e.views) }))
-    .sort((a, b) => a.endpoint.localeCompare(b.endpoint));
-
-  const covered = new Set(items.map((i) => i.doc).filter(Boolean));
-  const uncovered = docs.filter((d) => !covered.has(d.doc)).map((d) => ({ endpoint: `${d.method} ${d.apiPath}`, doc: d.doc })).sort((a, b) => a.endpoint.localeCompare(b.endpoint));
-  return { items, uncovered, docsDir, unrecognized };
-}
-
-const q = (v) => (v === null ? "null" : JSON.stringify(v));
-const list = (key, values, pad) => (values.length ? `${pad}${key}:\n${values.map((v) => `${pad}  - ${q(v)}`).join("\n")}\n` : `${pad}${key}: []\n`);
-
-export const HEADER = "# Generado por deck-front-endpoint-index. No editar a mano ni abrir completo: usar endpoint-find.mjs.\n";
-
-export function dumpIndex(items, uncovered) {
-  const used = items.map((i) => `- endpoint: ${q(i.endpoint)}\n  doc: ${q(i.doc)}\n${list("service", i.service, "  ")}${list("hooks", i.hooks, "  ")}${list("views", i.views, "  ")}`).join("");
-  const free = uncovered.map((u) => `- endpoint: ${q(u.endpoint)}\n  doc: ${q(u.doc)}\n  service: []\n  hooks: []\n  views: []\n`).join("");
-  return `${HEADER}${used}${free}`;
-}
-
-export function dumpPending(items) {
-  return `${HEADER}${items.filter((i) => !i.doc).map((i) => `- endpoint: ${q(i.endpoint)}\n${list("service", i.service, "  ")}`).join("")}`;
-}
-
-export function parseIndex(text) {
-  const entries = [];
-  let item = null;
-  let key = null;
-  for (const line of text.split("\n")) {
-    if (!line.trim() || line.startsWith("#")) continue;
-    const start = line.match(/^- (\w+):\s*(.*)$/);
-    if (start) {
-      item = { service: [], hooks: [], views: [] };
-      entries.push(item);
-      item[start[1]] = JSON.parse(start[2]);
-      key = null;
-      continue;
-    }
-    const field = line.match(/^  (\w+):\s*(.*)$/);
-    if (field) {
-      key = field[1];
-      if (field[2] === "[]" ) item[key] = [];
-      else if (field[2]) item[key] = JSON.parse(field[2]);
-      continue;
-    }
-    const li = line.match(/^    - (.*)$/);
-    if (li && key) item[key].push(JSON.parse(li[1]));
-  }
-  return entries;
-}
-
 const ENDPOINT_DIR = /\.(get|post|put|patch|delete|head)$/;
 const RAW_CALL = new RegExp(`\\.(${METHODS.join("|")})\\s*(?:<[^>]*>)?\\(\\s*([\`'"])(\\/[^\`'"]*)\\2`, "g");
 const INVALIDATE_IMPORT = /from\s+['"](\.[^'"]*\/invalidate)['"]/g;
@@ -251,4 +171,71 @@ export function dumpQueries(items, file, root) {
     lines.push(i.usedBy.length ? "  usedBy:" : "  usedBy: []", ...i.usedBy.map((v) => `    - ${v}`));
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** Lee un `queries.yml` generado (solo el formato que escribe `dumpQueries`). */
+export function parseQueries(text) {
+  const entries = [];
+  let item = null;
+  let key = null;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    const start = line.match(/^- endpoint:\s*(.+)$/);
+    if (start) {
+      item = { endpoint: start[1].trim(), service: "", core: "", invalidates: [], usedBy: [] };
+      entries.push(item);
+      key = null;
+      continue;
+    }
+    const field = line.match(/^ {2}(\w+):\s*(.*)$/);
+    if (field && item) {
+      key = field[1];
+      if (field[2] === "[]") item[key] = [];
+      else if (field[2]) item[key] = field[2].trim();
+      continue;
+    }
+    const li = line.match(/^ {4}- (.+)$/);
+    if (li && item && key) item[key].push(li[1].trim());
+  }
+  return entries;
+}
+
+export function readAllQueries(root) {
+  const { core } = loadConfig(root);
+  const coreDir = path.resolve(root, core);
+  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
+  return walk(coreDir, (f) => path.basename(f) === "queries.yml").flatMap((file) => parseQueries(fs.readFileSync(file, "utf8")));
+}
+
+const methodAndPath = (endpoint) => {
+  const [method, apiPath] = endpoint.split(" ");
+  return { method, apiPath };
+};
+
+/**
+ * Cruza las entradas de los `queries.yml` con los contratos de `docs/endpoints`:
+ * `pending` = endpoint en el core sin doc; `uncovered` = doc sin ninguna carpeta en el core.
+ */
+export function traceOf(entries, docs) {
+  const byKey = new Map(docs.map((d) => [d.key, d]));
+  const byUnversioned = new Map(docs.map((d) => [`${d.method} ${shape(withoutVersion(d.apiPath))}`, d]));
+  const items = entries
+    .map((e) => {
+      const { method, apiPath } = methodAndPath(e.endpoint);
+      const doc = byKey.get(`${method} ${shape(apiPath)}`) ?? byUnversioned.get(`${method} ${shape(withoutVersion(apiPath))}`) ?? null;
+      return { ...e, doc: doc?.doc ?? null };
+    })
+    .sort((a, b) => a.endpoint.localeCompare(b.endpoint));
+  const covered = new Set(items.map((i) => i.doc).filter(Boolean));
+  const uncovered = docs
+    .filter((d) => !covered.has(d.doc))
+    .map((d) => ({ endpoint: `${d.method} ${d.apiPath}`, doc: d.doc }))
+    .sort((a, b) => a.endpoint.localeCompare(b.endpoint));
+  return { items, pending: items.filter((i) => !i.doc), uncovered };
+}
+
+/** Todo lo que consulta `endpoint-find`: los `queries.yml` del core y los nombres de los `.md` de docs. */
+export function traceIndex(root) {
+  const { endpointDocs } = loadConfig(root);
+  return traceOf(readAllQueries(root), scanDocs(path.resolve(root, endpointDocs)));
 }

@@ -985,7 +985,7 @@ node .claude/skills/deck-front-endpoint-index/scripts/endpoint-find.mjs --pendin
 node .claude/skills/deck-front-endpoint-index/scripts/endpoint-find.mjs --uncovered  # docs sin core
 ```
 
-`index.yml` y `pending.yml` son salida generada: no se abren ni se editan.
+Los `queries.yml` son salida generada: no se editan ni se recorren a mano; `endpoint-find` los lee junto con los nombres de los `.md` de `docs/endpoints/` y calcula `--pending` y `--uncovered` al vuelo. No hay `index.yml` ni `pending.yml`.
 
 ### `queries.yml` (nuevo)
 
@@ -1025,7 +1025,7 @@ core/
 - Por qué junto a los endpoints: con 1000 endpoints un solo archivo pasa de 6000 líneas y todo PR que use un hook lo toca (conflictos); un segmento raíz como `company` puede crecer sin límite; uno por endpoint son 1000 archivos de 5 líneas. Así cada yaml tiene los endpoints de un solo nivel del path.
 - Regla del script: de cada endpoint sube **un solo nivel**, a su carpeta padre; allí crea o actualiza el `queries.yml`, y no sigue subiendo (`list.get` → `plants/`; `create.post` → `metrics/`, no `plants/`).
 - `invalidates` y `usedBy` sí se resuelven en todo el proyecto: la ruta del endpoint invalidado es completa desde `core/`, aunque esté en otro yaml.
-- Nadie los abre a mano. `endpoint-find` sigue leyendo `index.yml` (que el mismo script genera en la misma pasada); el script reescribe todos los `queries.yml` en cada corrida y solo toca los que cambian.
+- Nadie los abre a mano: `endpoint-find` los lee. El script reescribe todos en cada corrida y solo toca los que cambian.
 - Al regenerar, `endpoint-core` busca aquí el `service` + `endpoint` para reusar la carpeta sin preguntar.
 - `tests/front-rules/endpoint-index.test.mjs` comprueba el reparto por carpeta padre, el servicio, `invalidates` y `usedBy`.
 
@@ -1034,10 +1034,10 @@ core/
 | Pieza | Dónde | Qué es |
 | --- | --- | --- |
 | `core.md`, `state-and-data.md`, `code-quality.md`, `architecture.md` | `deck-front-rules` | Estándares que lee el agente |
-| `/deck-front-endpoint-init` | skill | Registra `services:` y `core:` en `config.yaml` |
+| `/deck-front-endpoint-init` | skill + hook | Registra `services:` y `core:` en `config.yaml`; `hook` instala el que refresca `queries.yml` |
 | `/deck-front-endpoint-doc` | skill | Genera el contrato desde el spec OpenAPI |
 | `/deck-front-endpoint-core` | skill | Crea la carpeta de un endpoint desde su contrato (pregunta solo en los choques) |
-| `/deck-front-endpoint-index` | skill + hook | Escribe `index.yml`, `pending.yml` y los `queries.yml` |
+| `/deck-front-endpoint-index` | skill | Escribe los `queries.yml` y consulta la traza (`endpoint-find`) |
 | `/deck-front-view-dictionary` | skill (familia de vistas) | Genera el `dictionary.tsx` de una vista sobre el del core |
 | `@haui-ju/api` | `project/libs` | `axiosFactory`, interceptores, `ApiError`, `isRetryable`, tipos (sin React) |
 | `@haui-ju/query` | `project/react` | `createQueryClient`, `retryPolicy`, `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |

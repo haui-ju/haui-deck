@@ -1,34 +1,35 @@
 #!/usr/bin/env node
 /**
- * Consulta compacta del índice sin abrir los yml: node endpoint-find.mjs <texto> | --pending | --uncovered
+ * Consulta compacta de la traza sin abrir los yml: node endpoint-find.mjs <texto> | --pending | --uncovered
+ * Lee los queries.yml del core y los nombres de los .md de docs/endpoints.
  */
-import fs from "node:fs";
-import path from "node:path";
-import { loadConfig, parseIndex, resolveRoot } from "./scan.mjs";
+import { traceIndex, resolveRoot } from "./scan.mjs";
 
 const MAX = 20;
 const root = resolveRoot();
 const args = process.argv.slice(2);
-const file = path.join(path.resolve(root, loadConfig(root).endpointDocs), "index.yml");
 
-if (!fs.existsSync(file)) {
-  console.error("Falta index.yml: ejecuta index-endpoints.mjs");
+let trace;
+try {
+  trace = traceIndex(root);
+} catch (error) {
+  console.error(String(error?.message ?? error));
+  process.exit(1);
+}
+if (!trace.items.length && !trace.uncovered.length) {
+  console.error("No hay queries.yml: ejecuta index-endpoints.mjs");
   process.exit(1);
 }
 
-const entries = parseIndex(fs.readFileSync(file, "utf8"));
-const filters = {
-  "--pending": (e) => !e.doc,
-  "--uncovered": (e) => e.doc && !e.service.length,
-};
-const flag = args.find((a) => filters[a]);
 const text = args.filter((a) => !a.startsWith("--")).join(" ").toLowerCase();
-const matches = entries
-  .filter(flag ? filters[flag] : () => true)
-  .filter((e) => !text || JSON.stringify(e).toLowerCase().includes(text));
+const pick = (list) => list.filter((e) => !text || JSON.stringify(e).toLowerCase().includes(text));
+let matches = pick(trace.items);
+if (args.includes("--pending")) matches = pick(trace.pending);
+if (args.includes("--uncovered")) matches = pick(trace.uncovered);
 
 matches.slice(0, MAX).forEach((e) => {
-  const parts = [e.endpoint, `doc: ${e.doc ?? "—"}`, `service: ${e.service.join(", ") || "—"}`, `hooks: ${e.hooks.join(", ") || "—"}`, `views: ${e.views.slice(0, 3).join(", ") || "—"}`];
+  const parts = [e.endpoint, `doc: ${e.doc ?? "—"}`];
+  if (e.core) parts.push(`core: ${e.core}`, `service: ${e.service || "—"}`, `invalidates: ${e.invalidates?.join(", ") || "—"}`, `usedBy: ${e.usedBy?.slice(0, 3).join(", ") || "—"}`);
   console.log(parts.join("\n  "));
 });
 console.log(`\n${matches.length} resultado(s)${matches.length > MAX ? `, mostrando ${MAX}` : ""}`);

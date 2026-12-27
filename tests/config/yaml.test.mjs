@@ -11,6 +11,7 @@ const CANONICAL = "suit/core/deck-core-init/scripts/haui-config.mjs";
 const COPIES = [
   "suit/core/deck-core-add/scripts/haui-config.mjs",
   "suit/front/deck-front-i18n/scripts/haui-config.mjs",
+  "suit/front/deck-front-i18n-init/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint-doc/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint-index/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint-core/scripts/haui-config.mjs",

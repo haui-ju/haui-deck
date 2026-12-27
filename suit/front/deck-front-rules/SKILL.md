@@ -2,7 +2,7 @@
 name: deck-front-rules
 description: >-
   Installs the standard frontend rules (code quality, architecture, state and
-  data, core, endpoint trace, commits) into a project's .claude/rules/ so Claude follows them without
+  data, core, endpoint trace, commits, and the optional i18n rule) into a project's .claude/rules/ so Claude follows them without
   being told again. Safe to re-run; never overwrites rules edited locally. Use
   when the user runs /deck-front-rules, starts a React/TypeScript project, or
   asks to apply or update the frontend standards.
