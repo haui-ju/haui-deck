@@ -23,11 +23,13 @@ npx skills update
 | 2 | core | `deck-core-add` | `/deck-core-add <lib>` | Mueve una librería del catálogo (`api`, `i18n`…): propone las dependencias que faltan, instala con tu aprobación y copia sin pisar ediciones |
 | 3 | front | `deck-front-rules` | `/deck-front-rules` | Copia las reglas de código a `.claude/rules/` sin pisar ediciones |
 | 4 | front | `deck-front-tooling` | `/deck-front-tooling` | oxlint, prettier y test de arquitectura que hacen cumplir las reglas |
-| 5 | front | `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
-| 6 | front | `deck-front-core-make` | `/deck-front-core-make` | Doc de un endpoint → `core/<recurso>/<versión>/<acción>.<método>/` |
-| 7 | front | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; instala el hook que la mantiene al día |
-| 8 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
-| 9 | front | `deck-front-i18n` | `/deck-front-i18n` | Opcional: valida `libs.i18n`, genera `locales.ts` y los demás idiomas desde el principal (la librería la mueve `/deck-core-add i18n`) |
+| 5 | front | `deck-front-endpoint-init` | `/deck-front-endpoint-init` | Registra los servicios (`services:` y `core:` en `config.yaml`) con alias y spec OpenAPI |
+| 6 | front | `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
+| 7 | front | `deck-front-endpoint-core` | `/deck-front-endpoint-core` | Doc de un endpoint → `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` |
+| 8 | front | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas; instala el hook que la mantiene al día |
+| 9 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
+| 10 | front | `deck-front-view-dictionary` | `/deck-front-view-dictionary` | `dictionary.tsx` de una vista sobre el `dictionary.ts` del core, con claves `i18n` |
+| 11 | front | `deck-front-i18n` | `/deck-front-i18n` | Opcional: valida `libs.i18n`, genera `locales.ts` y los demás idiomas desde el principal (la librería la mueve `/deck-core-add i18n`) |
 | — | meta | `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría de las skills de este repo antes de mergear (solo mantenedores) |
 
 ## Documentos

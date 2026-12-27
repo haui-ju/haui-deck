@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import LocaleSwitch from '@components/app/LocaleSwitch';
 import InvoicesView from '@views/billing/invoices';
 import ProductsView from '@views/products';
+import PlantsView from '@views/plants';
 import UsersView from '@views/users';
 
 const App: FC = () => {
@@ -17,6 +18,7 @@ const App: FC = () => {
       <ProductsView />
       <UsersView />
       <InvoicesView />
+      <PlantsView companyId={1} />
     </>
   );
 };

@@ -35,6 +35,9 @@
       ],
       "@i18n-app/*": [
         "./src/i18n-app/*"
+      ],
+      "@core/*": [
+        "./src/core/*"
       ]
     },
     "allowJs": true,

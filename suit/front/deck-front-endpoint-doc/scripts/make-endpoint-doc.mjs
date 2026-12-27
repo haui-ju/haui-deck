@@ -258,10 +258,14 @@ function defaultOut(root) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (!args.url || !args.service || !args.endpoint.length) {
-    throw new Error("Uso: --url <spec> --service <nombre> --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
-  }
   const root = resolveRoot();
+  if (!args.url && args.service) args.url = readConfig(root).services?.[args.service]?.spec;
+  if (!args.url && args.service) {
+    throw new Error(`El servicio "${args.service}" no está en services: de .haui-deck/config.yaml. Ejecuta /deck-front-endpoint-init o pasa --url`);
+  }
+  if (!args.url || !args.service || !args.endpoint.length) {
+    throw new Error("Uso: --service <alias> [--url <spec>] --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
+  }
   if (!args.dryRun) requireApprovedPaths(root);
   const out = path.resolve(root, args.out ?? defaultOut(root));
   const spec = await loadSpec(args.url);

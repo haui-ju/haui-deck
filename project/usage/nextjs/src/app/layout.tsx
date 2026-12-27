@@ -1,5 +1,6 @@
 import { loadI18n } from '@haui-ju/i18n/next';
 import { I18nProvider } from '@haui-ju/i18n/next/client';
+import { QueryProvider } from '@haui-ju/query/react';
 import type { ReactNode } from 'react';
 import { i18nConfig } from '@i18n/config';
 
@@ -13,7 +14,9 @@ const RootLayout = async ({ children }: Props) => {
   return (
     <html lang={i18n.locale}>
       <body>
-        <I18nProvider {...i18n}>{children}</I18nProvider>
+        <I18nProvider {...i18n}>
+          <QueryProvider>{children}</QueryProvider>
+        </I18nProvider>
       </body>
     </html>
   );

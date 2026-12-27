@@ -2,7 +2,7 @@
 
 Cómo se organiza una vista (o un componente) que lee datos. Parte de `useQueryFeedback` ([`core.usage.md`](core.usage.md), sección 5): el hook dice en qué fase está la consulta y la vista pinta cada fase con su propio componente.
 
-Estado: **borrador**. Lo decidido está en la tabla de la sección 5; lo que dice "Propuesto" falta confirmarlo.
+Estado: **propuesta**. Lo decidido está en la tabla de la sección 5 (la estructura de archivos por fase ya se usa en `project/usage/react` y `nextjs`); lo que dice "Propuesto" falta confirmarlo.
 
 ## 1. La estructura
 

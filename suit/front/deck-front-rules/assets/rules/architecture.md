@@ -38,16 +38,16 @@ src/
     format/index.ts
   store/useSessionStore.ts         estado global                   → state-and-data.md
   core/                            espejo del backend              → core.md
-    users/v2/
-      list.get/                    un endpoint = una carpeta
-        getUsersList.ts            service (HTTP)
-        useGetUsersList.ts         query de React Query
-        mapUsersList.ts            mapper (el archivo se llama como su símbolo)
-        list.type.ts               tipos del contrato
-        __test__/mapUsersList.test.ts   pruebas de la carpeta (un __test__/ por carpeta, no un .test por archivo)
-      create.post/ …
-      users.keys.ts                query keys del recurso
-      index.ts                     API pública (queries y tipos): único barrel permitido
+    config/                        servicio (alias de services:)
+      users/v1/
+        list.get/                  un endpoint = una carpeta
+          input.type.ts  input.mapper.ts  output.type.ts  output.mapper.ts
+          dictionary.ts  service.ts  options.ts  query.ts  invalidate.ts
+          __test__/input.mapper.test.ts   un __test__/ por carpeta, no un .test por archivo
+        create.post/ …
+        shared/keys.ts             query keys del recurso
+        queries.yml                traza (generado)
+        index.ts                   API pública (hooks, options, tipos): único barrel permitido
   components/
     Button/index.tsx               genérico: solo props, no conoce store ni core
     form/Input/index.tsx           genéricos agrupados por tema al pasar de 20
@@ -101,7 +101,7 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 
 Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
 
-**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en `core/<recurso>/<versión>/` (API pública) y en colecciones de piezas independientes (por ejemplo los validadores) y en el `src/index.ts` de un paquete publicado (su API pública, sin lógica).
+**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en cada carpeta de `core/` con endpoints (API pública de cada carpeta con endpoints) y en colecciones de piezas independientes (por ejemplo los validadores) y en el `src/index.ts` de un paquete publicado (su API pública, sin lógica).
 
 ### Imports
 
@@ -116,7 +116,7 @@ import { useProductPrice } from './hooks/useProductPrice';
 
 // cruzando ámbitos
 import { Api } from '@lib/api';
-import { useGetUsersList } from '@core/users/v2';
+import { useGetUsers } from '@core/config/users/v1';
 import Button from '@components/Button';
 import { useShared } from '@views/products/hooks/useShared';   // entre secciones de una misma vista
 ```
@@ -171,7 +171,7 @@ Ejemplo completo en «Estructura de ejemplo», arriba.
 
 ## `core/` — espejo del backend
 
-Una carpeta por endpoint bajo `core/<recurso>/<versión>/<acción>.<método>/`. El detalle (estructura, service, query, mapper, keys) está en `core.md`; se carga al editar `core/`.
+Una carpeta por endpoint bajo `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/`. El detalle (estructura, service, query, mapper, keys) está en `core.md`; se carga al editar `core/`.
 
 ## `views/`
 

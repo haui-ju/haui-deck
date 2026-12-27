@@ -1,0 +1,36 @@
+{
+  "name": "@haui-ju/api",
+  "version": "1.0.0",
+  "description": "Instancias de axios por servicio con interceptores, ApiError tipado y paginación",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "axios": "1.23.0"
+  },
+  "devDependencies": {
+    "axios": "1.23.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haui-ju/haui-deck.git",
+    "directory": "project/react/packages/api"
+  }
+}

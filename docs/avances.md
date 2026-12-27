@@ -553,7 +553,7 @@ void I18n.ready().then(() =>
 
 **Qué es.** El contrato de cada endpoint se genera desde OpenAPI en `docs/endpoints/`; de ahí sale su carpeta en `core/` (service, query, mapper, tipos); un índice traza qué vista usa qué endpoint.
 
-**Flujo:** `/deck-front-endpoint-doc` → `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md` → `/deck-front-core-make` → `core/<recurso>/<versión>/<acción>.<método>/` → `/deck-front-endpoint-index` (traza y hook).
+**Flujo:** `/deck-front-endpoint-doc` → `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md` → `/deck-front-endpoint-core` → `core/<recurso>/<versión>/<acción>.<método>/` → `/deck-front-endpoint-index` (traza y hook).
 
 **Estructura real del core de la app de ejemplo:**
 
@@ -776,10 +776,10 @@ describe('mapUsersList', () => {
 | --- | --- | --- |
 | Lib `Api` | `project/libs/src/lib/api/` | `src/lib/api/` (con su prueba), por `/deck-core-add api` |
 | Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint-index/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
-| Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-core-make/references/templates.md)) | `src/core/<recurso>/<versión>/` |
+| Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-endpoint-core/references/templates.md)) | `src/core/<recurso>/<versión>/` |
 
-- **Skills:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve `Api`) · [`deck-front-endpoint-doc`](../suit/front/deck-front-endpoint-doc/SKILL.md) · [`deck-front-core-make`](../suit/front/deck-front-core-make/SKILL.md) · [`deck-front-endpoint-index`](../suit/front/deck-front-endpoint-index/SKILL.md) · [`deck-front-domain-doc`](../suit/front/deck-front-domain-doc/SKILL.md)
-- **Definido en:** [`core.md`](../suit/front/deck-front-rules/assets/rules/core.md) · [`endpoint-trace.md`](../suit/front/deck-front-rules/assets/rules/endpoint-trace.md) · [`templates.md`](../suit/front/deck-front-core-make/references/templates.md) · [`template.md` de DOMAIN](../suit/front/deck-front-domain-doc/references/template.md)
+- **Skills:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve `Api`) · [`deck-front-endpoint-doc`](../suit/front/deck-front-endpoint-doc/SKILL.md) · [`deck-front-endpoint-core`](../suit/front/deck-front-endpoint-core/SKILL.md) · [`deck-front-endpoint-index`](../suit/front/deck-front-endpoint-index/SKILL.md) · [`deck-front-domain-doc`](../suit/front/deck-front-domain-doc/SKILL.md)
+- **Definido en:** [`core.md`](../suit/front/deck-front-rules/assets/rules/core.md) · [`endpoint-trace.md`](../suit/front/deck-front-rules/assets/rules/endpoint-trace.md) · [`templates.md`](../suit/front/deck-front-endpoint-core/references/templates.md) · [`template.md` de DOMAIN](../suit/front/deck-front-domain-doc/references/template.md)
 - **Dependencias del proyecto** (no se verifican): `@tanstack/react-query` para las queries.
 
 ---

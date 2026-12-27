@@ -1,0 +1,7 @@
+# Generado por /deck-front-endpoint-index. No editar a mano.
+- endpoint: POST /v2/company/{companyId}/plants/metricts
+  service: config
+  core: core/config/company/v2/plants/metrics/create.post
+  invalidates:
+    - core/config/company/v2/plants/list.get
+  usedBy: []

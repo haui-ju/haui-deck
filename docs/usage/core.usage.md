@@ -1,10 +1,10 @@
 # core: consumo de APIs en React (Vite) y en Next.js
 
-Diseño del consumo de APIs. El código de abajo ya está escrito y verificado (TypeScript 7.1.2, oxlint y tests) en `temp/api`, `temp/query` y `temp/core-example`, que serían `@haui-ju/api`, `@haui-ju/query` y un `core/` de ejemplo. Primero el código y las carpetas; el texto solo donde hace falta. Lo decidido y lo pendiente está en la tabla de la sección 12.
+Diseño del consumo de APIs. El código de abajo está escrito y verificado (TypeScript 7.1.2, oxlint y tests): `@haui-ju/api` y `@haui-ju/query` son paquetes de `project/react/packages/` y el `core/` de ejemplo vive en `project/usage/react` y `project/usage/nextjs` (`src/core/config/company/v2/plants/`, con un backend simulado). Primero el código y las carpetas; el texto solo donde hace falta. Lo decidido y lo pendiente está en la tabla de la sección 12.
 
 Este doc cubre el `core/` y las libs. El contrato de cada endpoint y las skills que lo generan están en [`endpoint.usage.md`](endpoint.usage.md); la organización de una vista por fase (`loading`, `retrying`, `error`, `empty`), en [`components.usage.md`](components.usage.md).
 
-Hoy existe: `core.md`, `state-and-data.md` y la skill `deck-front-core-make` (será `deck-front-endpoint-core`, con plantillas por corregir). Esto las completa.
+Lo que ya existe: la regla `core.md`, `state-and-data.md`, las skills `deck-front-endpoint-{init,doc,core}` y los paquetes `@haui-ju/api` y `@haui-ju/query`. Este doc es el diseño de referencia.
 
 ## 1. Todo el camino en un vistazo
 
@@ -1136,7 +1136,7 @@ Agrupado por tema; el número es solo una referencia.
 | 50 | `export default` para el símbolo principal de cada archivo (instancias incluidas); los archivos de tipos o de varios símbolos de un mismo concepto exportan con nombre; el barrel reexporta con nombre y solo lo necesario. Escrito en `code-quality.md` (§2) | Decidido |
 | 51 | JSDoc: `@param` si recibe, `@returns` si devuelve, `@example` siempre; un `@param` por campo desestructurado. En `code-quality.md` (la copia instalada en `.claude/skills` está pendiente) | Decidido |
 
-## 13. Cambios de OpenSpec que saldrían
+## 13. Cambios de OpenSpec
 
 | Change | Contenido |
 | --- | --- |
@@ -1144,6 +1144,6 @@ Agrupado por tema; el número es solo una referencia.
 | `f4-query-paquete` | `@haui-ju/query` con subrutas (raíz, `/react`, `/next`): `createQueryClient` (con `retryPolicy` y `retryDelay`, sin reintentos en el servidor), `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |
 | `f4-endpoint-skills` | `endpoint-init` nueva (`services:` y `core:`); `endpoint-doc` con el contrato nuevo (hora, reglas, mensajes de error, `## Output`/`## Input`, YAML); `core-make` → `endpoint-core` con la regla de carpetas (sección 2), la pregunta en los choques, plantillas nuevas (mappers de input y output, `dictionary.ts` desde el `enum`, `options`, `invalidate`, keys planas privadas, `useLockedMutation`, archivos), y `endpoint-index` con `queries.yml` |
 | `f4-core-reglas` | `core.md`, `state-and-data.md`, `code-quality.md` y `architecture.md` (sin `DOMAIN.md` en core, espejo del path, nombres fijos por endpoint, `input`/`output`, `dictionary.ts`, defaults, cache, keys privadas, `export default`, `useLockedMutation`, `useQueryFeedback`) |
-| `f4-core-usage` | `usage/react` y `usage/nextjs` con un endpoint simulado: errores 401/404/500, reintentos, cache, precarga y cierre de sesión |
+| `f4-core-usage` | `usage/react` y `usage/nextjs` con un endpoint simulado: errores 401/404/500, reintentos, cache y precarga (hecho; el cierre de sesión queda como `TODO` en `session.ts`) |
 | `f4-view-skills` | Familia de vistas: `deck-front-view-dictionary` (lee el `dictionary.ts` del core, genera `dictionary.tsx` de la vista con `satisfies` y registra las claves `i18n…` en el scope de i18n). Va aparte de `f4-endpoint-skills` |
 | `f4-components-usage` | `components.usage.md`: la regla de componentes por fase de una vista y los componentes estándar. Aparte, después de cerrar este doc |

@@ -18,7 +18,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 ## 2. Un símbolo principal por archivo
 
 - Símbolo principal = componente, hook, función, clase o store. Tipos y constantes `MAYUSCULAS_CON_GUION_BAJO` no cuentan.
-- El nombre del archivo es el del símbolo. Excepciones: el `index` de la carpeta de un componente o de una lib, y los archivos con nombre de rol que no exportan un símbolo principal (`*.type.ts`, `*.keys.ts`, `*.locale.ts`, `*.map.ts`, `schema.ts`, `columns.tsx`).
+- El nombre del archivo es el del símbolo. Excepciones: el `index` de la carpeta de un componente o de una lib, y los archivos con nombre de rol que no exportan un símbolo principal (`*.type.ts`, `keys.ts`, `dictionary.ts`, `*.locale.ts`, `*.map.ts`, `schema.ts`, `columns.tsx`).
 - Un export lo importa otro archivo; si solo se usa dentro del suyo, no se exporta.
 - **`export default`** para el símbolo principal de cada archivo (componente, hook, función, clase, store, service, mapper, librería). Solo los archivos de tipos o de constantes de un mismo concepto (`*.type.ts`, `dictionary.ts`, `*.keys.ts`) exportan con nombre, porque suelen exportar varias cosas. Los `index.ts` reexportan con nombre (`export { default as useGetPlants } from './list.get/query'`) y solo lo que otros necesitan.
 
@@ -65,7 +65,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 
 ## 8. Pruebas
 
-- Los tests viven **junto al código, en un `__test__/` por carpeta** (la del endpoint, la lib, el componente), no un `.test` al lado de cada archivo: `core/users/v2/list.get/__test__/mapUsersList.test.ts`. Se importan con el alias del ámbito como el resto del código. `tests/architecture/` (raíz) es del tooling.
+- Los tests viven **junto al código, en un `__test__/` por carpeta** (la del endpoint, la lib, el componente), no un `.test` al lado de cada archivo: `core/config/users/v1/list.get/__test__/input.mapper.test.ts`. Se importan con el alias del ámbito como el resto del código. `tests/architecture/` (raíz) es del tooling.
 - **Obligatorias:** mappers, libs (clases estáticas) y hooks con lógica. Los flujos de pantalla se cubren con Playwright (`e2e/`).
 - Prueban comportamiento observable, no detalles internos; sin esperas fijas cuando se puede esperar una condición.
 

@@ -1,0 +1,49 @@
+{
+  "name": "@haui-ju/query",
+  "version": "1.0.0",
+  "description": "QueryClient del proyecto: reintentos solo en el navegador, QueryProvider, useLockedMutation y useQueryFeedback, para Vite y Next",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./react": {
+      "types": "./dist/react.d.mts",
+      "import": "./dist/react.mjs"
+    },
+    "./next": {
+      "types": "./dist/next.d.mts",
+      "import": "./dist/next.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@haui-ju/api": "workspace:*"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "5.108.10",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "5.108.10",
+    "axios": "1.23.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haui-ju/haui-deck.git",
+    "directory": "project/react/packages/query"
+  }
+}

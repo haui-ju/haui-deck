@@ -10,23 +10,28 @@
       "source": "./suit/core",
       "sourceType": "local"
     },
-    "deck-front-core-make": {
-      "computedHash": "de12dc72e4ef705bd91ea9df79a828b3e4e7b55e930533475dd6f5310541548f",
-      "source": "./suit/front",
-      "sourceType": "local"
-    },
     "deck-front-domain-doc": {
       "computedHash": "f991d04180424f4f3a1ca0a62d68be181d401b70bf346d6ac9f37f90c0c460d9",
       "source": "./suit/front",
       "sourceType": "local"
     },
+    "deck-front-endpoint-core": {
+      "computedHash": "aa2ba57a73eb2b8ad3d85e0f0896366b12b942799c58ae3dd3de5a2247ea2276",
+      "source": "./suit/front",
+      "sourceType": "local"
+    },
     "deck-front-endpoint-doc": {
-      "computedHash": "c2485b81ced5b8944a5795aeed43f0f40eb76c81ee3a135ca6a40214d196e1bf",
+      "computedHash": "2c47c4a24b62292fbd4aaa797cca2a699d3a7a4947fc112f2e18e5df799086f5",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-index": {
       "computedHash": "f18613c0e5c3bb8d23125561d562c96265193a34c6449b92914dfd182db6d503",
+      "source": "./suit/front",
+      "sourceType": "local"
+    },
+    "deck-front-endpoint-init": {
+      "computedHash": "66394e37dfcb1c8b49e3be76388ea7a2cce867aca4fc16f3101ec319aaae1711",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -36,12 +41,17 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "bf9f972d9ffc7ba95953d52361414eadf3899a479c8f6624b4eeaa7b0faaff84",
+      "computedHash": "febe959e518e1ae5009592a17b31ab8e554546894c63df1e4cd32f0f663ec2d0",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
       "computedHash": "9c74fc5a4ce3a3d9b647eb9b42fc31669cd7b5b8982fe40ada5cc2e1fb44ef0a",
+      "source": "./suit/front",
+      "sourceType": "local"
+    },
+    "deck-front-view-dictionary": {
+      "computedHash": "b994e7d67784a5628e11ce8c8006000fbe15c26ccdf68cac33815aaf364a8242",
       "source": "./suit/front",
       "sourceType": "local"
     },
