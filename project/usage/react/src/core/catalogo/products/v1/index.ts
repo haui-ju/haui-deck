@@ -1,0 +1,14 @@
+export { default as useGetProducts } from './list.get/query';
+export { default as productsOptions } from './list.get/options';
+export { default as invalidateProducts } from './list.get/invalidate';
+export type { Product, ProductsInputMapped } from './list.get/input.type';
+export type { ProductsOutput } from './list.get/output.type';
+export * from './list.get/dictionary';
+export { default as useGetProduct } from './detail.get/query';
+export { default as productOptions } from './detail.get/options';
+export { default as invalidateProduct } from './detail.get/invalidate';
+export { default as useCreateProduct } from './create.post/mutation';
+export type { CreateProductOutput } from './create.post/output.type';
+export { default as useUpdateProduct } from './update.put/mutation';
+export type { UpdateProductOutput } from './update.put/output.type';
+export { default as useRemoveProduct } from './remove.delete/mutation';

@@ -1,0 +1,28 @@
+# src/core/catalogo/products/v1/queries.yml — Generado por /deck-front-endpoint-index. No editar a mano.
+- endpoint: POST /v1/products
+  service: catalogo
+  core: src/core/catalogo/products/v1/create.post
+  invalidates:
+    - src/core/catalogo/products/v1/list.get
+  usedBy: []
+- endpoint: GET /v1/products/{id}
+  service: catalogo
+  core: src/core/catalogo/products/v1/detail.get
+  usedBy: []
+- endpoint: GET /v1/products
+  service: catalogo
+  core: src/core/catalogo/products/v1/list.get
+  usedBy: []
+- endpoint: DELETE /v1/products/{id}
+  service: catalogo
+  core: src/core/catalogo/products/v1/remove.delete
+  invalidates:
+    - src/core/catalogo/products/v1/list.get
+  usedBy: []
+- endpoint: PUT /v1/products/{id}
+  service: catalogo
+  core: src/core/catalogo/products/v1/update.put
+  invalidates:
+    - src/core/catalogo/products/v1/detail.get
+    - src/core/catalogo/products/v1/list.get
+  usedBy: []
