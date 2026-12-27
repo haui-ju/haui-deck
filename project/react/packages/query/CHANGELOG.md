@@ -1,6 +1,6 @@
 # @haui-ju/query
 
-## 2.0.0
+## 1.0.0
 
 ### Major Changes
 
@@ -9,4 +9,4 @@
 ### Patch Changes
 
 - Updated dependencies [f8c2707]
-  - @haui-ju/api@2.0.0
+  - @haui-ju/api@1.0.0
