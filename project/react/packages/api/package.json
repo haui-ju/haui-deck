@@ -1,6 +1,6 @@
 {
   "name": "@haui-ju/api",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Instancias de axios por servicio con interceptores, ApiError tipado y paginación",
   "type": "module",
   "sideEffects": false,

@@ -1,6 +1,6 @@
 {
   "name": "@haui-ju/query",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "QueryClient del proyecto: reintentos solo en el navegador, QueryProvider, useLockedMutation y useQueryFeedback, para Vite y Next",
   "type": "module",
   "sideEffects": false,

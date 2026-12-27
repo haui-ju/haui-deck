@@ -1,0 +1,7 @@
+# @haui-ju/api
+
+## 2.0.0
+
+### Major Changes
+
+- f8c2707: Primera versión de `@haui-ju/api` (axios por servicio, `ApiError`, interceptores) y `@haui-ju/query` (QueryClient con reintentos solo en el navegador, `useQueryFeedback`).
