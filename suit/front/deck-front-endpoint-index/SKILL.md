@@ -4,7 +4,8 @@ description: >-
   Builds and queries the endpoint traceability index of a project: which core
   service, hook, view and docs/endpoints markdown sit behind each endpoint, which
   endpoints lack a doc and which docs lack core code; also installs the hook that
-  refreshes the index on edits. Use when the user runs /deck-front-endpoint-index,
+  refreshes the index on edits, and writes a queries.yml per core folder with
+  endpoints (endpoint, service, core, invalidates, usedBy). Use when the user runs /deck-front-endpoint-index,
   after editing core services/queries or generating an endpoint doc, or asks what
   is behind an endpoint, hook or view.
 disable-model-invocation: true

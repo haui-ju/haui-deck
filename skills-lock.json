@@ -16,17 +16,17 @@
       "sourceType": "local"
     },
     "deck-front-endpoint-core": {
-      "computedHash": "aa2ba57a73eb2b8ad3d85e0f0896366b12b942799c58ae3dd3de5a2247ea2276",
+      "computedHash": "2beb1c470b47721b357d2c0a9147d1049860b20482611c7381cd5078fa533c6f",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-doc": {
-      "computedHash": "2c47c4a24b62292fbd4aaa797cca2a699d3a7a4947fc112f2e18e5df799086f5",
+      "computedHash": "4d63fae6b737bfd63ba537b600fc5acef87ff8604cd0d6e4220b8eb07f8205cf",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-index": {
-      "computedHash": "f18613c0e5c3bb8d23125561d562c96265193a34c6449b92914dfd182db6d503",
+      "computedHash": "846b4be03368ae20c3b251d4cc74c9bdb494945bf4b58a3e9e9dd4789818b662",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -41,7 +41,7 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "febe959e518e1ae5009592a17b31ab8e554546894c63df1e4cd32f0f663ec2d0",
+      "computedHash": "b83fcdee4f3a76b5cd5653d6af2169075d1c8c2e58dbea4a5d061b2d4ba4b434",
       "source": "./suit/front",
       "sourceType": "local"
     },

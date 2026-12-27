@@ -100,9 +100,9 @@ La **Content-Type** de la respuesta decide la acción de un GET que devuelve un 
 
 Los errores (`## Errores`) también los envía el backend, pero no pasan por un mapper: llegan como `ApiError`.
 
-### Qué falta cambiar en el generador
+### Qué cambió en el generador
 
-Lo que dice el contrato de arriba es **cómo debe quedar**. Esta tabla compara con lo que el script hace hoy:
+El generador (`make-endpoint-doc.mjs`) ya produce el contrato de arriba (F4.23). La tabla compara con lo que hacía antes; lo único que sigue pendiente es leer el spec en YAML:
 
 | Parte | Hoy | Debe quedar |
 | --- | --- | --- |

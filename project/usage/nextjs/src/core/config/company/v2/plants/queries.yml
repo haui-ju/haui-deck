@@ -1,8 +1,7 @@
-# Generado por /deck-front-endpoint-index. No editar a mano.
+# src/core/config/company/v2/plants/queries.yml — Generado por /deck-front-endpoint-index. No editar a mano.
 - endpoint: GET /v2/company/{companyId}/plants
   service: config
-  core: core/config/company/v2/plants/list.get
+  core: src/core/config/company/v2/plants/list.get
   usedBy:
-    - usage/PlantsView.tsx
-    - usage/page.tsx
-    - usage/imperative.ts
+    - src/app/plants/page.tsx
+    - src/views/plants/index.tsx

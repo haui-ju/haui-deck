@@ -124,8 +124,9 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.20 | Documento de uso del core | `docs/usage/core.usage.md` y `endpoint.usage.md` como diseño de referencia del core y las skills de endpoint | ✅ |
 | F4.21 | Skill de diccionario de vista | `/deck-front-view-dictionary`: `views/<vista>/dictionary.tsx` sobre los enums del core, campos traducibles con prefijo `i18n` | ✅ |
 | F4.22 | Documento de componentes de fase | `docs/usage/components.usage.md`: archivos por fase (`loading`, `retrying`, `error`, `empty`) junto a `index.tsx` | ✅ |
-| F4.23 | Contrato nuevo de `endpoint-doc` | `## Output`/`## Input`, fecha con hora, columna de reglas, mensaje del backend por error, versión en la cabecera, spec en YAML (`docs/usage/endpoint.usage.md` §1) | ⬜ |
-| F4.24 | `queries.yml` como traza | `endpoint-index` y `endpoint-find` leen un `queries.yml` por carpeta del core (`endpoint`, `service`, `core`, `invalidates`, `usedBy`) en lugar de `index.yml` | ⬜ |
+| F4.23 | Contrato nuevo de `endpoint-doc` | `## Output`/`## Input` con tablas aplanadas (`data[].campo`), fecha con hora, columna de reglas (enum con nombres de `x-enum-varnames`, límites, patrón, default, formato), nulos, mensaje del backend por error con el body expandido, versión y servicio en la cabecera, comentario de `summary` y `description` (`docs/usage/endpoint.usage.md` §1). Queda fuera leer el spec en YAML | ✅ |
+| F4.24 | `queries.yml` como traza | `endpoint-index` escribe un `queries.yml` en la carpeta padre de cada carpeta de endpoint del core (`endpoint`, `service`, `core`, `invalidates` desde los `invalidate.ts` importados, `usedBy` desde hooks, options e invalidate) además de `index.yml` y `pending.yml`; `endpoint-find` sigue leyendo `index.yml` | ✅ |
+| F4.25 | Backend de pruebas y e2e de `usage` | `usage/nextjs` tiene una API real (`/api/config/…`, escenarios con `/api/control`: errores 4xx/5xx, `Retry-After`, timeout, `flaky`, sesión) y un botón que prueba la mutación; `project/usage/e2e` (Playwright) corre 56 casos sobre `usage/react` y `usage/nextjs`: estados, conteo exacto de reintentos, cancelación, red, sesión, precarga y mutación bloqueada | ✅ |
 
 **Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 

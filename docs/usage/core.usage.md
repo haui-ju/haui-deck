@@ -1025,9 +1025,9 @@ core/
 - Por qué junto a los endpoints: con 1000 endpoints un solo archivo pasa de 6000 líneas y todo PR que use un hook lo toca (conflictos); un segmento raíz como `company` puede crecer sin límite; uno por endpoint son 1000 archivos de 5 líneas. Así cada yaml tiene los endpoints de un solo nivel del path.
 - Regla del script: de cada endpoint sube **un solo nivel**, a su carpeta padre; allí crea o actualiza el `queries.yml`, y no sigue subiendo (`list.get` → `plants/`; `create.post` → `metrics/`, no `plants/`).
 - `invalidates` y `usedBy` sí se resuelven en todo el proyecto: la ruta del endpoint invalidado es completa desde `core/`, aunque esté en otro yaml.
-- Nadie los abre a mano: `endpoint-find` lee todos los `core/**/queries.yml`, igual que con `index.yml`. El script reescribe solo el de la carpeta afectada.
+- Nadie los abre a mano. `endpoint-find` sigue leyendo `index.yml` (que el mismo script genera en la misma pasada); el script reescribe todos los `queries.yml` en cada corrida y solo toca los que cambian.
 - Al regenerar, `endpoint-core` busca aquí el `service` + `endpoint` para reusar la carpeta sin preguntar.
-- Un test comprueba que cada `core:` existe y que cada carpeta `*.get|post|…` del core aparece en algún yaml.
+- `tests/front-rules/endpoint-index.test.mjs` comprueba el reparto por carpeta padre, el servicio, `invalidates` y `usedBy`.
 
 ## 11. Quién hace qué
 

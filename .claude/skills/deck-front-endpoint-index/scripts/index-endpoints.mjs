@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Índice de trazabilidad de endpoints: core/ (services, hooks) ↔ docs/endpoints/*.md ↔ vistas.
- * Escribe <endpointDocs>/index.yml y pending.yml (endpoints llamados en core sin doc).
+ * Escribe <endpointDocs>/index.yml y pending.yml (endpoints llamados en core sin doc) y un queries.yml en la carpeta padre de cada carpeta de endpoint del core.
  *
  * Usage: node index-endpoints.mjs [--check]   # --check no escribe; sale 1 si algo cambiaría
  */
 import fs from "node:fs";
 import path from "node:path";
 import { requireApprovedPaths } from "./haui-config.mjs";
-import { buildIndex, dumpIndex, dumpPending, resolveRoot } from "./scan.mjs";
+import { buildIndex, buildQueries, dumpIndex, dumpPending, dumpQueries, resolveRoot } from "./scan.mjs";
 
 const root = resolveRoot();
 const check = process.argv.includes("--check");
@@ -20,6 +20,7 @@ try {
     [path.join(docsDir, "index.yml")]: dumpIndex(items, uncovered),
     [path.join(docsDir, "pending.yml")]: dumpPending(items),
   };
+  for (const { file, items: group } of buildQueries(root)) outputs[file] = dumpQueries(group, file, root);
   const stale = [];
   for (const [file, content] of Object.entries(outputs)) {
     const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;

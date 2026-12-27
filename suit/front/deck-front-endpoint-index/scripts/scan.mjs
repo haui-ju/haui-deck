@@ -180,3 +180,75 @@ export function parseIndex(text) {
   }
   return entries;
 }
+
+const ENDPOINT_DIR = /\.(get|post|put|patch|delete|head)$/;
+const RAW_CALL = new RegExp(`\\.(${METHODS.join("|")})\\s*(?:<[^>]*>)?\\(\\s*([\`'"])(\\/[^\`'"]*)\\2`, "g");
+const INVALIDATE_IMPORT = /from\s+['"](\.[^'"]*\/invalidate)['"]/g;
+const NAMED_EXPORT = /export\s*\{\s*default as (\w+)\s*\}\s*from\s*['"]\.\/([^'"/]+)\//g;
+const posix = (p) => p.split(path.sep).join("/");
+
+/** El path tal como se escribe en el service, con `${a.companyId}` → `{companyId}`. */
+const namedPath = (raw) => raw.replace(/\$\{([^}]*)\}/g, (_, expr) => `{${expr.trim().split(".").pop()}}`).split("?")[0];
+
+function namesExportedBy(parentDir, folder) {
+  const index = path.join(parentDir, "index.ts");
+  if (!fs.existsSync(index)) return [];
+  return [...fs.readFileSync(index, "utf8").matchAll(NAMED_EXPORT)].filter((m) => m[2] === folder).map((m) => m[1]);
+}
+
+/**
+ * Una entrada de `queries.yml` por carpeta de endpoint (`list.get`, `create.post`…), agrupadas por su carpeta padre:
+ * `endpoint`, `service` (la primera carpeta de `core`), `core`, `invalidates` (los `invalidate.ts` que importa) y `usedBy` (quién importa sus hooks, options o invalidate).
+ */
+export function buildQueries(root) {
+  const { core } = loadConfig(root);
+  const coreDir = path.resolve(root, core);
+  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
+  const files = walk(coreDir, (f) => SOURCE.test(f) && !/\.(test|spec)\./.test(f));
+  const byDir = new Map();
+  for (const file of files) {
+    const dir = path.dirname(file);
+    if (!ENDPOINT_DIR.test(path.basename(dir))) continue;
+    const text = fs.readFileSync(file, "utf8");
+    for (const m of text.matchAll(RAW_CALL)) {
+      const entry = byDir.get(dir) ?? { dir, calls: [], invalidates: new Set() };
+      entry.calls.push({ method: m[1].toUpperCase(), apiPath: namedPath(m[3]) });
+      byDir.set(dir, entry);
+    }
+    for (const m of text.matchAll(INVALIDATE_IMPORT)) {
+      const entry = byDir.get(dir) ?? { dir, calls: [], invalidates: new Set() };
+      entry.invalidates.add(path.dirname(path.resolve(dir, m[1])));
+      byDir.set(dir, entry);
+    }
+  }
+  const entries = [...byDir.values()].filter((e) => e.calls.length);
+  const namesByDir = new Map(entries.map((e) => [e.dir, [...hooksIn(e.dir), ...namesExportedBy(path.dirname(e.dir), path.basename(e.dir))]]));
+  const allNames = [...new Set([...namesByDir.values()].flat())];
+  const used = viewsUsing(root, coreDir, allNames);
+  const unique = (list) => [...new Set(list)].sort();
+  const groups = new Map();
+  for (const e of entries) {
+    const rel = path.relative(coreDir, e.dir).split(path.sep);
+    const [first] = e.calls;
+    const item = {
+      endpoint: `${first.method} ${first.apiPath}`,
+      service: rel[0],
+      core: posix(path.relative(root, e.dir)),
+      invalidates: unique([...e.invalidates].filter((d) => d !== e.dir).map((d) => posix(path.relative(root, d)))),
+      usedBy: unique((namesByDir.get(e.dir) ?? []).flatMap((n) => [...(used[n] ?? [])])),
+    };
+    const parent = path.dirname(e.dir);
+    groups.set(parent, [...(groups.get(parent) ?? []), item]);
+  }
+  return [...groups].map(([dir, items]) => ({ file: path.join(dir, "queries.yml"), items: items.sort((a, b) => a.core.localeCompare(b.core)) }));
+}
+
+export function dumpQueries(items, file, root) {
+  const lines = [`# ${posix(path.relative(root, file))} — Generado por /deck-front-endpoint-index. No editar a mano.`];
+  for (const i of items) {
+    lines.push(`- endpoint: ${i.endpoint}`, `  service: ${i.service}`, `  core: ${i.core}`);
+    if (i.invalidates.length) lines.push("  invalidates:", ...i.invalidates.map((v) => `    - ${v}`));
+    lines.push(i.usedBy.length ? "  usedBy:" : "  usedBy: []", ...i.usedBy.map((v) => `    - ${v}`));
+  }
+  return `${lines.join("\n")}\n`;
+}

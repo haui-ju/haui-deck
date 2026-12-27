@@ -35,7 +35,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/plan-folder.mjs" --service <alias> --method <G
    - El service llama a la instancia con el **path literal con versión**; `responseType` según el script.
    - Una mutación invalida el recurso que cambia con su `invalidate.ts`.
    - Cada mapper lleva su prueba en `__test__/`.
-7. Actualiza `shared/keys.ts` (crea si falta) y el `index.ts` de la carpeta padre (hooks, options, invalidate, tipos y diccionarios; nunca services). Crea o completa su `queries.yml`.
+7. Actualiza `shared/keys.ts` (crea si falta) y el `index.ts` de la carpeta padre (hooks, options, invalidate, tipos y diccionarios; nunca services). El `queries.yml` lo escribe `deck-front-endpoint-index` en el paso siguiente.
 8. Corre `node "${CLAUDE_SKILL_DIR}/../deck-front-endpoint-index/scripts/index-endpoints.mjs"` si `deck-front-endpoint-index` está instalada y confirma que el endpoint ya no está en `pending`.
 9. Corre lint y type-check del proyecto sobre lo creado.
 10. Responde con la lista de archivos creados.

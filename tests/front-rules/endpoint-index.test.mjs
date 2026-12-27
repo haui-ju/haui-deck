@@ -77,4 +77,48 @@ test("sin paths.core lanza error claro", () => {
   assert.throws(() => scan.buildIndex(root), /paths\.core/);
 });
 
+function plantsProject() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "idq-"));
+  const put = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  const base = "src/core/config/company/v2/plants";
+  put(".haui-deck/config.yaml", configYaml());
+  put(`${base}/list.get/service.ts`, "export default async ({ companyId }) => configApi.get<X>(`/v2/company/${companyId}/plants`);");
+  put(`${base}/list.get/query.ts`, "export const useGetPlants = () => null;");
+  put(`${base}/list.get/options.ts`, "export default () => null;");
+  put(`${base}/list.get/invalidate.ts`, "export default () => null;");
+  put(`${base}/index.ts`, "export { default as plantsOptions } from './list.get/options';\nexport { default as invalidatePlants } from './list.get/invalidate';\nexport * from './metrics';\n");
+  put(`${base}/metrics/create.post/service.ts`, "export default async (output) => configApi.post(`/v2/company/${output.companyId}/plants/metricts`, {});");
+  put(`${base}/metrics/create.post/mutation.ts`, "import invalidatePlants from '../../list.get/invalidate';\nexport const useCreateMetric = () => invalidatePlants;");
+  put("src/views/plants/index.tsx", "import { useGetPlants, plantsOptions } from '@core/config/company/v2/plants';\nuseGetPlants();");
+  return root;
+}
+
+test("queries.yml: uno por carpeta padre, con servicio, core, invalidates y usedBy", () => {
+  const root = plantsProject();
+  const groups = scan.buildQueries(root);
+  assert.deepEqual(groups.map((g) => path.relative(root, g.file)).sort(), [
+    "src/core/config/company/v2/plants/metrics/queries.yml",
+    "src/core/config/company/v2/plants/queries.yml",
+  ]);
+  const plants = groups.find((g) => g.file.endsWith("plants/queries.yml"));
+  assert.deepEqual(plants.items, [
+    { endpoint: "GET /v2/company/{companyId}/plants", service: "config", core: "src/core/config/company/v2/plants/list.get", invalidates: [], usedBy: ["src/views/plants/index.tsx"] },
+  ]);
+  const metrics = groups.find((g) => g.file.endsWith("metrics/queries.yml"));
+  assert.equal(metrics.items[0].endpoint, "POST /v2/company/{companyId}/plants/metricts");
+  assert.deepEqual(metrics.items[0].invalidates, ["src/core/config/company/v2/plants/list.get"]);
+  assert.deepEqual(metrics.items[0].usedBy, []);
+});
+
+test("dumpQueries: formato del archivo", () => {
+  const root = plantsProject();
+  const [group] = scan.buildQueries(root).filter((g) => g.file.endsWith("metrics/queries.yml"));
+  const text = scan.dumpQueries(group.items, group.file, root);
+  assert.match(text, /^# src\/core\/config\/company\/v2\/plants\/metrics\/queries\.yml — Generado/);
+  assert.match(text, /- endpoint: POST \/v2\/company\/\{companyId\}\/plants\/metricts\n {2}service: config\n {2}core: src\/core\/config\/company\/v2\/plants\/metrics\/create\.post\n {2}invalidates:\n {4}- src\/core\/config\/company\/v2\/plants\/list\.get\n {2}usedBy: \[\]/);
+});
+
 if (!process.exitCode) console.log("\nAll tests passed");

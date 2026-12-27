@@ -10,3 +10,5 @@ draft.json
 .venv/
 
 **/temp
+
+*.tsbuildinfo
