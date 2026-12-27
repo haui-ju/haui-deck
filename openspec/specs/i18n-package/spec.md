@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Comportamiento del paquete `@haui-ju/i18n` (`project/react/packages/i18n`): idioma inicial decidido por el backend, guardado con `persist`, traducción con diccionarios por ámbito y los hooks de React (F4.15).
+Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idioma inicial decidido por el backend, guardado con `persist`, traducción con diccionarios por ámbito y los hooks de React (F4.15).
 
 ## Requirements
 
@@ -121,7 +121,7 @@ La traducción SHALL insertar valores en `{nombre}`, elegir por valor exacto con
 - **THEN** `dist/index.mjs` no importa `react` ni `next`
 
 #### Scenario: Entrada de cliente
-- **WHEN** se ejecuta `pnpm build` en `project/react/packages/i18n`
+- **WHEN** se ejecuta `pnpm build` en `project/libs/packages/i18n`
 - **THEN** la primera línea de `dist/react.mjs` y de `dist/next-client.mjs` es `'use client'`
 
 #### Scenario: Entrada de servidor

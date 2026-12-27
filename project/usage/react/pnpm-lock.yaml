@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@haui-ju/api':
-        specifier: link:../../react/packages/api
-        version: link:../../react/packages/api
+        specifier: link:../../libs/packages/api
+        version: link:../../libs/packages/api
       '@haui-ju/i18n':
-        specifier: link:../../react/packages/i18n
-        version: link:../../react/packages/i18n
+        specifier: link:../../libs/packages/i18n
+        version: link:../../libs/packages/i18n
       '@haui-ju/query':
-        specifier: link:../../react/packages/query
-        version: link:../../react/packages/query
+        specifier: link:../../libs/packages/query
+        version: link:../../libs/packages/query
       '@tanstack/react-query':
         specifier: 5.108.10
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)

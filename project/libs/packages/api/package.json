@@ -31,6 +31,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/haui-ju/haui-deck.git",
-    "directory": "project/react/packages/api"
+    "directory": "project/libs/packages/api"
   }
 }

@@ -1,6 +1,6 @@
 # core: consumo de APIs en React (Vite) y en Next.js
 
-Diseño del consumo de APIs. El código de abajo está escrito y verificado (TypeScript 7.1.2, oxlint y tests): `@haui-ju/api` y `@haui-ju/query` son paquetes de `project/react/packages/` y el `core/` de ejemplo vive en `project/usage/react` y `project/usage/nextjs` (`src/core/config/company/v2/plants/`, con un backend simulado). Primero el código y las carpetas; el texto solo donde hace falta. Lo decidido y lo pendiente está en la tabla de la sección 12.
+Diseño del consumo de APIs. El código de abajo está escrito y verificado (TypeScript 7.1.2, oxlint y tests): `@haui-ju/api` y `@haui-ju/query` son paquetes de `project/libs/packages/` y el `core/` de ejemplo vive en `project/usage/react` y `project/usage/nextjs` (`src/core/config/company/v2/plants/`, con un backend simulado). Primero el código y las carpetas; el texto solo donde hace falta. Lo decidido y lo pendiente está en la tabla de la sección 12.
 
 Este doc cubre el `core/` y las libs. El contrato de cada endpoint y las skills que lo generan están en [`endpoint.usage.md`](endpoint.usage.md); la organización de una vista por fase (`loading`, `retrying`, `error`, `empty`), en [`components.usage.md`](components.usage.md).
 
@@ -1040,7 +1040,7 @@ core/
 | `/deck-front-endpoint-index` | skill | Escribe los `queries.yml` y consulta la traza (`endpoint-find`) |
 | `/deck-front-view-dictionary` | skill (familia de vistas) | Genera el `dictionary.tsx` de una vista sobre el del core |
 | `@haui-ju/api` | `project/libs` | `axiosFactory`, interceptores, `ApiError`, `isRetryable`, tipos (sin React) |
-| `@haui-ju/query` | `project/react` | `createQueryClient`, `retryPolicy`, `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |
+| `@haui-ju/query` | `project/libs` | `createQueryClient`, `retryPolicy`, `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |
 | `core/` | El proyecto | Instancias, services, mappers, options, queries, keys de *ese* backend |
 | `components.usage.md` | docs | Cómo se organiza una vista por fase (pendiente de estándar) |
 
@@ -1103,7 +1103,7 @@ Agrupado por tema; el número es solo una referencia.
 
 | # | Tema | Estado |
 | --- | --- | --- |
-| 35 | Paquetes: `@haui-ju/api` (axios, `project/libs`) y `@haui-ju/query` (`project/react`) | Decidido |
+| 35 | Paquetes: `@haui-ju/api` (axios) y `@haui-ju/query`, ambos en `project/libs` | Decidido |
 | 36 | `@haui-ju/query` con subrutas: raíz (sin React), `/react` y `/next` | Decidido |
 | 37 | Defaults del `QueryClient` (sección 5); la lib no escribe en consola y los errores van a `onError` | Decidido |
 | 38 | Las consultas las reintenta React Query en el navegador (máximo 5, solo `isRetryable`, espera creciente o la de `Retry-After`); en el servidor no reintentan; `createRetry` de axios queda fuera de la lista por defecto | Decidido |

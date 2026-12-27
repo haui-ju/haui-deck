@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Comportamiento del paquete `@haui-ju/query` (`project/react/packages/query`): QueryClient con reintentos solo en el navegador, `QueryProvider`, `useLockedMutation` y `useQueryFeedback` (F4.17).
+Comportamiento del paquete `@haui-ju/query` (`project/libs/packages/query`): QueryClient con reintentos solo en el navegador, `QueryProvider`, `useLockedMutation` y `useQueryFeedback` (F4.17).
 
 ## Requirements
 

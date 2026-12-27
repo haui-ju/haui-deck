@@ -1,7 +1,7 @@
 {
-  "name": "@haui-ju/i18n",
+  "name": "@haui-ju/query",
   "version": "1.0.0",
-  "description": "Idioma activo, diccionarios por ámbito, traducción tipada y hooks de React (useT, useLocale), para Vite y Next",
+  "description": "QueryClient del proyecto: reintentos solo en el navegador, QueryProvider, useLockedMutation y useQueryFeedback, para Vite y Next",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -16,10 +16,6 @@
     "./next": {
       "types": "./dist/next.d.mts",
       "import": "./dist/next.mjs"
-    },
-    "./next/client": {
-      "types": "./dist/next-client.d.mts",
-      "import": "./dist/next-client.mjs"
     }
   },
   "files": [
@@ -31,11 +27,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "zustand": "5.1.1"
+    "@haui-ju/api": "workspace:*"
   },
   "peerDependencies": {
-    "react": "19.3.1",
-    "next": "16.5.3"
+    "@tanstack/react-query": "5.108.10",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "5.108.10",
+    "axios": "1.23.0"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com",
@@ -44,15 +44,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/haui-ju/haui-deck.git",
-    "directory": "project/react/packages/i18n"
-  },
-  "devDependencies": {
-    "jsdom": "31.3.0",
-    "next": "16.5.3"
-  },
-  "peerDependenciesMeta": {
-    "next": {
-      "optional": true
-    }
+    "directory": "project/libs/packages/query"
   }
 }

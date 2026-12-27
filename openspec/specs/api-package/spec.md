@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Comportamiento del paquete `@haui-ju/api` (`project/react/packages/api`): instancias de axios por servicio, errores normalizados y paginación (F4.16).
+Comportamiento del paquete `@haui-ju/api` (`project/libs/packages/api`): instancias de axios por servicio, errores normalizados y paginación (F4.16).
 
 ## Requirements
 

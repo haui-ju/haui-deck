@@ -1,6 +1,6 @@
 # usage/react
 
-Ejemplo de uso de las librerías de `project/react` (`@haui-ju/i18n`, `@haui-ju/api` y `@haui-ju/query`, enlazadas con `link:`).
+Ejemplo de uso de las librerías de `project/libs` (`@haui-ju/i18n`, `@haui-ju/api` y `@haui-ju/query`, enlazadas con `link:`).
 
 | Comando | Qué hace |
 | --- | --- |

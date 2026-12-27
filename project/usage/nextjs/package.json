@@ -11,9 +11,9 @@
     "format:check": "prettier --check src"
   },
   "dependencies": {
-    "@haui-ju/api": "link:../../react/packages/api",
-    "@haui-ju/i18n": "link:../../react/packages/i18n",
-    "@haui-ju/query": "link:../../react/packages/query",
+    "@haui-ju/api": "link:../../libs/packages/api",
+    "@haui-ju/i18n": "link:../../libs/packages/i18n",
+    "@haui-ju/query": "link:../../libs/packages/query",
     "@tanstack/react-query": "5.108.10",
     "axios": "1.23.0",
     "next": "16.5.3",

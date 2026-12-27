@@ -1,6 +1,6 @@
 # libs
 
-Librerías agnósticas de framework, una por paquete `@haui-ju/<lib>` en `packages/<lib>/`. Hoy está vacío: aquí irán `arrow`, `api` y las que no dependan de React. Con `packages/` vacío, `pnpm check` falla (oxlint no encuentra archivos); por eso el `pnpm test` de la raíz no lo corre hasta que haya el primer paquete.
+Librerías del deck, una por paquete `@haui-ju/<lib>` en `packages/<lib>/`. Hoy: `api`, `query` e `i18n`. Cada paquete es por capacidad, no por framework: los adaptadores van como subrutas (`@haui-ju/query/react`, `@haui-ju/query/next`). `catalog/` guarda los manifiestos que lee `/deck-core-add`.
 
 | Comando | Qué hace |
 | --- | --- |

@@ -115,3 +115,10 @@ Para una librería de tipo paquete, `plan` SHALL informar el paquete, su versió
 #### Scenario: Paquete inconsistente
 - **WHEN** el manifiesto dice `@haui-ju/otro` y `packages/p/package.json` se llama `@haui-ju/p`
 - **THEN** el comando falla indicando ambos nombres
+
+### Requirement: libs aloja los paquetes y el catálogo
+`project/libs/` SHALL ser el workspace pnpm de los paquetes `@haui-ju/*` (por capacidad, con los adaptadores como subrutas) y SHALL conservar `catalog/` con los manifiestos que lee `deck-core-add`.
+
+#### Scenario: Paquetes y catálogo juntos
+- **WHEN** se lista el contenido de `project/libs/`
+- **THEN** hay `packages/{api,query,i18n}` y la carpeta `catalog/`
