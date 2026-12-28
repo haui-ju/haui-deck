@@ -301,7 +301,11 @@ function main(argv) {
   const config = () => requireApprovedPaths(root);
   const catalog = fetchCatalog(source, ref);
   try {
-    if (command === "list") return console.log(JSON.stringify({ origin: catalog.origin, libs: listLibs(catalog.dir) }, null, 2));
+    if (command === "list") {
+      const libs = listLibs(catalog.dir);
+      const message = libs.length ? undefined : "No hay librerías en el catálogo";
+      return console.log(JSON.stringify({ origin: catalog.origin, libs, ...(message && { message }) }, null, 2));
+    }
     const plan = planLib(root, config, catalog.dir, name);
     const manager = detectManager(root, flags.manager);
     if (command === "plan") return console.log(JSON.stringify({ origin: catalog.origin, manager, libs: describePlan(plan) }, null, 2));

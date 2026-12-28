@@ -44,4 +44,3 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 - `init` no pisa archivos existentes ni escribe `generated.ts`.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.
-- `adopt` (tomar lo que está en `retranslate` como al día sin traducir) existe en el script para uso manual; `sync` no lo usa.
