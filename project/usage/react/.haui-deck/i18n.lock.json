@@ -1,0 +1,28 @@
+{
+  "src/i18n-app": {
+    "en": {
+      "nav.logout": {"src":"63cb50851890940a1efd8749081e1a9022d1fee01f15cad213bb6a7da0e1e73a","out":null},
+      "nav.language": {"src":"406f12a0dc0b476d44f5e178589f5eaea97318b43fe525fd728e42c9baded168","out":null}
+    }
+  },
+  "src/views/billing/invoices/i18n": {
+    "en": {
+      "header.title": {"src":"0f08c83dad94bce0dc7885c4e7ceccef5ec5623182d8930c05ed5d653bf94974","out":null},
+      "status": {"src":"5cf2643b63b7caeb5e93feb83c775371dc71f2d25924e83e75b3772047ee3454","out":null}
+    }
+  },
+  "src/views/products/i18n": {
+    "en": {
+      "header.title": {"src":"0e14830de900726fe587ec1d2f54627c3bccf6c9758ac07648bd9cc4b44dcdc5","out":null},
+      "header.create": {"src":"685943a39bba90600ae85aaa7db1592b5053b7545936c7bf804ef47665c3b14e","out":null},
+      "list.count": {"src":"ebcec2e8207879b9480a4255310f092942f519094349a1fd885249811da9471d","out":null},
+      "list.removeConfirm": {"src":"ccc0a1f7decf590a635be6835b75c2cd730a287ffe5791985d430ce4257b3775","out":null}
+    }
+  },
+  "src/views/users/i18n": {
+    "en": {
+      "header.title": {"src":"9ddcf3009961cbacfa123875f12d4194dfb5c66abbe110f197eb986215d1947f","out":null},
+      "header.welcome": {"src":"1e0c2df8b7c2e428aee4753b668719db013dfb134daecbead52fc6afe48ed84c","out":null}
+    }
+  }
+}

@@ -31,5 +31,5 @@ const submit = () => {
 };
 ```
 
-- **`QueryClient` con `retry: 1`.** El valor por defecto de React Query (3 reintentos con espera creciente) tarda unos 7 s en mostrar un error al usuario.
-- Acceso HTTP solo desde `core/*.service.ts`; las vistas nunca llaman a `axios`/`fetch`.
+- **`QueryClient` de `@haui-ju/query`** (`createQueryClient`): reintenta solo en el navegador (máximo 5, solo errores reintentables) y nunca en el servidor ni en mutaciones; la vista lee la fase con `useQueryFeedback`.
+- Acceso HTTP solo desde los `service.ts` de `core/`; las vistas nunca llaman a `axios`/`fetch`.
