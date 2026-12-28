@@ -1,4 +1,4 @@
-import { ApiError } from '../ApiError';
+import { ApiError } from '@lib/ApiError';
 import type { HttpInterceptor } from './interceptor.type';
 
 interface RateLimitOptions {

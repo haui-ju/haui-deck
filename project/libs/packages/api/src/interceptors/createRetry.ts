@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import retryAfterOf from '../retryAfterOf';
+import retryAfterOf from '@lib/retryAfterOf';
 import { IDEMPOTENCY_HEADER } from './createIdempotencyKey';
 import type { HttpInterceptor, Retryable } from './interceptor.type';
 

@@ -7,7 +7,7 @@ import {
   type QueryClientConfig,
 } from '@tanstack/react-query';
 import { isApiError } from '@haui-ju/api';
-import { retryDelay, retryPolicy } from './retryPolicy';
+import { retryDelay, retryPolicy } from '@lib/retryPolicy';
 
 export type ErrorSource = 'query' | 'mutation';
 

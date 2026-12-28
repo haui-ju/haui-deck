@@ -65,7 +65,7 @@ Aplican a todo el código TypeScript/React. Si una regla estorba, se avisa al us
 
 ## 8. Pruebas
 
-- Los tests viven **junto al código, en un `__test__/` por carpeta** (la del endpoint, la lib, el componente), no un `.test` al lado de cada archivo: `core/config/users/v1/list.get/__test__/input.mapper.test.ts`. Se importan con el alias del ámbito como el resto del código. `tests/architecture/` (raíz) es del tooling.
+- Dónde viven los tests (un `__test__/` por carpeta): `architecture-base.md` § Pruebas. Ejemplo en front: `core/config/users/v1/list.get/__test__/input.mapper.test.ts`, importado con el alias del ámbito. `tests/architecture/` (raíz) es del tooling.
 - **Obligatorias:** mappers, libs (clases estáticas) y hooks con lógica. Los flujos de pantalla se cubren con Playwright (`e2e/`).
 - Prueban comportamiento observable, no detalles internos; sin esperas fijas cuando se puede esperar una condición.
 

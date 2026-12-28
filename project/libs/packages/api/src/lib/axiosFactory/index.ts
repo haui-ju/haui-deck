@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse, CreateAxiosDefaults } from 'axios';
-import type { HttpInterceptor } from './interceptors/interceptor.type';
-import normalizeErrors from './interceptors/normalizeErrors';
+import type { HttpInterceptor } from '@interceptors/interceptor.type';
+import normalizeErrors from '@interceptors/normalizeErrors';
 
 type Versions = Readonly<Record<string, string | undefined>>;
 

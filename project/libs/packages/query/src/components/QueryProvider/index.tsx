@@ -2,7 +2,7 @@
 
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { useState, type ComponentProps, type FC } from 'react';
-import createQueryClient, { type CreateQueryClientConfig } from './createQueryClient';
+import createQueryClient, { type CreateQueryClientConfig } from '@lib/createQueryClient';
 
 type Props = Omit<ComponentProps<typeof QueryClientProvider>, 'client'> & {
   /** Cliente ya creado (Vite, con el cliente único del proyecto). Si se pasa, `config` se ignora. */

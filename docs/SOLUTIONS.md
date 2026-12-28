@@ -10,6 +10,7 @@ Cada concepto vive en un solo lugar.
 
 | Concepto | Fuente única |
 | --- | --- |
+| Organización común a cualquier proyecto TypeScript (ámbito, capas, `index`, tamaño de carpeta, pruebas, forma de un paquete) | `suit/core/deck-core-rules/assets/rules/architecture-base.md` |
 | Cómo se escribe el código frontend | `suit/front/deck-front-rules/assets/rules/*.md` |
 | Qué hace cada skill y cómo se invoca | su `SKILL.md` (el catálogo ordenado está en el README) |
 | Comportamiento verificable de cada skill | `openspec/specs/` |
@@ -31,6 +32,7 @@ Cada concepto vive en un solo lugar.
 | Pieza | Mecanismo |
 | --- | --- |
 | Reglas | Una skill copia `assets/rules/*.md` a `.claude/rules/` del proyecto (con `paths:` para cargarse solo donde corresponde); manifiesto de hashes: no pisa lo editado |
+| Script `apply-rules.mjs` duplicado | Una copia en `deck-core-rules` y otra en `deck-front-rules`, a propósito: cada skill se instala sola y no depende de la otra; `tests/core-rules` verifica que sean idénticas |
 | Código de plantilla | Archivos `*.tmpl` dentro de las skills; al copiar se quita el sufijo para que ninguna herramienta del proyecto los recoja. Las librerías no: son código real en `project/libs` |
 | Librerías con código | Mini repo `project/libs/` con manifiesto `catalog/<nombre>.json` (las versiones salen de su `package.json`); una skill (`/deck-core-add`) propone las dependencias, espera la aprobación, las instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda para no copiarlos a `.claude/skills/` de cada proyecto |
 | Componentes UI | Se copia el código al proyecto (estilo shadcn); sin paquete npm |
@@ -53,8 +55,9 @@ Fuentes de origen: pickprompt, see-it-grab, rupert.
 | Componentes: `FC<Props>`, tres formas | `architecture.md` § Componentes | 2026-12-23 |
 | Contrato de caja negra y los 5 tipos de componente | `architecture.md` § Tipos de componente | 2026-12-24 |
 | Componentes de app (`components/app`, ≥2 vistas) | `architecture.md` | 2026-12-23 |
-| Ámbito de las piezas: ancestro común más bajo; componente recursivo; bloque como unidad mínima; `src/hooks/` | `architecture.md` § Ámbito | 2026-12-24 |
-| Tamaño de carpeta: aviso a 10, fallo a 20; agrupar por tema solo si son del mismo tipo | `architecture.md` § Ámbito | 2026-12-24 |
+| Ámbito de las piezas: ancestro común más bajo | `architecture-base.md` | 2026-12-24 |
+| Componente recursivo; bloque como unidad mínima; `src/hooks/` | `architecture.md` § Ámbito | 2026-12-24 |
+| Tamaño de carpeta con aviso y fallo | `architecture-base.md` | 2026-12-24 |
 | Estructura de ejemplo al inicio de `architecture.md` (anotada, un solo árbol) | `architecture.md` § Estructura de ejemplo | 2026-12-24 |
 | Vistas: carpeta con `index.tsx`; planas por defecto, por dominio solo si 2+ vistas lo comparten; pueden tener vistas hijas, máximo 4 niveles bajo `views/` | `architecture.md` § `views/` | 2026-12-24 |
 | `index` lleva código; barrel solo en `core/<recurso>/<versión>/` y colecciones de piezas independientes | `architecture.md` § Imports | 2026-12-24 |

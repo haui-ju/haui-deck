@@ -8,7 +8,13 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@lib/*": ["./src/lib/*"],
+      "@interceptors": ["./src/interceptors"],
+      "@interceptors/*": ["./src/interceptors/*"],
+      "@test/*": ["./src/__test__/*"]
+    }
   },
-  "include": ["src", "tsdown.config.ts"]
+  "include": ["src", "tsdown.config.ts", "vitest.config.ts"]
 }

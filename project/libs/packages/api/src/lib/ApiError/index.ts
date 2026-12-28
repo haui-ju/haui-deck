@@ -1,5 +1,5 @@
 import { isAxiosError, isCancel, type AxiosError } from 'axios';
-import retryAfterOf from './retryAfterOf';
+import retryAfterOf from '@lib/retryAfterOf';
 
 interface ApiErrorInit {
   message: string;

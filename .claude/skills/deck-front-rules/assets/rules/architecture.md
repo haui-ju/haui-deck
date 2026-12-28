@@ -7,6 +7,8 @@ paths:
 
 # Arquitectura del frontend
 
+Se apoya en `architecture-base.md` (ámbito, capas, `index`, tamaño de carpeta, pruebas y forma de un paquete), que instala `/deck-core-rules`. Aquí solo lo propio del frontend.
+
 ## Estructura de ejemplo
 
 Un proyecto de una app. Cada línea tiene el motivo al lado; las secciones de abajo desarrollan cada regla.
@@ -97,11 +99,7 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 | `core` | `core`, `lib`, `store` |
 | `views` | todo lo anterior y su propia carpeta |
 
-`components` (genéricos) nunca importa de `components/app`.
-
-Nadie importa por ruta relativa de otro paquete. Una `lib` se importa por su `index`, nunca un archivo interno.
-
-**El `index` lleva el código, no es solo un barrel:** `index.tsx` es el componente, `index.ts` de una lib es su clase. Solo hay `index` que reexporta (barrel) en cada carpeta de `core/` con endpoints (API pública de cada carpeta con endpoints) y en colecciones de piezas independientes (por ejemplo los validadores) y en el `src/index.ts` de un paquete publicado (su API pública, sin lógica).
+`components` (genéricos) nunca importa de `components/app`. Las reglas generales de capas están en `architecture-base.md`.
 
 ### Imports
 
@@ -143,7 +141,7 @@ Un componente de app **agrupa componentes genéricos** y añade lo propio de la 
 
 ## Ámbito: dónde vive cada pieza
 
-**Regla única:** una pieza —componente, bloque, hook, lib o store— vive en el **ancestro común más bajo** de quienes la usan. Un solo consumidor: dentro de él. Dos hermanos: en la carpeta del padre. Dos vistas: a nivel de proyecto. Nunca se acumula en una carpeta lejana «por si acaso»; así ninguna carpeta crece hasta tener cientos de archivos.
+La regla única de ámbito (ancestro común más bajo) está en `architecture-base.md`; aquí se aplica a componentes, bloques, hooks, libs y stores.
 
 ### Anatomía
 
@@ -165,9 +163,8 @@ Un componente se arma con **componentes** (si es grande) y **bloques** (piezas d
 
 Ejemplo completo en «Estructura de ejemplo», arriba.
 
-- Una pieza **sube** cuando la usa un consumidor de otra rama, y **baja** si ya solo la usa una. No se deja arriba lo que se usa abajo.
 - Un store que no es global se reinicia al desmontar su componente (`state-and-data.md`).
-- **Tamaño de carpeta:** aviso a los 10 elementos directos y fallo a los 20 (archivos y carpetas de código; no cuentan `index`, tests, `*.type.ts`, `*.keys.ts` ni `core/`). Pasarse es la señal de que hay piezas de ámbitos distintos mezcladas: se mueven a su ámbito, o se agrupan por tema si son del mismo tipo (por ejemplo `components/form/Input`, `components/feedback/Toast` al pasar de 20 genéricos). Un proyecto grande crece en profundidad (`views/<dominio>/<feature>/`), no en anchura.
+- Tamaño de carpeta: `architecture-base.md`. En front, cuando los genéricos se acumulan se agrupan por tema (`components/form/Input`, `components/feedback/Toast`) y un proyecto grande crece en profundidad (`views/<dominio>/<feature>/`).
 
 ## `core/` — espejo del backend
 

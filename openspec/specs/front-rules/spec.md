@@ -93,13 +93,6 @@ La regla SHALL definir el componente como carpeta con `index.tsx` y, opcionalmen
 - **WHEN** dos componentes hermanos necesitan el mismo bloque
 - **THEN** la regla indica subirlo como componente
 
-### Requirement: Límite de elementos por carpeta
-La regla SHALL fijar un máximo de 10 elementos directos por carpeta de código, sin contar `index`, tests, `*.type.ts`, `*.keys.ts` ni `core/`.
-
-#### Scenario: Carpeta con demasiados elementos
-- **WHEN** una carpeta tiene 11 archivos de código
-- **THEN** la regla indica agrupar por tema o mover cada pieza a su ámbito
-
 ### Requirement: Estilo de imports
 La regla de arquitectura SHALL establecer `./` para lo que vive dentro de la misma carpeta de componente y, al cruzar ámbitos, uno de 6 alias fijos por ámbito (`@core`, `@store`, `@lib`, `@hooks`, `@components`, `@views`), sin alias por vista, y prohibir `../`, con ejemplo de cada caso.
 
@@ -108,7 +101,7 @@ La regla de arquitectura SHALL establecer `./` para lo que vive dentro de la mis
 - **THEN** la regla indica `@lib/api` y no una ruta con `../`
 
 ### Requirement: Política de pruebas
-`code-quality.md` SHALL fijar que los tests viven junto al código en un `__test__/` por carpeta (no un archivo de test por archivo), que son obligatorios para mappers, libs y hooks con lógica, y que los flujos de pantalla se cubren con Playwright.
+`code-quality.md` SHALL fijar que los tests son obligatorios para mappers, libs y hooks con lógica y que los flujos de pantalla se cubren con Playwright; la ubicación de las pruebas (un `__test__/` por carpeta, no un archivo de test por archivo) SHALL estar en `architecture-base.md` y `code-quality.md` SHALL remitir a ella.
 
 #### Scenario: Ruta de la prueba de un mapper
 - **WHEN** existe `src/core/config/users/v1/list.get/input.mapper.ts`
@@ -120,13 +113,6 @@ La regla de arquitectura SHALL establecer `./` para lo que vive dentro de la mis
 #### Scenario: Respuesta del backend propio
 - **WHEN** un service consume un endpoint del backend propio
 - **THEN** la respuesta se tipa con `Output` y no se parsea con Zod
-
-### Requirement: Tamaño de carpeta con aviso y fallo
-La regla SHALL fijar un aviso a los 10 elementos directos y un fallo a los 20, y establecer que se agrupa por tema solo si son del mismo tipo.
-
-#### Scenario: Carpeta de 12 elementos
-- **WHEN** una carpeta tiene 12 elementos directos de código
-- **THEN** la regla la trata como aviso y no como fallo
 
 ### Requirement: Estructura de ejemplo al inicio
 `architecture.md` SHALL comenzar con una estructura de ejemplo anotada de un proyecto completo, con el motivo de cada carpeta o archivo clave, y SHALL ser el único árbol de ejemplo del documento.
@@ -141,13 +127,6 @@ La regla SHALL establecer que las vistas son planas por defecto y se agrupan por
 #### Scenario: Una vista suelta
 - **WHEN** un dominio tiene una sola vista
 - **THEN** la vista vive en `views/<feature>/` sin carpeta de dominio
-
-### Requirement: El index lleva código
-La regla SHALL establecer que `index` contiene el código de su componente o lib y que solo es barrel en cada carpeta de `core/` con endpoints y en colecciones de piezas independientes.
-
-#### Scenario: Lib
-- **WHEN** existe `lib/api/index.ts`
-- **THEN** contiene la clase `Api` y no solo reexportaciones
 
 ### Requirement: Esquemas de formulario
 `code-quality.md` SHALL fijar que el esquema Zod de un formulario vive en `schema.ts` junto al componente, exporta `schema` y su tipo inferido.

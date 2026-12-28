@@ -1,4 +1,4 @@
-import { isApiError } from './ApiError';
+import { isApiError } from '@lib/ApiError';
 
 const RETRY_STATUS = [429, 502, 503, 504];
 

@@ -1,5 +1,5 @@
 import type { InternalAxiosRequestConfig } from 'axios';
-import { toApiError } from '../ApiError';
+import { toApiError } from '@lib/ApiError';
 import type { HttpInterceptor } from './interceptor.type';
 
 interface LoggerOptions {

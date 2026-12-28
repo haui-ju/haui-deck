@@ -1,4 +1,4 @@
-import type { PaginationMeta } from './types';
+import type { PaginationMeta } from './pagination.type';
 
 /**
  * Arma el `PaginationMeta` de una respuesta: `totalPages`, `hasNextPage` y `hasPrevPage` se calculan desde `page`, `pageSize` y `totalItems`.

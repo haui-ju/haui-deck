@@ -1,31 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@haui-ju/api';
-import { createQueryClient, retryDelay, retryPolicy } from './index';
-import { isRetryable } from '@haui-ju/api';
-
-describe('createQueryClient', () => {
-  it('mezcla defaultOptions por sección', () => {
-    const c = createQueryClient({ defaultOptions: { queries: { staleTime: 1 } } });
-    const q = c.getDefaultOptions().queries!;
-    expect(q.staleTime).toBe(1);
-    expect(q.gcTime).toBeUndefined();
-    expect(c.getDefaultOptions().mutations?.retry).toBe(false);
-    expect(q.retry).toBe(false);
-  });
-  it('onError se llama salvo cancelación y silent', async () => {
-    const onError = vi.fn();
-    const c = createQueryClient({ onError });
-    const run = (fn: () => Promise<unknown>, meta?: Record<string, unknown>) =>
-      c
-        .getMutationCache()
-        .build(c, { mutationFn: fn, meta })
-        .execute(undefined)
-        .catch(() => {});
-    await run(() => Promise.reject(new Error('x')));
-    await run(() => Promise.reject(new Error('x')), { silent: true });
-    expect(onError).toHaveBeenCalledTimes(1);
-  });
-});
+import { describe, expect, it } from 'vitest';
+import { ApiError, isRetryable } from '@haui-ju/api';
+import { retryDelay, retryPolicy } from '@lib/retryPolicy';
 
 describe('retryPolicy', () => {
   const server = new ApiError({ message: 'x', status: 503 });

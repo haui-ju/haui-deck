@@ -10,6 +10,11 @@
       "source": "./suit/core",
       "sourceType": "local"
     },
+    "deck-core-rules": {
+      "computedHash": "d231e2a3b1ae532878f4bc89768872ee39fd2488849968c633000893fd4221e4",
+      "source": "./suit/core",
+      "sourceType": "local"
+    },
     "deck-front-domain-doc": {
       "computedHash": "51f12c27aa70d45eab472b7acae90ea14dda13907a1ccee58fbac6764490c40b",
       "source": "./suit/front",
@@ -46,7 +51,7 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "d4c16b65d475930fb494a3bfc659576328cb76a76e7d12af8b39798845e7f93e",
+      "computedHash": "cc083c78a0430f189e06e2d7e452bb23597e114f83acf7ace78e5be58340d7b0",
       "source": "./suit/front",
       "sourceType": "local"
     },

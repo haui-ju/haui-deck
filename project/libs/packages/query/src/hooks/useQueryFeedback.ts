@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { MAX_RETRIES } from './retryPolicy';
+import { MAX_RETRIES } from '@lib/retryPolicy';
 
 export type QueryPhase = 'loading' | 'retrying' | 'error' | 'empty' | 'ready';
 

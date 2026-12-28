@@ -24,7 +24,7 @@ context: |
 
   Stack: Node (ESM, no build step) for scripts, Markdown for skills and rules, node:assert tests run with `pnpm test`.
 
-  The standards themselves live only in suit/front/deck-front-rules/assets/rules/ (never restate them here, in docs or in specs).
+  The standards themselves live only in suit/front/deck-front-rules/assets/rules/ and suit/core/deck-core-rules/assets/rules/ (never restate them here, in docs or in specs).
 
   Git: the user handles all git operations (commits, branches, push, PRs). Never run them.
 

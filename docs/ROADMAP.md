@@ -131,6 +131,8 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.27 | `i18n` en dos skills | `deck-front-i18n-init` crea las plantillas (`config.ts`, `locale.map.ts`, locale base, action de Next) y `deck-front-i18n` solo hace `sync` y `generate` | ✅ |
 | F4.28 | Backend NestJS de `usage` y prueba de las skills de endpoint | `project/usage/nestjs` (NestJS con Swagger y Scalar, spec en `/openapi.json`, puerto 5197) y el core `catalogo` de `usage/react` generado con `endpoint-init` → `endpoint-doc` → `endpoint-core` → `endpoint-index`; 4 casos Playwright; corrige `endpoint-init` (alias sin acentos y el primer argumento ya no se pierde) | ✅ |
 | F4.29 | `project/react` pasa a `project/libs` | Un solo workspace de paquetes `@haui-ju/*` (`api`, `query`, `i18n`) por capacidad y no por framework; se borra el `libs` vacío; un solo workflow `publish-libs`; las apps de `usage` enlazan `../../libs/packages/*` | ✅ |
+| F4.30 | Reglas comunes (`deck-core-rules`) | Skill nueva de la suit `core` que instala `architecture-base.md`, común a cualquier proyecto TypeScript; `architecture.md` de front conserva solo lo del frontend | ✅ |
+| F4.31 | `api` y `query` según la arquitectura | Los paquetes `api` y `query` pasan de archivos sueltos en `src/` a `lib/<nombre>/index.ts`, `hooks/`, `components/`, `interceptors/`, entradas `react/` y `next/` como carpetas y un `__test__/` por carpeta | ✅ |
 
 **Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 
