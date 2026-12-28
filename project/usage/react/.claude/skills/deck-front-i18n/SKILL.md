@@ -44,12 +44,12 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 ## Init
 
 1. Pregunta los idiomas, el idioma por defecto y si el proyecto es Next.js, salvo que el usuario ya los dio.
-2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`.
+2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`. Si devuelve errores (idioma inexistente o repetido…), muéstralos, vuelve a preguntar y no escribas nada.
 3. Muestra `files` (`created` o `exists`) y `next` tal cual: instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
 4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace
 
-- No pisa archivos existentes al hacer `init` ni escribe `generated.ts` ni traduce en ese modo.
+- `init` no pisa archivos existentes ni escribe `generated.ts`.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.
