@@ -9,12 +9,39 @@ paths:
 
 Reglas de organización comunes a cualquier proyecto TypeScript: una app, un paquete publicado, un microservicio. Cada suit agrega las suyas encima (por ejemplo, un `architecture.md` de front); aquí solo vive lo que no depende de la tecnología.
 
-## Ámbito: dónde vive cada pieza
+## Estructura: cada pieza es una carpeta con lo suyo
 
-**Regla única:** una pieza (componente, hook, lib, store, servicio, módulo) vive en el **ancestro común más bajo** de quienes la usan. Un solo consumidor: dentro de él. Dos hermanos: en la carpeta del padre. Dos ramas distintas: a nivel de proyecto. Nunca se acumula en una carpeta lejana «por si acaso».
+Una **pieza** (módulo, componente, servicio, lib, endpoint) es una carpeta con un `index` que lleva su código. Lo que solo ella usa vive **dentro**, en subcarpetas con nombre fijo por tipo (cada suit define cuáles); lo que no tiene partes propias es un archivo.
 
-- Una pieza **sube** cuando la usa un consumidor de otra rama, y **baja** si ya solo la usa una. No se deja arriba lo que se usa abajo.
-- Una pieza con partes propias (hooks, libs, store) las lleva en su carpeta; el padre no las conoce.
+```
+<pieza>/
+  index.ts          el código de la pieza (o su API pública si es una colección)
+  lib/              funciones puras, solo de esta pieza
+  <tipo>/           otras partes propias, con el nombre del tipo (las define cada suit)
+  <hijas>/          piezas hijas, con esta misma estructura (recursivo)
+  __test__/         pruebas de esta carpeta
+  *.type.ts         tipos
+```
+
+- **Sin partes propias → archivo** (`format.ts`, `Stock.tsx`). Cuando aparece la primera parte propia (una lib, un test) pasa a **carpeta con `index`**; los imports no cambian.
+- **Recursivo:** una pieza hija es otra pieza, con las mismas carpetas. No hay una estructura distinta por profundidad.
+- **El nombre de la carpeta dice el tipo**, no el tema: `lib/`, `__test__/`; un tema se agrupa dentro de la pieza que lo posee.
+
+## Ámbitos: dónde vive cada pieza
+
+**Regla única:** una pieza vive en el **ancestro común más bajo** de quienes la usan. Un solo consumidor: dentro de él. Dos hermanos: en la carpeta del padre. Dos ramas distintas: a nivel de proyecto. Nunca se acumula en una carpeta lejana «por si acaso».
+
+| Ámbito (de menor a mayor) | Dónde vive | Quién la usa |
+| --- | --- | --- |
+| Pieza | dentro de su carpeta (`<pieza>/lib/`) | solo esa pieza |
+| Grupo de piezas hermanas | en la carpeta del padre común (`<padre>/lib/`, `<padre>/common/`) | 2+ hijas del mismo padre |
+| Feature o dominio | la carpeta de la feature, con su propia estructura | todas las piezas de esa feature |
+| Proyecto | raíz de `src/` (`src/lib/` y las demás carpetas de tipo) | 2+ features distintas |
+| Monorepo | un paquete en `packages/<nombre>` | 2+ apps |
+
+- Una pieza **sube** de ámbito en cuanto la usa un consumidor de otra rama, y **baja** si ya solo la usa una. No se deja arriba lo que se usa abajo, ni abajo lo que se usa arriba.
+- Subir es mover la carpeta (y actualizar imports); su contenido no cambia, porque ya era una pieza completa.
+- Una pieza con partes propias las lleva en su carpeta; el padre no las conoce.
 
 ## Capas
 
@@ -47,9 +74,7 @@ packages/<nombre>/src/
     isRetryable/
       index.ts                  una lib por carpeta: el index lleva el código
       __test__/isRetryable.test.ts
-  hooks/useThing.ts             hooks (si el paquete los trae)
-  components/Provider/index.tsx
-  store/                        estado propio
+  <tipo>/                       otras carpetas de tipo que defina la suit
   interceptors/                 colección de piezas independientes
     createAuth.ts               un archivo por pieza
     index.ts                    barrel de la colección
