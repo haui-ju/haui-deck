@@ -80,6 +80,20 @@ type RegisteredScopes = Register extends { scopes: infer S } ? S : never;
 
 export type Messages = [RegisteredScopes] extends [never] ? Dictionary : Flat<RegisteredScopes>;
 
+export type ScopeName<S = RegisteredScopes> = [S] extends [never]
+  ? string
+  : (keyof S & string) | '';
+
+export type ScopeMessages<P extends string, S = RegisteredScopes> = [S] extends [never]
+  ? Dictionary
+  : P extends keyof S
+    ? S[P] extends Dictionary
+      ? S[P]
+      : never
+    : P extends ''
+      ? Record<never, never>
+      : never;
+
 export type ScopeDictionaries = { readonly [scope: string]: Dictionary };
 
 export type ScopeLoaders = {

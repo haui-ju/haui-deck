@@ -12,6 +12,8 @@ export type {
   Persist,
   PlainTranslator,
   Register,
+  ScopeMessages,
+  ScopeName,
   Translation,
   Translator,
 } from './lib/i18n/i18n.type';

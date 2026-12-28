@@ -132,3 +132,14 @@ describe('getT', () => {
     expect(typeof t.rich).toBe('function');
   });
 });
+
+describe('getT con ámbito', () => {
+  it('resuelve la clave relativa al ámbito y sin ámbito la completa', async () => {
+    jar.cookie = undefined;
+    jar.language = null;
+    const config = make({ detect: false });
+    const scoped = (await getT(config, 'products')) as unknown as (key: string) => string;
+    const full = (await getT(config)) as unknown as (key: string) => string;
+    expect(scoped('title')).toBe(full('products.title'));
+  });
+});

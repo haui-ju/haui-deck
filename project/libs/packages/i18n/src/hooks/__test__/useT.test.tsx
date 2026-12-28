@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import I18nProvider from '@components/I18nProvider';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
+import type { Translator } from '@lib/i18n';
 import { createI18n } from '@lib/i18n/createI18n';
 import { loadScopes } from '@lib/loadScopes';
 
@@ -31,7 +32,7 @@ const make = async () => {
   return i18n;
 };
 
-type T = ReturnType<typeof useT<typeof es>>;
+type T = Translator<typeof es>;
 
 const Probe = ({ render }: { render: (t: T) => unknown }) => (
   <div>{render(useT<typeof es>()) as never}</div>

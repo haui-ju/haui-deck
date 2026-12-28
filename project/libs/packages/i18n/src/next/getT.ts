@@ -1,21 +1,32 @@
-import type { Config, Dictionary, Messages, Translator } from '@lib/i18n';
+import type { Config, Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
 import { richTranslator } from '@lib/richTranslator';
+import { scopedTranslator } from '@lib/scopedTranslator';
 import { loadI18n } from './loadI18n';
+
+interface GetT {
+  <P extends ScopeName = ''>(
+    config: Config,
+    scope?: P | null
+  ): Promise<Translator<ScopeMessages<P>>>;
+  <D extends Dictionary = Messages>(config: Config): Promise<Translator<D>>;
+}
 
 /**
  * Función de traducción para server components: mismas claves y tipos que `useT`, pero `async` porque un server component no puede usar hooks.
  *
- * Comparte el resultado de `loadI18n` de la misma petición.
+ * Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
  *
  * @param config - `Config`. La misma que se pasa a `loadI18n`.
+ * @param scope - `ScopeName | null`. Opcional: el ámbito (la ruta de la vista con puntos). Vacío, `null` o `undefined`: el raíz.
+ * @returns `Promise<Translator>`. `t` y `t.rich` del idioma de la petición.
  *
  * @example
- * const t = await getT(i18nConfig);
- * <h1>{t('products.header.title')}</h1>
+ * const t = await getT(i18nConfig, 'products');
+ * <h1>{t('header.title')}</h1>
  */
-export const getT = async <D extends Dictionary = Messages>(
-  config: Config
-): Promise<Translator<D>> => {
+export const getT: GetT = async (config: Config, scope?: string | null) => {
   const { dictionary } = await loadI18n(config);
-  return richTranslator(dictionary as D);
+  const full = richTranslator(dictionary);
+  if (!scope) return full as never;
+  return scopedTranslator(full, scope) as never;
 };

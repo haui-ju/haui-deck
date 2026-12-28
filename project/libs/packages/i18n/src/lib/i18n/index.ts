@@ -174,6 +174,8 @@ export type {
   PlainTranslator,
   Register,
   Save,
+  ScopeMessages,
+  ScopeName,
   Translation,
   Translator,
 } from './i18n.type';
