@@ -3,6 +3,9 @@
  * Mantiene los diccionarios i18n a partir del idioma por defecto. i18n se activa con <src>/i18n/config.ts:
  * de ahí se leen `locales` y `defaultLocale` (solo literales).
  *
+ *   init [--locales es,en] [--default es] [--next]
+ *                      crea config.ts, locale.map.ts y <src>/i18n-app/<default>.locale.ts sin pisar nada
+ *                      (con --next también actions/saveLocale.ts); corre antes de validar el config
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `unverified`: existen pero no están en el lock), el estado de generated.ts y los idiomas huérfanos
@@ -85,7 +88,7 @@ export function validateConfig(root) {
   const src = srcOf(root);
   const file = path.join(root, src, CONFIG_TS);
   const rel = `${src}/${CONFIG_TS}`;
-  if (!fs.existsSync(file)) return { errors: [`${rel} no existe: i18n se activa con ese archivo (ejecuta /deck-front-i18n-init)`] };
+  if (!fs.existsSync(file)) return { errors: [`${rel} no existe: i18n se activa con ese archivo (ejecuta /deck-front-i18n init)`] };
   const { locales, defaultLocale } = readLiterals(fs.readFileSync(file, "utf8"));
   const errors = [];
   if (!locales) errors.push(`${rel}: locales debe ser una lista de textos literales (p. ej. ['es', 'en'] as const)`);
@@ -376,9 +379,113 @@ export function adopt(root, config) {
   return { ok: true, adopted };
 }
 
+const viteTemplate = (config) => `import { createI18n } from '@haui-ju/i18n';
+import { loaders } from './generated';
+
+export const i18n = createI18n({
+  locales: [${config.locales.map(quote).join(", ")}] as const,
+  defaultLocale: ${quote(config.main)},
+  loaders,
+  resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
+  persist: {
+    storage: 'cookie',
+    save: async () => {}, // TODO: guardar el idioma en tu backend
+  },
+});
+`;
+
+const nextTemplate = (config) => `import type { Config } from '@haui-ju/i18n';
+import { saveLocale } from './actions/saveLocale';
+import { loaders } from './generated';
+
+export const i18nConfig = {
+  locales: [${config.locales.map(quote).join(", ")}] as const,
+  defaultLocale: ${quote(config.main)},
+  loaders,
+  resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
+  persist: { storage: 'cookie', save: saveLocale },
+} as const satisfies Config;
+`;
+
+const configTemplate = (config, next) => (next ? nextTemplate(config) : viteTemplate(config));
+
+const ACTION_TEMPLATE = `'use server';
+
+export async function saveLocale(locale: string) {
+  // TODO: guardar el idioma en tu backend
+  void locale;
+}
+`;
+
+const label = (code) => {
+  const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+const mapTemplate = (config) => `import type { Locale } from '@haui-ju/i18n';
+
+interface LocaleInfo {
+  label: string;
+}
+
+const LOCALE_MAP: Record<Locale, LocaleInfo> = {
+${config.locales.map((code) => `  ${propName(code)}: { label: ${quote(label(code))} },`).join("\n")}
+};
+
+export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });
+
+export const mapLocales = (locales: readonly Locale[]) => locales.map(mapLocale);
+`;
+
+export function init(root, config, next) {
+  const files = {
+    [`${config.src}/i18n/config.ts`]: configTemplate(config, next),
+    [`${config.src}/i18n/locale.map.ts`]: mapTemplate(config),
+    [`${config.src}/${APP_DIR}/${config.main}.locale.ts`]: "export default {} as const;\n",
+    ...(next ? { [`${config.src}/i18n/actions/saveLocale.ts`]: ACTION_TEMPLATE } : {}),
+  };
+  const result = {};
+  for (const [rel, text] of Object.entries(files)) {
+    const file = path.join(root, rel);
+    if (fs.existsSync(file)) {
+      result[rel] = "exists";
+      continue;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, "utf8");
+    result[rel] = "created";
+  }
+  return {
+    files: result,
+    next: [
+      "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
+      `Declara los alias @i18n/* → ${config.src}/i18n/* y @i18n-app/* → ${config.src}/${APP_DIR}/* en tsconfig y en el bundler`,
+      "Ejecuta /deck-front-i18n (sync) para escribir generated.ts y traducir",
+    ],
+  };
+}
+
+function option(args, name) {
+  const at = args.indexOf(name);
+  return at === -1 ? null : (args[at + 1] ?? null);
+}
+
+function runInit(root, args) {
+  const paths = requireApprovedPaths(root);
+  const locales = (option(args, "--locales") ?? "es,en").split(",").map((l) => l.trim());
+  const main = option(args, "--default") ?? locales[0];
+  const errors = validateLocales(locales, main, "--");
+  if (errors.length) {
+    console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
+    process.exit(1);
+  }
+  console.log(JSON.stringify(init(root, { locales, main, src: paths.src }, args.includes("--next")), null, 2));
+}
+
 function main(argv) {
   const [command, ...rest] = argv;
   const root = resolveRoot();
+  if (command === "init") return runInit(root, rest);
   const { errors, locales, main: mainLocale, src } = validateConfig(root);
   if (errors.length) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
@@ -404,7 +511,7 @@ function main(argv) {
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | generate | adopt | apply <archivo.json>");
+  console.error("Uso: i18n.mjs check | status | generate | adopt | apply <archivo.json> | init [--locales es,en] [--default es] [--next]");
   process.exit(1);
 }
 

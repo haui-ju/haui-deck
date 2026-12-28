@@ -9,7 +9,6 @@ import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
-const INIT = path.join(repo, "suit/front/deck-front-i18n-init/scripts/init.mjs");
 const SCOPE = "src/views/products/i18n";
 const configTs = ({ locales, main }) =>
   `import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: [${locales.map((l) => `'${l}'`).join(", ")}] as const,\n  defaultLocale: '${main}',\n  loaders,\n});\n`;
@@ -33,7 +32,7 @@ const write = (root, rel, body) => {
 };
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const run = (root, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
-const runInit = (root, ...args) => spawnSync("node", [INIT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
+const runInit = (root, ...args) => run(root, "init", ...args);
 const json = (result) => JSON.parse(result.stdout || result.stderr);
 const applyJson = (root, data) => {
   const file = path.join(root, "translations.json");
@@ -78,7 +77,7 @@ test("config inválido: repetidos, defaultLocale fuera de locales, región inexi
   assert.match(json(run(project({ locales: ["es", "es"], main: "es" }), "check")).errors.join(" "), /repetido/);
   assert.match(json(run(project({ locales: ["es", "en"], main: "fr" }), "check")).errors.join(" "), /defaultLocale/);
   assert.match(json(run(project({ locales: ["es", "en-ZZ"], main: "es" }), "check")).errors.join(" "), /región/);
-  assert.match(json(run(project(null), "check")).errors.join(" "), /config\.ts no existe.*deck-front-i18n-init/);
+  assert.match(json(run(project(null), "check")).errors.join(" "), /config\.ts no existe.*deck-front-i18n init/);
 });
 
 test("locales y defaultLocale deben ser literales", () => {
