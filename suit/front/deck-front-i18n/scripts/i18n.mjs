@@ -5,7 +5,9 @@
  *
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
- *                      traducciones con valores perdidos), el estado de generated.ts y los idiomas huérfanos
+ *                      traducciones con valores perdidos, `unverified`: existen pero no están en el lock), el estado de generated.ts y los idiomas huérfanos
+ *   adopt              crea en el lock las claves `unverified` (traducciones que existen pero que no se pueden verificar)
+ *                      sin traducir ni tocar los idiomas; un cambio posterior del principal sale como conflicto
  *   generate           regenera <src>/i18n/generated.ts (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
@@ -174,6 +176,22 @@ export function shapeErrors(key, mainValue, value) {
 
 const lockPath = (root) => path.join(root, ".haui-deck", "i18n.lock.json");
 
+export function lockText(lock) {
+  const scopes = Object.keys(lock).sort().map((scope) => {
+    const locales = Object.keys(lock[scope]).sort().map((locale) => {
+      const rows = Object.entries(lock[scope][locale]).map(([key, entry]) => `      ${JSON.stringify(key)}: ${JSON.stringify(entry)}`);
+      return `    ${JSON.stringify(locale)}: ${rows.length ? `{\n${rows.join(",\n")}\n    }` : "{}"}`;
+    });
+    return `  ${JSON.stringify(scope)}: ${locales.length ? `{\n${locales.join(",\n")}\n  }` : "{}"}`;
+  });
+  return scopes.length ? `{\n${scopes.join(",\n")}\n}\n` : "{}\n";
+}
+
+function writeLock(root, lock) {
+  fs.mkdirSync(path.dirname(lockPath(root)), { recursive: true });
+  fs.writeFileSync(lockPath(root), lockText(lock), "utf8");
+}
+
 function readLock(root) {
   try {
     return JSON.parse(fs.readFileSync(lockPath(root), "utf8"));
@@ -192,7 +210,7 @@ export function status(root, config) {
       const file = path.join(dir, `${locale}.locale.ts`);
       const current = fs.existsSync(file) ? readLocaleFile(file) : {};
       const entries = lock[scope]?.[locale] ?? {};
-      const item = { scope, locale, pending: {}, removed: [], conflicts: [], edited: [], invalid: [] };
+      const item = { scope, locale, pending: {}, unverified: {}, removed: [], conflicts: [], edited: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
         const entry = entries[key];
         const cur = current[key];
@@ -202,6 +220,7 @@ export function status(root, config) {
           else item.conflicts.push(key);
         } else if (entry && entry.out !== null && hash(cur) !== entry.out) item.edited.push(key);
         else if (!entry && shapeErrors(key, value, cur).length) item.pending[key] = value;
+        else if (!entry) item.unverified[key] = value;
         const checked = cur !== undefined && !(key in item.pending) && !item.conflicts.includes(key);
         if (checked && shapeErrors(key, value, cur).length) item.invalid.push(key);
       }
@@ -332,10 +351,29 @@ export function apply(root, config, translations) {
   for (const scope of Object.keys(lock)) {
     if (!fs.existsSync(path.join(root, scope, `${config.main}.locale.ts`))) delete lock[scope];
   }
-  fs.mkdirSync(path.dirname(lockPath(root)), { recursive: true });
-  fs.writeFileSync(lockPath(root), `${JSON.stringify(lock, null, 2)}\n`, "utf8");
+  writeLock(root, lock);
   written.push(...writeGenerated(root, config));
   return { ok: true, written };
+}
+
+export function adopt(root, config) {
+  const lock = readLock(root);
+  const adopted = [];
+  for (const item of status(root, config)) {
+    const keys = Object.keys(item.unverified);
+    if (!keys.length) continue;
+    const mainDict = readLocaleFile(path.join(root, item.scope, `${config.main}.locale.ts`));
+    const entries = lock[item.scope]?.[item.locale] ?? {};
+    const next = {};
+    for (const [key, value] of Object.entries(mainDict)) {
+      if (key in item.unverified) next[key] = { src: hash(value), out: null };
+      else if (entries[key]) next[key] = entries[key];
+    }
+    (lock[item.scope] ??= {})[item.locale] = next;
+    adopted.push({ scope: item.scope, locale: item.locale, keys });
+  }
+  if (adopted.length) writeLock(root, lock);
+  return { ok: true, adopted };
 }
 
 function main(argv) {
@@ -349,22 +387,24 @@ function main(argv) {
   const config = { locales, main: mainLocale, src };
   if (command === "check") {
     const items = status(root, config);
-    const outOfDate = items.filter((i) => Object.keys(i.pending).length || i.removed.length || i.conflicts.length || i.invalid.length);
+    const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.unverified).length || i.removed.length || i.conflicts.length || i.invalid.length);
     const { generated, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
+    const unverified = items.filter((i) => Object.keys(i.unverified).length).map((i) => ({ scope: i.scope, locale: i.locale, keys: Object.keys(i.unverified) }));
     const failing = outOfDate.length || generated !== "ok";
-    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, orphans }, null, 2));
+    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, unverified, generated, orphans }, null, 2));
     process.exit(failing ? 1 : 0);
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
-  if (["generate", "apply"].includes(command)) requireApprovedPaths(root);
+  if (["generate", "apply", "adopt"].includes(command)) requireApprovedPaths(root);
+  if (command === "adopt") return console.log(JSON.stringify(adopt(root, config), null, 2));
   if (command === "generate") return console.log(JSON.stringify({ written: writeGenerated(root, config) }, null, 2));
   if (command === "apply") {
     const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | generate | apply <archivo.json>");
+  console.error("Uso: i18n.mjs check | status | generate | adopt | apply <archivo.json>");
   process.exit(1);
 }
 

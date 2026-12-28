@@ -91,10 +91,10 @@ test("locales y defaultLocale deben ser literales", () => {
   assert.equal(json(run(root, "check")).errors, undefined);
 });
 
-test("con las rutas sin aprobar, init/generate se niegan y check/status siguen; paths.src manda", () => {
+test("con las rutas sin aprobar, init/generate/adopt se niegan y check/status siguen; paths.src manda", () => {
   const blocked = project();
   fs.writeFileSync(path.join(blocked, ".haui-deck/config.yaml"), configYaml({}, {}, false));
-  for (const result of [run(blocked, "generate"), runInit(blocked)]) {
+  for (const result of [run(blocked, "generate"), run(blocked, "adopt"), runInit(blocked)]) {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /deck-core-init approve/);
   }
@@ -307,6 +307,99 @@ test("una corrección a mano que pierde un {valor} se reporta como invalid y che
 test("un idioma que no es el principal ni está en el config se rechaza", () => {
   const root = synced();
   assert.match(json(applyJson(root, { [SCOPE]: { fr: EN } })).errors.join(" "), /"fr" no es un idioma a generar/);
+});
+
+const LOCK = ".haui-deck/i18n.lock.json";
+
+function withoutLock() {
+  const root = synced();
+  fs.rmSync(path.join(root, LOCK));
+  return root;
+}
+
+test("sin lock, lo que ya existe en el idioma generado sale como unverified y check falla", () => {
+  const root = withoutLock();
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(Object.keys(item.unverified), ["title", "welcome", "items"]);
+  assert.equal(item.unverified.title, "Productos");
+  assert.deepEqual(item.pending, {});
+  const check = run(root, "check");
+  assert.equal(check.status, 1);
+  assert.deepEqual(json(check).unverified, [{ scope: SCOPE, locale: "en", keys: ["title", "welcome", "items"] }]);
+});
+
+test("con lock, un cambio del principal es pending y no unverified", () => {
+  const root = synced();
+  write(root, `${SCOPE}/es.locale.ts`, MAIN.replace("'Productos'", "'Catálogo'"));
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(Object.keys(item.pending), ["title"]);
+  assert.deepEqual(item.unverified, {});
+});
+
+test("clonar no cambia nada: el hash es del valor, no de los bytes ni del formato", () => {
+  const root = synced();
+  const es = path.join(root, SCOPE, "es.locale.ts");
+  fs.writeFileSync(es, fs.readFileSync(es, "utf8").replaceAll("\n", "\r\n").replaceAll("  ", "\t"));
+  const future = new Date(Date.now() + 86400000);
+  fs.utimesSync(es, future, future);
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual([item.pending, item.unverified], [{}, {}]);
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("la fuente es defaultLocale: con pt como principal es y en salen de pt.locale.ts", () => {
+  const root = project({ locales: ["pt", "es", "en"], main: "pt" });
+  write(root, `${SCOPE}/pt.locale.ts`, "export default {\n  title: 'Produtos',\n} as const;\n");
+  write(root, `${SCOPE}/es.locale.ts`, "export default {\n  title: 'Nunca se lee',\n} as const;\n");
+  const items = json(run(root, "status")).items;
+  assert.deepEqual(items.map((i) => i.locale), ["es", "en"]);
+  assert.equal(items[1].pending.title, "Produtos");
+  assert.equal(items[0].unverified.title, "Produtos");
+});
+
+test("adopt crea el lock sin tocar los idiomas y un cambio posterior es conflicto", () => {
+  const root = withoutLock();
+  const en = read(root, `${SCOPE}/en.locale.ts`);
+  const result = run(root, "adopt");
+  assert.equal(result.status, 0);
+  assert.deepEqual(json(result).adopted, [{ scope: SCOPE, locale: "en", keys: ["title", "welcome", "items"] }]);
+  assert.equal(read(root, `${SCOPE}/en.locale.ts`), en);
+  assert.equal(JSON.parse(read(root, LOCK))[SCOPE].en.title.out, null);
+  assert.equal(run(root, "check").status, 0);
+  write(root, `${SCOPE}/es.locale.ts`, MAIN.replace("'Productos'", "'Catálogo'"));
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(item.conflicts, ["title"]);
+  assert.deepEqual(item.pending, {});
+});
+
+test("adopt no hace nada ni reescribe el lock si no hay unverified", () => {
+  const root = synced();
+  const lock = read(root, LOCK);
+  const result = run(root, "adopt");
+  assert.equal(result.status, 0);
+  assert.deepEqual(json(result).adopted, []);
+  assert.equal(read(root, LOCK), lock);
+});
+
+test("retraducir lo unverified con apply deja su entrada en el lock", () => {
+  const root = withoutLock();
+  assert.equal(applyJson(root, { [SCOPE]: { en: { ...EN, title: "Items" } } }).status, 0);
+  assert.match(read(root, `${SCOPE}/en.locale.ts`), /title: 'Items'/);
+  assert.notEqual(JSON.parse(read(root, LOCK))[SCOPE].en.title.out, null);
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("el lock se escribe igual cada vez, con una entrada por línea y los ámbitos ordenados", () => {
+  const root = synced();
+  write(root, "src/views/billing/i18n/es.locale.ts", "export default {\n  total: 'Total',\n} as const;\n");
+  assert.equal(applyJson(root, { [SCOPE]: { en: {} }, "src/views/billing/i18n": { en: { total: "Total" } } }).status, 0);
+  const first = read(root, LOCK);
+  assert.equal(applyJson(root, { [SCOPE]: { en: {} } }).status, 0);
+  assert.equal(read(root, LOCK), first);
+  const rows = first.split("\n").filter((line) => line.includes('"src"'));
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((line) => line.trim().startsWith('"') && line.trim().endsWith("}") || line.trim().endsWith("},")));
+  assert.deepEqual(Object.keys(JSON.parse(first)), ["src/views/billing/i18n", SCOPE]);
 });
 
 if (!process.exitCode) console.log("\nAll tests passed");
