@@ -154,6 +154,8 @@ Un componente se arma con **componentes** (si es grande) y **bloques** (piezas d
 
 ### Escalera de ámbitos
 
+Es la escalera de `architecture-base.md` con nombres de front: proyecto = proyecto; vista = feature; componente = pieza y grupo de hermanas; bloque = pieza mínima. Si discrepan, manda la base.
+
 | Ámbito | Dónde | Lo usan |
 | --- | --- | --- |
 | Proyecto | `src/hooks/`, `src/lib/`, `src/store/` | 2 o más vistas |
