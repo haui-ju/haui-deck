@@ -8,10 +8,10 @@ import getProducts from './service';
  *
  * @param output - `ProductsOutput`. Página, tamaño y estado (opcionales).
  *
- * @returns `UseQueryOptions`. Para `useQuery` o `prefetchQuery`.
+ * @returns `UseQueryOptions`. Para `useQuery` o `queryClient.query`.
  *
  * @example
- * queryClient.prefetchQuery(productsOptions({ page: 1 }));
+ * queryClient.query(productsOptions({ page: 1 })).catch(noop);
  */
 const productsOptions = (output: ProductsOutput = {}) =>
   queryOptions({

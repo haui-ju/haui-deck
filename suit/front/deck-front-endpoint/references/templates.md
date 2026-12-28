@@ -81,6 +81,16 @@ const fetcher = (companyId: number | undefined) => {
   return ({ signal }: { signal: AbortSignal }) => getPlants({ companyId }, signal);
 };
 
+/**
+ * Key y función de las plantas de una empresa. Sin `companyId` no consulta.
+ *
+ * @param companyId - `number | undefined`. La empresa, si ya se conoce.
+ *
+ * @returns `UseQueryOptions`. Para `useQuery` o `queryClient.query`.
+ *
+ * @example
+ * await queryClient.query(plantsOptions(companyId)).catch(noop);
+ */
 const plantsOptions = (companyId?: number) =>
   queryOptions({ queryKey: PLANTS_KEYS.byCompany(companyId), queryFn: fetcher(companyId) });
 

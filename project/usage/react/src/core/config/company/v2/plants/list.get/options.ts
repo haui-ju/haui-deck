@@ -12,10 +12,10 @@ const fetcher = (companyId: number | undefined) => {
  *
  * @param companyId - `number | undefined`. La empresa, si ya se conoce.
  *
- * @returns `UseQueryOptions`. Para `useQuery` o `prefetchQuery`.
+ * @returns `UseQueryOptions`. Para `useQuery` o `queryClient.query`.
  *
  * @example
- * queryClient.prefetchQuery(plantsOptions(companyId));
+ * queryClient.query(plantsOptions(companyId)).catch(noop);
  */
 const plantsOptions = (companyId?: number) =>
   queryOptions({ queryKey: PLANTS_KEYS.byCompany(companyId), queryFn: fetcher(companyId) });

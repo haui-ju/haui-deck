@@ -12,10 +12,10 @@ const fetcher = (id: string | undefined) => {
  *
  * @param id - `string | undefined`. El producto, si ya se conoce.
  *
- * @returns `UseQueryOptions`. Para `useQuery` o `prefetchQuery`.
+ * @returns `UseQueryOptions`. Para `useQuery` o `queryClient.query`.
  *
  * @example
- * queryClient.prefetchQuery(productOptions(id));
+ * queryClient.query(productOptions(id)).catch(noop);
  */
 const productOptions = (id?: string) =>
   queryOptions({ queryKey: PRODUCTS_KEYS.detail(id), queryFn: fetcher(id) });

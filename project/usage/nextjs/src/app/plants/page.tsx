@@ -1,5 +1,5 @@
 import { getQueryClient } from '@haui-ju/query/next';
-import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
+import { dehydrate, HydrationBoundary, noop } from '@tanstack/react-query';
 import { plantsOptions } from '@core/config/company/v2/plants';
 import PlantsView from '@views/plants';
 
@@ -11,7 +11,7 @@ import PlantsView from '@views/plants';
  */
 const Page = async () => {
   const queryClient = getQueryClient();
-  await queryClient.prefetchQuery(plantsOptions(1));
+  await queryClient.query(plantsOptions(1)).catch(noop);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

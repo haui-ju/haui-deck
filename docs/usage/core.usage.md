@@ -846,7 +846,7 @@ El mismo `QueryProvider` (`'use client'`) sirve en Vite y aquí: crea su `QueryC
 `src/app/company/[companyId]/plants/page.tsx` (precarga en el servidor, con las **mismas options** que usa el hook)
 
 ```tsx
-import { HydrationBoundary, dehydrate } from '@tanstack/react-query';
+import { HydrationBoundary, dehydrate, noop } from '@tanstack/react-query';
 import { plantsOptions } from '@core/config/company/v2/plants';
 import { getQueryClient } from '@haui-ju/query/next';
 import PlantsView from '@views/plants';
@@ -854,7 +854,7 @@ import PlantsView from '@views/plants';
 const Page = async ({ params }: { params: Promise<{ companyId: string }> }) => {
   const companyId = Number((await params).companyId);
   const queryClient = getQueryClient();
-  await queryClient.prefetchQuery(plantsOptions(companyId));
+  await queryClient.query(plantsOptions(companyId)).catch(noop);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
@@ -870,11 +870,11 @@ export default Page;
 
 **Si el backend falla o tarda**
 
-- `prefetchQuery` no lanza el error: la consulta queda en `error` en el servidor, `dehydrate` no la envía y el navegador la pide de nuevo (con sus reintentos y las fases `loading`, `retrying` y `error` de `useQueryFeedback`). En el servidor las consultas no reintentan (`createQueryClient` pone `retry: false` ahí), así que un backend caído no bloquea la página ~15 s: reintenta el navegador, donde el usuario ya ve algo.
+- `queryClient.query(...).catch(noop)` no lanza el error (reemplaza a `prefetchQuery`, deprecado): la consulta queda en `error` en el servidor, `dehydrate` no la envía y el navegador la pide de nuevo (con sus reintentos y las fases `loading`, `retrying` y `error` de `useQueryFeedback`). En el servidor las consultas no reintentan (`createQueryClient` pone `retry: false` ahí), así que un backend caído no bloquea la página ~15 s: reintenta el navegador, donde el usuario ya ve algo.
 - Un backend que se cuelga bloquea la página hasta el `timeout` de axios (60 s): con `await` la página no sale hasta entonces.
-- Para lo secundario, `prefetchQuery` sin `await`: el HTML sale ya y, como `dehydrate` incluye las `pending`, el navegador espera la consulta en curso (fase `loading` o `retrying`).
+- Para lo secundario, la misma llamada sin `await`: el HTML sale ya y, como `dehydrate` incluye las `pending`, el navegador espera la consulta en curso (fase `loading` o `retrying`).
 - Un `timeout` corto solo en el servidor (`config: { timeout: 3000 }`) hace fallar rápido, y el navegador reintenta.
-- `fetchQuery` en vez de `prefetchQuery` lanza el error y lo recoge el `error.tsx` de Next; sirve cuando sin esos datos la página no tiene sentido.
+- `queryClient.query(...)` sin `.catch(noop)` (reemplaza a `fetchQuery`, deprecado) lanza el error y lo recoge el `error.tsx` de Next; sirve cuando sin esos datos la página no tiene sentido.
 
 | Dato | Estrategia |
 | --- | --- |

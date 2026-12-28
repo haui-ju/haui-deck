@@ -32,4 +32,5 @@ const submit = () => {
 ```
 
 - **`QueryClient` de `@haui-ju/query`** (`createQueryClient`): reintenta solo en el navegador (máximo 5, solo errores reintentables) y nunca en el servidor ni en mutaciones; la vista lee la fase con `useQueryFeedback`.
+- **Precarga en el servidor (Next):** `await getQueryClient().query(options).catch(noop)` con las mismas `options` que usa el hook, y `HydrationBoundary` con `dehydrate`. `query` sin `.catch(noop)` lanza el error (para datos sin los que la página no tiene sentido). `prefetchQuery`, `fetchQuery` y `ensureQueryData` están deprecados: no se usan.
 - Acceso HTTP solo desde los `service.ts` de `core/`; las vistas nunca llaman a `axios`/`fetch`.
