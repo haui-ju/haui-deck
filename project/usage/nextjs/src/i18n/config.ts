@@ -1,4 +1,4 @@
-import type { Config } from '@haui-ju/i18n';
+import type { NextConfig } from '@haui-ju/i18n/next';
 import { getMe } from '@lib/fakeBackend';
 import { saveLocale } from './actions/saveLocale';
 import { loaders } from './generated';
@@ -8,5 +8,5 @@ export const i18nConfig = {
   defaultLocale: 'es',
   loaders,
   resolve: async () => {},
-  persist: { storage: { type: 'localStorage' }, save: () => {} },
-} as const satisfies Config;
+  persist: { storage: { type: 'cookie', maxAge: 20 }, save: saveLocale },
+} as const satisfies NextConfig;

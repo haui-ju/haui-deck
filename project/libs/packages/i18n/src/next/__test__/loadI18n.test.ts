@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '@lib/i18n';
+import type { NextConfig } from '../next.type';
 import { getT } from '../getT';
 import { loadI18n } from '../loadI18n';
 
@@ -21,13 +22,14 @@ vi.mock('next/headers', () => ({
 const es = { products: { title: 'Productos' } };
 const en = { 'products.title': 'Products' };
 
-const make = (extra: Partial<Config> = {}): Config => ({
-  locales: ['es', 'en'],
-  defaultLocale: 'es',
-  loaders: { es, en: async () => en } as Config['loaders'],
-  persist: { storage: 'cookie', save: async () => undefined },
-  ...extra,
-});
+const make = (extra: Partial<Config> = {}) =>
+  ({
+    locales: ['es', 'en'],
+    defaultLocale: 'es',
+    loaders: { es, en: async () => en } as Config['loaders'],
+    persist: { storage: 'cookie', save: async () => undefined },
+    ...extra,
+  }) as NextConfig;
 
 describe('loadI18n', () => {
   beforeEach(() => {

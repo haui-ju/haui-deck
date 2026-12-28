@@ -1,12 +1,13 @@
-import type { Config, Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
+import type { Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
 import { richTranslator } from '@lib/richTranslator';
 import { scopedTranslator } from '@lib/scopedTranslator';
 import { loadI18n } from './loadI18n';
+import type { NextConfig } from './next.type';
 
 interface GetT {
-  <P extends ScopeName>(config: Config, scope: P): Promise<Translator<ScopeMessages<P>>>;
-  (config: Config, scope?: null): Promise<Translator<ScopeMessages<''>>>;
-  <D extends Dictionary = Messages>(config: Config): Promise<Translator<D>>;
+  <P extends ScopeName>(config: NextConfig, scope: P): Promise<Translator<ScopeMessages<P>>>;
+  (config: NextConfig, scope?: null): Promise<Translator<ScopeMessages<''>>>;
+  <D extends Dictionary = Messages>(config: NextConfig): Promise<Translator<D>>;
 }
 
 /**
@@ -14,7 +15,7 @@ interface GetT {
  *
  * Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
  *
- * @param config - `Config`. La misma que se pasa a `loadI18n`.
+ * @param config - `NextConfig`. La misma que se pasa a `loadI18n`.
  * @param scope - `ScopeName | null`. Opcional: el ámbito (la ruta de la vista con puntos). Vacío, `null` o `undefined`: el raíz.
  * @returns `Promise<Translator>`. `t` y `t.rich` del idioma de la petición.
  *
@@ -22,7 +23,7 @@ interface GetT {
  * const t = await getT(i18nConfig, 'products');
  * <h1>{t('header.title')}</h1>
  */
-export const getT: GetT = async (config: Config, scope?: string | null) => {
+export const getT: GetT = async (config: NextConfig, scope?: string | null) => {
   const { dictionary } = await loadI18n(config);
   const full = richTranslator(dictionary);
   if (!scope) return full as never;

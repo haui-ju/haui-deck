@@ -508,7 +508,7 @@ export const i18n = createI18n({
 });
 `;
 
-const nextTemplate = (config) => `import type { Config } from '@haui-ju/i18n';
+const nextTemplate = (config) => `import type { NextConfig } from '@haui-ju/i18n/next';
 import { saveLocale } from './actions/saveLocale';
 import { loaders } from './generated';
 
@@ -518,7 +518,7 @@ export const i18nConfig = {
   loaders,
   resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
   persist: { storage: 'cookie', save: saveLocale },
-} as const satisfies Config;
+} as const satisfies NextConfig;
 `;
 
 const configTemplate = (config, next) => (next ? nextTemplate(config) : viteTemplate(config));
