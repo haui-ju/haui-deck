@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cómo `/deck-front-endpoint-init` registra los servicios del backend en `.haui-deck/config.yaml` (F4.19).
+Cómo `/deck-front-endpoint init` registra los servicios del backend en `.haui-deck/config.yaml` (F4.19).
 
 ## Requirements
 
@@ -42,7 +42,7 @@ Con `pnpm-workspace.yaml` en la raíz, la skill SHALL negarse a escribir sin `--
 - **THEN** sale con error que pide la ruta del core
 
 ### Requirement: Hook de refresco
-La skill `deck-front-endpoint-init` SHALL instalar con `hook` el hook `haui-refresh-index.mjs` y registrarlo en `.claude/settings.json` con el comando protegido, de forma idempotente, migrando el comando antiguo si existe; SHALL avisar si `deck-front-endpoint-index` no está instalada.
+El subcomando `init hook` de `deck-front-endpoint` SHALL instalar el hook `haui-refresh-index.mjs` y registrarlo en `.claude/settings.json` con el comando protegido, de forma idempotente, migrando el comando antiguo si existe; SHALL avisar si `deck-front-endpoint-index` no está instalada.
 
 #### Scenario: Instalación idempotente
 - **WHEN** se ejecuta `install-hook.mjs` dos veces

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cómo `/deck-front-endpoint-core` decide la carpeta, la acción y el hook del core de un endpoint y detecta choques (F4.19).
+Cómo `/deck-front-endpoint core` decide la carpeta, la acción y el hook del core de un endpoint y detecta choques (F4.19).
 
 ## Requirements
 
