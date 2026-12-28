@@ -9,9 +9,12 @@
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `unverified`: existen pero no están en el lock, `retranslate`: lo que
- *                      `sync` retraduce sin preguntar = conflictos + unverified + invalid, con el valor anterior), el estado de generated.ts y los idiomas huérfanos
+ *                      `sync` retraduce sin preguntar = conflictos + edited + unverified + invalid, con el valor anterior), el estado de generated.ts y los idiomas huérfanos
  *   adopt              crea en el lock las claves `unverified` (traducciones que existen pero que no se pueden verificar)
- *                      sin traducir ni tocar los idiomas; un cambio posterior del principal sale como conflicto
+ *                      sin traducir ni tocar los idiomas (toma la traducción actual como al día)
+ *   tidy               limpia sin preguntar: borra los idiomas que ya no están en `locales`, deja el idioma por defecto
+ *                      como diccionario propio si venía generado (cambio de defaultLocale), quita del lock lo que ya no
+ *                      aplica y regenera generated.ts
  *   generate           regenera <src>/i18n/generated.ts (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
@@ -29,7 +32,7 @@ const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverag
 const APP_DIR = "i18n-app";
 const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
-const HEADER = "// Generado por /deck-front-i18n. No modificar: las correcciones a mano se respetan.";
+const HEADER = "// Generado por /deck-front-i18n. No modificar: sync lo sobrescribe desde el idioma por defecto.";
 
 function findUp(start, marker) {
   let dir = path.resolve(start);
@@ -216,7 +219,7 @@ export function status(root, config) {
       const entries = lock[scope]?.[locale] ?? {};
       const item = { scope, locale, pending: {}, unverified: {}, retranslate: {}, removed: [], conflicts: [], edited: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
-        const entry = entries[key];
+        const entry = entries[key]?.out === null ? undefined : entries[key];
         const cur = current[key];
         if (cur === undefined) item.pending[key] = value;
         else if (entry && entry.src !== hash(value)) {
@@ -229,7 +232,7 @@ export function status(root, config) {
         if (checked && shapeErrors(key, value, cur).length) item.invalid.push(key);
       }
       item.removed = Object.keys(current).filter((key) => !(key in mainDict));
-      for (const key of [...item.conflicts, ...Object.keys(item.unverified), ...item.invalid]) {
+      for (const key of [...item.conflicts, ...item.edited, ...Object.keys(item.unverified), ...item.invalid]) {
         if (!(key in item.pending) && !(key in item.retranslate)) item.retranslate[key] = { value: mainDict[key], previous: current[key] };
       }
       report.push(item);
@@ -345,9 +348,7 @@ export function apply(root, config, translations) {
       const out = keep ? existing[key] : (values[key] ?? existing[key]);
       next[key] = out;
       const frozen = (item?.conflicts.includes(key) || item?.edited.includes(key)) && !(key in values);
-      const manual = keep && !entries[key];
       if (frozen) lockNext[key] = entries[key];
-      else if (manual) lockNext[key] = { src: hash(value), out: null };
       else lockNext[key] = { src: hash(value), out: hash(out) };
     }
     const text = `${HEADER}\nimport type { Translation } from '@haui-ju/i18n';\nimport type ${config.main} from './${config.main}.locale';\n\nexport default {\n${serialize(next)}\n} as const satisfies Translation<typeof ${config.main}>;\n`;
@@ -363,6 +364,35 @@ export function apply(root, config, translations) {
   return { ok: true, written };
 }
 
+export function tidy(root, config) {
+  const rel = (file) => path.relative(root, file).split(path.sep).join("/");
+  const deleted = [];
+  for (const orphan of scopeReport(root, config).orphans) {
+    fs.rmSync(path.join(root, orphan));
+    deleted.push(orphan);
+  }
+  const promoted = [];
+  const lock = readLock(root);
+  let lockChanged = false;
+  for (const dir of findScopes(root, config)) {
+    const file = path.join(dir, `${config.main}.locale.ts`);
+    if (fs.readFileSync(file, "utf8").startsWith("// Generado por /deck-front-i18n")) {
+      fs.writeFileSync(file, `export default {\n${serialize(readLocaleFile(file))}\n} as const;\n`, "utf8");
+      promoted.push(rel(file));
+    }
+  }
+  for (const [scope, locales] of Object.entries(lock)) {
+    for (const locale of Object.keys(locales)) {
+      if (locale !== config.main && config.locales.includes(locale)) continue;
+      delete locales[locale];
+      lockChanged = true;
+    }
+    if (!Object.keys(locales).length) delete lock[scope];
+  }
+  if (lockChanged) writeLock(root, lock);
+  return { deleted, promoted, written: writeGenerated(root, config) };
+}
+
 export function adopt(root, config) {
   const lock = readLock(root);
   const adopted = [];
@@ -370,10 +400,11 @@ export function adopt(root, config) {
     const keys = Object.keys(item.unverified);
     if (!keys.length) continue;
     const mainDict = readLocaleFile(path.join(root, item.scope, `${config.main}.locale.ts`));
+    const current = readLocaleFile(path.join(root, item.scope, `${item.locale}.locale.ts`));
     const entries = lock[item.scope]?.[item.locale] ?? {};
     const next = {};
     for (const [key, value] of Object.entries(mainDict)) {
-      if (key in item.unverified) next[key] = { src: hash(value), out: null };
+      if (key in item.unverified) next[key] = { src: hash(value), out: hash(current[key]) };
       else if (entries[key]) next[key] = entries[key];
     }
     (lock[item.scope] ??= {})[item.locale] = next;
@@ -498,7 +529,7 @@ function main(argv) {
   const config = { locales, main: mainLocale, src };
   if (command === "check") {
     const items = status(root, config);
-    const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.unverified).length || i.removed.length || i.conflicts.length || i.invalid.length);
+    const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.retranslate).length || i.removed.length);
     const { generated, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
     const unverified = items.filter((i) => Object.keys(i.unverified).length).map((i) => ({ scope: i.scope, locale: i.locale, keys: Object.keys(i.unverified) }));
@@ -507,7 +538,8 @@ function main(argv) {
     process.exit(failing ? 1 : 0);
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
-  if (["generate", "apply", "adopt"].includes(command)) requireApprovedPaths(root);
+  if (["generate", "apply", "adopt", "tidy"].includes(command)) requireApprovedPaths(root);
+  if (command === "tidy") return console.log(JSON.stringify(tidy(root, config), null, 2));
   if (command === "adopt") return console.log(JSON.stringify(adopt(root, config), null, 2));
   if (command === "generate") return console.log(JSON.stringify({ written: writeGenerated(root, config) }, null, 2));
   if (command === "apply") {
@@ -515,7 +547,7 @@ function main(argv) {
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | generate | adopt | apply <archivo.json> | init [--locales es,en] [--default es] [--next]");
+  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--next]");
   process.exit(1);
 }
 

@@ -4,9 +4,10 @@ F4.34 (MVP4): `/deck-front-i18n` se detiene a preguntar ante un `conflicts` (cam
 
 ## What Changes
 
-- `status` agrega `retranslate` por ámbito e idioma: `{ clave: { value, previous } }` con las claves en `conflicts`, `unverified` e `invalid`.
-- `sync` retraduce `pending` y `retranslate` con un solo `apply`, sin preguntar; respeta solo `edited`; informa `orphans` sin borrarlos.
+- `status` agrega `retranslate` por ámbito e idioma: `{ clave: { value, previous } }` con las claves en `conflicts`, `edited`, `unverified` e `invalid`.
+- `sync` retraduce `pending` y `retranslate` con un solo `apply`, sin preguntar; borra los idiomas huérfanos con el comando nuevo `tidy` (que también deja como diccionario propio el nuevo `defaultLocale` y limpia el lock); una edición a mano en un idioma generado no sobrevive.
 - Al cerrar, la skill lista una línea por cada valor pisado (`previous` → nuevo).
+- `adopt` toma la traducción actual como al día (`out` = hash de lo actual, no `null`) y `check` falla mientras haya algo en `retranslate`.
 - La regla `i18n.md` y la tabla de estados de `SKILL.md` reflejan ese comportamiento.
 
 ## Capabilities
@@ -27,4 +28,3 @@ Ninguna.
 
 - Usar `adopt` desde la skill (sigue siendo un comando del script).
 - Un modo que conserve las correcciones a mano ante un cambio del idioma por defecto.
-- Borrar archivos de idiomas huérfanos.

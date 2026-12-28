@@ -233,13 +233,15 @@ test("una clave nueva se agrega y una eliminada se borra sola", () => {
   assert.ok(!en.includes("welcome") && en.includes("empty: 'No products'"));
 });
 
-test("una corrección manual se respeta y se informa como edited", () => {
+test("una edición a mano de un idioma generado se informa como edited, se retraduce en sync y check falla", () => {
   const root = synced();
   const file = path.join(root, SCOPE, "en.locale.ts");
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Products", "Catalog items"));
   const item = json(run(root, "status")).items[0];
   assert.deepEqual(item.edited, ["title"]);
+  assert.deepEqual(item.retranslate, { title: { value: "Productos", previous: "Catalog items" } });
   assert.deepEqual(Object.keys(item.pending), []);
+  assert.equal(run(root, "check").status, 1);
   write(root, `${SCOPE}/es.locale.ts`, MAIN.replace("{name}, {name}", "{name}"));
   applyJson(root, { [SCOPE]: { en: { welcome: "Hello {name}" } } });
   assert.match(fs.readFileSync(file, "utf8"), /title: 'Catalog items'/);
@@ -356,19 +358,19 @@ test("la fuente es defaultLocale: con pt como principal es y en salen de pt.loca
   assert.equal(items[0].unverified.title, "Produtos");
 });
 
-test("adopt crea el lock sin tocar los idiomas y un cambio posterior es conflicto", () => {
+test("adopt crea el lock sin tocar los idiomas y un cambio posterior es pending", () => {
   const root = withoutLock();
   const en = read(root, `${SCOPE}/en.locale.ts`);
   const result = run(root, "adopt");
   assert.equal(result.status, 0);
   assert.deepEqual(json(result).adopted, [{ scope: SCOPE, locale: "en", keys: ["title", "welcome", "items"] }]);
   assert.equal(read(root, `${SCOPE}/en.locale.ts`), en);
-  assert.equal(JSON.parse(read(root, LOCK))[SCOPE].en.title.out, null);
+  assert.notEqual(JSON.parse(read(root, LOCK))[SCOPE].en.title.out, null);
   assert.equal(run(root, "check").status, 0);
   write(root, `${SCOPE}/es.locale.ts`, MAIN.replace("'Productos'", "'Catálogo'"));
   const item = json(run(root, "status")).items[0];
-  assert.deepEqual(item.conflicts, ["title"]);
-  assert.deepEqual(item.pending, {});
+  assert.deepEqual(Object.keys(item.pending), ["title"]);
+  assert.deepEqual(item.conflicts, []);
 });
 
 test("adopt no hace nada ni reescribe el lock si no hay unverified", () => {
@@ -414,7 +416,7 @@ test("retranslate lista conflictos, sin verificar e inválidos con su valor ante
   assert.equal(run(root, "check").status, 0);
 });
 
-test("retranslate incluye lo unverified y lo invalid, y deja fuera lo edited", () => {
+test("retranslate incluye lo unverified, lo invalid y lo edited", () => {
   const root = withoutLock();
   assert.deepEqual(Object.keys(json(run(root, "status")).items[0].retranslate), ["title", "welcome", "items"]);
   assert.equal(run(root, "adopt").status, 0);
@@ -425,7 +427,73 @@ test("retranslate incluye lo unverified y lo invalid, y deja fuera lo edited", (
   assert.deepEqual(Object.keys(item.retranslate), ["welcome"]);
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Hello", "Hello {name}, {name}").replace("Products", "Catalog items"));
   const edited = json(run(root, "status")).items[0];
-  assert.deepEqual(edited.retranslate, {});
+  assert.deepEqual(Object.keys(edited.retranslate), ["title"]);
+  assert.deepEqual(edited.edited, ["title"]);
+});
+
+test("tidy borra los idiomas que ya no están en el config, los quita del lock y regenera generated.ts", () => {
+  const root = synced();
+  setConfig(root, { locales: ["es"], main: "es" });
+  const result = run(root, "tidy");
+  assert.equal(result.status, 0);
+  assert.deepEqual(json(result).deleted, [`${SCOPE}/en.locale.ts`]);
+  assert.ok(!fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.locale"));
+  assert.deepEqual(JSON.parse(read(root, LOCK))[SCOPE] ?? {}, {});
+  assert.deepEqual(json(run(root, "status")).orphans, []);
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("tidy con un config inválido no borra ni escribe nada", () => {
+  const root = synced();
+  setConfig(root, { locales: ["es"], main: "en" });
+  const result = run(root, "tidy");
+  assert.equal(result.status, 1);
+  assert.match(json(result).errors.join(" "), /defaultLocale/);
+  assert.ok(fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+});
+
+test("tidy sin nada que limpiar no escribe y exige las rutas aprobadas", () => {
+  const root = synced();
+  assert.deepEqual(json(run(root, "tidy")), { deleted: [], promoted: [], written: [] });
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({}, {}, false));
+  assert.notEqual(run(root, "tidy").status, 0);
+});
+
+test("cambiar el defaultLocale: el nuevo principal queda como diccionario propio y el anterior se regenera desde él", () => {
+  const root = synced();
+  const en = path.join(root, SCOPE, "en.locale.ts");
+  fs.writeFileSync(en, fs.readFileSync(en, "utf8").replace("Products", "Catalog items"));
+  setConfig(root, { locales: ["es", "en"], main: "en" });
+  const result = run(root, "tidy");
+  assert.equal(result.status, 0);
+  assert.deepEqual(json(result).promoted, [`${SCOPE}/en.locale.ts`]);
+  const plain = read(root, `${SCOPE}/en.locale.ts`);
+  assert.ok(!plain.includes("Generado por") && !plain.includes("satisfies") && !plain.includes("import type"));
+  assert.match(plain, /title: 'Catalog items'/);
+  assert.equal(JSON.parse(read(root, LOCK))[SCOPE]?.en, undefined);
+  const item = json(run(root, "status")).items[0];
+  assert.equal(item.locale, "es");
+  assert.deepEqual(Object.keys(item.retranslate), ["title", "welcome", "items"]);
+  assert.equal(item.retranslate.title.value, "Catalog items");
+  assert.equal(applyJson(root, { [SCOPE]: { es: { title: "Catálogo", welcome: "Hola {name}, {name}", items: { "=0": "Sin productos", "<=10": "{value} productos" } } } }).status, 0);
+  const es = read(root, `${SCOPE}/es.locale.ts`);
+  assert.match(es, /^\/\/ Generado por \/deck-front-i18n/);
+  assert.match(es, /satisfies Translation<typeof en>/);
+  assert.match(es, /title: 'Catálogo'/);
+  assert.match(read(root, "src/i18n/generated.ts"), /en: en_products,|const en = \{/);
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("cambiar el defaultLocale con los otros idiomas desincronizados los deja al día con el nuevo principal", () => {
+  const root = synced();
+  setConfig(root, { locales: ["es", "en"], main: "en" });
+  write(root, `${SCOPE}/en.locale.ts`, "export default {\n  title: 'Catalog',\n  welcome: 'Hi {name}',\n  items: { '=0': 'None', other: '{value} items' },\n  extra: 'Extra',\n} as const;\n");
+  assert.equal(run(root, "tidy").status, 0);
+  const item = json(run(root, "status")).items[0];
+  const todo = [...Object.keys(item.pending), ...Object.keys(item.retranslate)].sort();
+  assert.deepEqual(todo, ["extra", "items", "title", "welcome"]);
+  assert.equal(run(root, "check").status, 1);
 });
 
 if (!process.exitCode) console.log("\nAll tests passed");
