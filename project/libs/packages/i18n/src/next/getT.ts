@@ -4,10 +4,8 @@ import { scopedTranslator } from '@lib/scopedTranslator';
 import { loadI18n } from './loadI18n';
 
 interface GetT {
-  <P extends ScopeName = ''>(
-    config: Config,
-    scope?: P | null
-  ): Promise<Translator<ScopeMessages<P>>>;
+  <P extends ScopeName>(config: Config, scope: P): Promise<Translator<ScopeMessages<P>>>;
+  (config: Config, scope?: null): Promise<Translator<ScopeMessages<''>>>;
   <D extends Dictionary = Messages>(config: Config): Promise<Translator<D>>;
 }
 

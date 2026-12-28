@@ -5,7 +5,8 @@ import { richTranslator } from '@lib/richTranslator';
 import { scopedTranslator } from '@lib/scopedTranslator';
 
 interface UseT {
-  <P extends ScopeName = ''>(scope?: P | null): Translator<ScopeMessages<P>>;
+  <P extends ScopeName>(scope: P): Translator<ScopeMessages<P>>;
+  (scope?: null): Translator<ScopeMessages<''>>;
   <D extends Dictionary = Messages>(): Translator<D>;
 }
 
