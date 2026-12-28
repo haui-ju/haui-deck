@@ -1,0 +1,14 @@
+// Generado por /deck-front-i18n. No modificar: sync lo sobrescribe desde el idioma por defecto.
+import type { Translation } from '@haui-ju/i18n';
+import type es from './es.locale';
+
+export default {
+  'header.title': 'Prodotti',
+  'header.create': 'Nuovo prodotto',
+  'list.count': {
+    '=0': 'Nessun prodotto',
+    '=1': 'Un prodotto',
+    other: '{value} prodotti',
+  },
+  'list.removeConfirm': 'Stai per eliminare {name}. L\'operazione non può essere annullata.',
+} as const satisfies Translation<typeof es>;

@@ -21,11 +21,25 @@ export const loaders = {
       products: () => import('@views/products/i18n/en.locale'),
       users: () => import('@views/users/i18n/en.locale'),
     }),
+  it: () =>
+    loadScopes({
+      '': () => import('@i18n-app/it.locale'),
+      'billing.invoices': () => import('@views/billing/invoices/i18n/it.locale'),
+      products: () => import('@views/products/i18n/it.locale'),
+      users: () => import('@views/users/i18n/it.locale'),
+    }),
+  ja: () =>
+    loadScopes({
+      '': () => import('@i18n-app/ja.locale'),
+      'billing.invoices': () => import('@views/billing/invoices/i18n/ja.locale'),
+      products: () => import('@views/products/i18n/ja.locale'),
+      users: () => import('@views/users/i18n/ja.locale'),
+    }),
 };
 
 declare module '@haui-ju/i18n' {
   interface Register {
     scopes: typeof es;
-    locale: 'es' | 'en';
+    locale: 'es' | 'en' | 'it' | 'ja';
   }
 }

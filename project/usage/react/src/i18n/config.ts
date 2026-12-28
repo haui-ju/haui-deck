@@ -2,7 +2,7 @@ import { createI18n } from '@haui-ju/i18n';
 import { loaders } from './generated';
 
 export const i18n = createI18n({
-  locales: ['es', 'en'] as const,
+  locales: ['es', 'en', 'it', 'ja'] as const,
   defaultLocale: 'es',
   loaders,
   resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
