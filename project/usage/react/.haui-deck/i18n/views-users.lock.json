@@ -1,0 +1,17 @@
+{
+  "scope": "src/views/users/i18n",
+  "locales": {
+    "en": {
+      "header.title": "f374dbf2",
+      "header.welcome": "73794932"
+    },
+    "it": {
+      "header.title": "ef9ac228",
+      "header.welcome": "bc6d2c06"
+    },
+    "ja": {
+      "header.title": "e53e5843",
+      "header.welcome": "6b76cacc"
+    }
+  }
+}

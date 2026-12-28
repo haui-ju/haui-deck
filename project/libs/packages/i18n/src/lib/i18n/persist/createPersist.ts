@@ -46,6 +46,9 @@ const cookie = (name: string, maxAge: number): Reader => ({
   },
 });
 
+const isStorage = (value: Exclude<Persist, null | Save>): value is StorageOption =>
+  typeof value === 'string' || typeof value.type === 'string';
+
 const normalized = (option: StorageOption) => {
   if (typeof option === 'string') return { type: option };
   return option;
@@ -70,12 +73,12 @@ const readerOf = (option: StorageOption | undefined): Reader => {
 export const createPersist = (persist: Persist | undefined): Persistence => {
   if (!persist) return nothing;
   if (typeof persist === 'function') return { ...nothing, save: persist };
-  if (typeof persist === 'string' || 'type' in persist) return readerOf(persist);
+  if (isStorage(persist)) return readerOf(persist);
   return { ...readerOf(persist.storage), save: persist.save };
 };
 
-const storageOf = (persist: StorageOption | { storage?: StorageOption }) => {
-  if (typeof persist === 'string' || 'type' in persist) return persist;
+const storageOf = (persist: Exclude<Persist, null | Save>) => {
+  if (isStorage(persist)) return persist;
   return persist.storage;
 };
 

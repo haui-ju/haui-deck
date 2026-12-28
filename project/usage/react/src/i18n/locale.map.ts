@@ -9,7 +9,6 @@ const LOCALE_MAP: Record<Locale, LocaleInfo> = {
   en: { label: 'English' },
   it: { label: 'Italiano' },
   ja: { label: 'Japonés' },
-  ko: { label: 'Coreano' },
 };
 
 export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });

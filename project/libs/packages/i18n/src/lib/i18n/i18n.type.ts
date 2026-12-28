@@ -108,14 +108,25 @@ export type Loaders = { readonly [L in Locale]?: LocaleLoader } & {
 
 export type StorageKind = 'cookie' | 'localStorage' | 'sessionStorage';
 
-export type StorageOption =
-  | StorageKind
+export type StorageSpec =
   | { type: 'cookie'; name?: string; maxAge?: number }
   | { type: 'localStorage' | 'sessionStorage'; name?: string };
 
+export type StorageOption = StorageKind | StorageSpec;
+
 export type Save = (locale: Locale) => void | Promise<void>;
 
-export type Persist = null | StorageOption | Save | { storage?: StorageOption; save?: Save };
+type PersistStorage = StorageSpec & { storage?: never; save?: never };
+
+type PersistObject = {
+  storage?: StorageOption;
+  save?: Save;
+  type?: never;
+  name?: never;
+  maxAge?: never;
+};
+
+export type Persist = null | StorageKind | PersistStorage | Save | PersistObject;
 
 export interface Config {
   locales: readonly Locale[];

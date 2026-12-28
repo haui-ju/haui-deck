@@ -1,12 +1,12 @@
 {
   "skills": {
     "deck-front-i18n": {
-      "computedHash": "7fc712b85c7a90bcea3d215bff692a5b3ea5da28695a15d154f4a7b40f809cb6",
+      "computedHash": "373d9b51892ccd2b27c12b5d921e7e5a2bb381413107ddbde6e49d871f2b06ff",
       "source": "../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "84bb951c2b839ce779dd2ad035eb3eec424572115be09878fc1bf7b0f6f6f6c9",
+      "computedHash": "e06fcbb20c824381e288cff08e3245d7b56ccb08399ddae806551c26fb7bdbbf",
       "source": "../../../suit/front",
       "sourceType": "local"
     }

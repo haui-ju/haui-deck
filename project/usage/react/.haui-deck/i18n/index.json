@@ -1,0 +1,6 @@
+{
+  "src/i18n-app": "app",
+  "src/views/billing/invoices/i18n": "billing-invoices",
+  "src/views/products/i18n": "views-products",
+  "src/views/users/i18n": "views-users"
+}

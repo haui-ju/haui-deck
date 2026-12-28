@@ -1,0 +1,23 @@
+{
+  "scope": "src/views/products/i18n",
+  "locales": {
+    "en": {
+      "header.title": "fe2fe64a",
+      "header.create": "2aea3407",
+      "list.count": "d2939585",
+      "list.removeConfirm": "e359935c"
+    },
+    "it": {
+      "header.title": "c8462171",
+      "header.create": "c680fdd6",
+      "list.count": "6b164c0e",
+      "list.removeConfirm": "2a8e6e0c"
+    },
+    "ja": {
+      "header.title": "24bca9dd",
+      "header.create": "bc97df89",
+      "list.count": "66223545",
+      "list.removeConfirm": "b4d96128"
+    }
+  }
+}

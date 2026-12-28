@@ -1,0 +1,17 @@
+{
+  "scope": "src/views/billing/invoices/i18n",
+  "locales": {
+    "en": {
+      "header.title": "c1437910",
+      "status": "3daf2fcf"
+    },
+    "it": {
+      "header.title": "72cf155e",
+      "status": "42db0a55"
+    },
+    "ja": {
+      "header.title": "18f76851",
+      "status": "3f041d1d"
+    }
+  }
+}

@@ -10,4 +10,6 @@ export const i18n = createI18n({
     storage: 'cookie',
     save: async () => {}, // TODO: guardar el idioma en tu backend
   },
+  detect: false,
+  htmlLang: true,
 });

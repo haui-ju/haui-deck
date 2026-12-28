@@ -11,6 +11,8 @@ interface Props {
 const RootLayout = async ({ children }: Props) => {
   const i18n = await loadI18n(i18nConfig);
 
+  console.log(i18n);
+
   return (
     <html lang={i18n.locale}>
       <body>

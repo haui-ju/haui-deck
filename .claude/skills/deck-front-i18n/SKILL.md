@@ -23,10 +23,10 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
    - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
    - otro valor → muestra `[init | sync]` y detente.
 2. **Valida:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" check`. Si sale con error de config (no de estado), muestra los errores tal cual y **detente**: no generes nada.
-3. **Limpia sin preguntar:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" tidy` (borra los archivos de idiomas que ya no están en `locales`, deja como diccionario propio el nuevo idioma por defecto si venía generado y quita del lock lo que ya no aplica). Informa `deleted` y `promoted`.
-4. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. **Sin preguntar**, por cada ítem traduce las claves de `pending` y de `retranslate` (conflictos, `edited`, `unverified` e `invalid`: el idioma por defecto gana, incluso sobre una edición a mano):
+3. **Limpia sin preguntar:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" tidy` (borra los archivos de idiomas que ya no están en `locales`, deja como diccionario propio el nuevo idioma por defecto si venía generado y migra el lock global viejo y rehace `.haui-deck/i18n/`: un lock por ámbito y su `index.json`). Informa `deleted`, `promoted` y `migrated`.
+4. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. **Sin preguntar**, por cada ítem traduce las claves de `pending` y de `retranslate` (cambió el idioma por defecto, edición a mano, sin entrada en el lock o `invalid`: el idioma por defecto gana, incluso sobre una edición a mano):
    - Conserva cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…); usa `retranslate[clave].value` como texto fuente.
-   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta **un solo** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts` y el lock.
+   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta **un solo** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts` y el lock del ámbito.
    - Si `apply` devuelve errores, corrige y repite; no escribe nada hasta que todo sea válido.
 5. `removed` (claves que ya no existen en el idioma por defecto) lo borra `apply`. Un idioma nuevo en `locales` sale como `pending` en cada ámbito y `apply` crea su archivo.
 6. `apply` ya reescribe `generated.ts`. Solo si `generated` no es `ok` y no hubo `apply` (un solo idioma, vista nueva), ejecuta el comando interno `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
@@ -44,4 +44,4 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 - `init` no pisa archivos existentes ni escribe `generated.ts`.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.
-- `adopt` (tomar las traducciones actuales como al día sin traducir) existe en el script para uso manual; `sync` no lo usa.
+- `adopt` (tomar lo que está en `retranslate` como al día sin traducir) existe en el script para uso manual; `sync` no lo usa.

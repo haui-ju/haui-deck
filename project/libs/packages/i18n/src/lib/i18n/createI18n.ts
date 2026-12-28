@@ -2,8 +2,47 @@ import { I18n } from './index';
 import type { Config } from './i18n.type';
 
 /**
- * Crea la instancia de i18n de una aplicación (en Next, una por petición).
+ * Crea la instancia de i18n de una aplicación (en Next, una por petición). El idioma inicial sale de `resolve()` (tu backend), luego del storage de `persist`, del idioma del navegador (`detect`) y por último de `defaultLocale`.
  *
- * @param config - `Config`. `locales`, `defaultLocale` y `loaders` son obligatorios; el resto es opcional.
+ * @param locales - `readonly Locale[]`. Idiomas disponibles, como literales (`['es', 'en'] as const`); de aquí sale el tipo `Locale`. Obligatorio.
+ * @param defaultLocale - `Locale`. Uno de `locales`: idioma de los tipos de las claves y último recurso; si no está en `locales` lanza un error. Obligatorio.
+ * @param loaders - `Loaders`. Cargadores de los diccionarios que genera `/deck-front-i18n` en `src/i18n/generated.ts`: el idioma por defecto viaja con el código y los demás se cargan al elegirlos. Obligatorio.
+ * @param resolve - `() => Promise<Locale | null | undefined>`. Lee el idioma del usuario en tu backend (la fuente de verdad); `undefined` o `null` si no hay sesión. Si devuelve un idioma que no está en `locales`, falla o tarda más de `resolveTimeout`, se usa `defaultLocale`.
+ * @param resolveTimeout - `number`. Milisegundos máximos que se espera a `resolve` antes de pintar; sin valor son 1500.
+ * @param persist - `Persist`. Cómo se guarda el idioma al cambiarlo: `'cookie'`, `'localStorage'` o `'sessionStorage'`; `{ type, name?, maxAge? }` (`name` es el nombre con el que se guarda, por defecto `locale`; `maxAge` solo con `cookie`); una función `save` que llama a tu backend; o `{ storage?, save? }`, donde `storage` es cualquiera de las formas anteriores y `maxAge` va dentro de él. No se pueden mezclar: `{ storage: 'cookie', maxAge: 60 }` no compila. Sin valor o `null` no guarda nada; en Next `storage` debe ser una cookie.
+ * @param detect - `boolean`. Con `true` (o sin valor), si `resolve` no devuelve nada y no hay idioma guardado se usa el del navegador cuando está en `locales` (`pt-BR` exacto o solo `pt`; en Next, `Accept-Language`); con `false` se usa `defaultLocale`.
+ * @param htmlLang - `boolean`. Con `true` (o sin valor), `<html lang>` sigue al idioma activo (WCAG 3.1.1); con `false` no se toca.
+ * @param onError - `(error: unknown, locale: Locale) => void`. Se llama cuando falla `save`, `resolve` o la carga de un diccionario, además de `console.error`.
+ * @returns `I18n`. La instancia: `await i18n.ready()` antes del primer render.
+ *
+ * @example
+ * export const i18n = createI18n({
+ *   locales: ['es', 'en'] as const,
+ *   defaultLocale: 'es',
+ *   loaders,
+ *   resolve: async () => (await getUser())?.locale,
+ *   persist: { storage: { type: 'cookie', name: 'app-lang' } },
+ * });
  */
-export const createI18n = (config: Config) => new I18n(config);
+export const createI18n = ({
+  locales,
+  defaultLocale,
+  loaders,
+  resolve,
+  resolveTimeout,
+  persist,
+  detect,
+  htmlLang,
+  onError,
+}: Config) =>
+  new I18n({
+    locales,
+    defaultLocale,
+    loaders,
+    resolve,
+    resolveTimeout,
+    persist,
+    detect,
+    htmlLang,
+    onError,
+  });

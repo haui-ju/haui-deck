@@ -26,11 +26,11 @@ La skill SHALL leer `locales` y `defaultLocale` de `src/i18n/config.ts` (solo li
 - **THEN** el error pide una lista de textos literales
 
 ### Requirement: Regenerado incremental
-La skill SHALL traducir solo las claves nuevas o cambiadas del idioma por defecto (hash por clave en `.haui-deck/i18n.lock.json`), eliminar las sobrantes y crear el archivo de cada idioma nuevo en cada ámbito, y escribir `src/i18n/generated.ts` con el diccionario por defecto estático, los demás idiomas con `loadScopes` y el `Register` de tipos; cada ámbito lleva el prefijo de su carpeta dueña y `src/i18n-app/` el prefijo vacío.
+La skill SHALL traducir solo las claves nuevas o cambiadas del idioma por defecto (hash corto por clave e idioma en el lock del ámbito, dentro de `.haui-deck/i18n/`), eliminar las sobrantes y crear el archivo de cada idioma nuevo en cada ámbito, y escribir `src/i18n/generated.ts` con el diccionario por defecto estático, los demás idiomas con `loadScopes` y el `Register` de tipos; cada ámbito lleva el prefijo de su carpeta dueña y `src/i18n-app/` el prefijo vacío.
 
 #### Scenario: Una clave cambia
 - **WHEN** solo cambia `title` en el idioma por defecto
-- **THEN** `status` lista únicamente `title` como pendiente y `apply` no modifica las demás traducciones
+- **THEN** `status` lista únicamente `title` para retraducir y `apply` no modifica las demás traducciones
 
 #### Scenario: Prefijos
 - **WHEN** existen `views/billing/invoices/i18n/es.locale.ts` y `src/i18n-app/es.locale.ts`
@@ -48,11 +48,11 @@ La skill SHALL traducir solo las claves nuevas o cambiadas del idioma por defect
 - **THEN** `apply` falla indicando que debe conservar `{name}`
 
 ### Requirement: Correcciones a mano
-Una traducción editada a mano en un idioma generado SHALL reportarse como `edited` (y como `conflicts` si además cambió la clave en el idioma por defecto) y SHALL retraducirse con `sync`; `apply` sin un valor para esa clave MUST conservar lo escrito.
+Una traducción editada a mano en un idioma generado SHALL listarse en `retranslate` con su valor actual como `previous` y SHALL retraducirse con `sync`; `apply` sin un valor para esa clave MUST conservar lo escrito y dejar la clave en `retranslate`.
 
 #### Scenario: Conflicto
 - **WHEN** `en.title` fue corregido a mano y `es.title` cambió
-- **THEN** `status` lista `title` en `conflicts` y en `retranslate`, y `apply` sin un valor para `title` conserva el valor corregido
+- **THEN** `status` lista `title` en `retranslate`, y `apply` sin un valor para `title` conserva el valor corregido
 
 ### Requirement: Traducciones inválidas
 `status` SHALL listar en `invalid` las claves de un idioma generado cuya traducción actual no conserva los `{valores}` o las reglas del principal, y `check` MUST fallar mientras existan.
@@ -68,13 +68,6 @@ Una traducción editada a mano en un idioma generado SHALL reportarse como `edit
 - **WHEN** se quita `en` del config
 - **THEN** `orphans` lista `en.locale.ts` y el `generated.ts` regenerado ya no lo carga
 
-### Requirement: Lock sin ámbitos eliminados
-`apply` SHALL eliminar del lock los ámbitos cuyo archivo del idioma principal ya no existe.
-
-#### Scenario: Diccionario movido
-- **WHEN** un diccionario de sección se reemplaza por uno de vista
-- **THEN** tras `apply` el lock solo contiene los ámbitos vigentes
-
 ### Requirement: Escritura con rutas aprobadas
 `generate` y `apply` SHALL exigir las rutas aprobadas; `check` y `status` no. Los archivos se escriben bajo `paths.src` y `locales`/`defaultLocale` se leen de `<paths.src>/i18n/config.ts`.
 
@@ -87,49 +80,53 @@ Una traducción editada a mano en un idioma generado SHALL reportarse como `edit
 - **THEN** termina con error que pide `/deck-core-init` y no escribe
 
 ### Requirement: Traducciones sin verificar
-`status` SHALL listar en `unverified` de cada ámbito e idioma las claves del idioma por defecto que ya existen en el archivo del idioma generado, tienen la forma correcta y no tienen entrada en `.haui-deck/i18n.lock.json`, como `{ clave: valorPorDefecto }`. `check` MUST terminar con código 1 mientras exista alguna, e informar `unverified` (cantidad de ítems afectados).
+`status` SHALL listar en `retranslate` de cada ámbito e idioma las claves cuya traducción existe pero no coincide con el hash de su entrada en el lock del ámbito, o no tiene entrada. `check` MUST terminar con código 1 mientras exista alguna.
 
 #### Scenario: Falta el lock
-- **WHEN** existe `src/i18n-app/en.locale.ts` con todas las claves de `es.locale.ts` y no existe `.haui-deck/i18n.lock.json`
-- **THEN** `status` lista cada clave en `unverified` de `src/i18n-app`/`en` y `pending` queda vacío, y `check` termina con 1
+- **WHEN** existe `src/i18n-app/en.locale.ts` con todas las claves de `es.locale.ts` y no existe `.haui-deck/i18n/`
+- **THEN** `status` lista cada clave en `retranslate` de `src/i18n-app`/`en` y `pending` queda vacío, y `check` termina con 1
 
 #### Scenario: Cambio del idioma por defecto con lock
 - **WHEN** existe el lock y cambia el texto de `nav.logout` en el idioma por defecto
-- **THEN** `status` lista `nav.logout` en `pending` y no en `unverified`
+- **THEN** `status` lista `nav.logout` en `retranslate` y no en `pending`
 
 #### Scenario: Clonar no cambia nada
-- **WHEN** se clona el repositorio, con `.haui-deck/i18n.lock.json` versionado, y los archivos tienen otras fechas, otro fin de línea o distinto formato de prettier
-- **THEN** `status` no lista ninguna clave en `pending` ni `unverified` y `check` termina con 0
+- **WHEN** se clona el repositorio, con `.haui-deck/i18n/` versionado, y los archivos tienen otras fechas, otro fin de línea o distinto formato de prettier
+- **THEN** `status` no lista ninguna clave en `pending` ni `retranslate` y `check` termina con 0
 
 #### Scenario: Fuente única
 - **WHEN** `defaultLocale` es `pt` y `locales` es `['pt', 'es', 'en']`
 - **THEN** `status` compara `es` y `en` contra `pt.locale.ts` de cada ámbito y nunca contra `es.locale.ts`
 
 ### Requirement: Adopción del estado existente
-`adopt` SHALL crear en el lock la entrada de cada clave `unverified` con el hash del valor actual del idioma por defecto y `out` igual al hash de la traducción actual, sin modificar ningún `*.locale.ts`, y SHALL exigir las rutas aprobadas. Tras `adopt`, un cambio de esa clave en el idioma por defecto MUST salir como `pending`.
+`adopt` SHALL crear en el lock del ámbito la entrada de cada clave de `retranslate` con el hash del valor actual del idioma por defecto y de la traducción actual, sin modificar ningún `*.locale.ts`, y SHALL exigir las rutas aprobadas. Tras `adopt`, un cambio de esa clave en el idioma por defecto MUST salir en `retranslate`.
 
 #### Scenario: Adoptar
-- **WHEN** `status` lista `nav.logout` en `unverified` y se ejecuta `adopt`
-- **THEN** `.haui-deck/i18n.lock.json` contiene la entrada de `nav.logout`, `en.locale.ts` queda igual y `check` termina con 0
+- **WHEN** `status` lista `nav.logout` en `retranslate` y se ejecuta `adopt`
+- **THEN** el lock de `src/i18n-app` en `.haui-deck/i18n/` contiene la entrada de `nav.logout`, `en.locale.ts` queda igual y `check` termina con 0
 
 #### Scenario: Cambio tras adoptar
 - **WHEN** se adoptó `nav.logout` y luego cambia en el idioma por defecto
-- **THEN** `status` lo lista en `pending`
+- **THEN** `status` lo lista en `retranslate`
 
 #### Scenario: Retraducir
-- **WHEN** se retraducen las claves `unverified` con `apply`
-- **THEN** `apply` las escribe y deja su entrada en el lock con `out` igual al hash de lo escrito
+- **WHEN** se retraducen las claves de `retranslate` con `apply`
+- **THEN** `apply` las escribe y deja su entrada en el lock con el hash de lo escrito
 
 ### Requirement: Lock versionado y estable
-La skill SHALL escribir `.haui-deck/i18n.lock.json` con los ámbitos y los idiomas ordenados alfabéticamente, las claves en el orden del diccionario por defecto y una entrada por línea; `apply` y `adopt` MUST producir el mismo texto para el mismo estado. El lock SHALL tratarse como parte del proyecto y versionarse.
+La skill SHALL escribir un lock por ámbito, `.haui-deck/i18n/<nombre>.lock.json`, con `scope` y, por idioma, un hash de 8 hex por clave (una por línea, en el orden del diccionario por defecto), y `.haui-deck/i18n/index.json`, que asigna cada carpeta i18n a su lock. `apply`, `adopt` y `tidy` MUST producir el mismo texto para el mismo estado, y el lock SHALL versionarse.
 
 #### Scenario: Escritura determinista
 - **WHEN** se ejecuta `apply` dos veces seguidas con el mismo estado
-- **THEN** el contenido de `.haui-deck/i18n.lock.json` es idéntico byte a byte
+- **THEN** el contenido de cada archivo de `.haui-deck/i18n/` es idéntico byte a byte
 
 #### Scenario: Una entrada por línea
-- **WHEN** el lock tiene dos claves en `src/i18n-app`/`en`
-- **THEN** cada clave ocupa una sola línea del archivo
+- **WHEN** el lock de `src/i18n-app` tiene dos claves en `en`
+- **THEN** cada clave ocupa una sola línea de `app.lock.json`
+
+#### Scenario: Nombres
+- **WHEN** existen `src/views/billing/invoices/i18n` y `src/views/reports/invoices/i18n` (nombre = últimas dos carpetas sin `i18n`; `app` para `src/i18n-app`; `-2`, `-3` si chocan)
+- **THEN** los locks se llaman `billing-invoices.lock.json` y `reports-invoices.lock.json` y el índice los relaciona con sus carpetas
 
 ### Requirement: Modos de la skill
 `/deck-front-i18n` SHALL aceptar `init` o `sync` como argumento; sin argumento SHALL comportarse como `sync`. `generate` MUST NOT ser un argumento de la skill; el comando `generate` de `i18n.mjs` SHALL seguir existiendo para uso interno.
@@ -173,7 +170,7 @@ La skill SHALL escribir `.haui-deck/i18n.lock.json` con los ámbitos y los idiom
 - **THEN** termina con error que pide `/deck-core-init` y no escribe
 
 ### Requirement: Retraducción directa
-`status` SHALL listar en `retranslate` de cada ámbito e idioma, como `{ clave: { value, previous } }`, las claves en `conflicts`, `edited`, `unverified` o `invalid`, con `value` igual al valor del idioma por defecto y `previous` igual al valor actual del idioma. `apply` SHALL escribir los valores recibidos para esas claves y dejar su entrada en el lock con el hash de lo escrito. `check` MUST terminar con 1 mientras exista algo en `pending` o `retranslate`.
+`status` SHALL listar en `retranslate` de cada ámbito e idioma, como `{ clave: { value, previous } }`, las claves cuya traducción existe pero no coincide con el hash del lock (o no tiene entrada) o es `invalid`; `value` es el valor del idioma por defecto y `previous` el actual. `apply` SHALL escribir los valores recibidos y dejar en el lock el hash de lo escrito. `check` MUST terminar con 1 mientras exista algo en `pending` o `retranslate`.
 
 #### Scenario: Conflicto
 - **WHEN** cambia `nav.logout` en el idioma por defecto y `en.nav.logout` fue corregido a mano
@@ -181,10 +178,10 @@ La skill SHALL escribir `.haui-deck/i18n.lock.json` con los ámbitos y los idiom
 
 #### Scenario: Edición a mano sin cambio en el idioma por defecto
 - **WHEN** `en.title` se edita a mano y `title` no cambió en el idioma por defecto
-- **THEN** `status` lista `title` en `edited` y en `retranslate`, y `check` termina con 1
+- **THEN** `status` lista `title` en `retranslate`, y `check` termina con 1
 
 #### Scenario: Sin verificar
-- **WHEN** una traducción existe pero no está en el lock, o su entrada tiene `out: null`
+- **WHEN** una traducción existe pero no está en el lock
 - **THEN** `retranslate` la lista con su valor actual como `previous`
 
 ### Requirement: Sync sin preguntas
@@ -195,7 +192,7 @@ La skill SHALL, en `sync`, traducir con un solo `apply` las claves de `pending` 
 - **THEN** la skill lo traduce, ejecuta `apply` y cierra listando el valor anterior y el nuevo
 
 ### Requirement: Idiomas quitados con tidy
-`tidy` SHALL, sin preguntar y exigiendo las rutas aprobadas, borrar los `*.locale.ts` de idiomas que ya no están en `locales`, quitar sus entradas del lock y regenerar `generated.ts`. MUST terminar con error, sin escribir ni borrar nada, si el config es inválido (incluido un `defaultLocale` que no está en `locales`).
+`tidy` SHALL, sin preguntar y exigiendo las rutas aprobadas, borrar los `*.locale.ts` de idiomas que ya no están en `locales`, quitar sus entradas del lock, regenerar `generated.ts`, rehacer `.haui-deck/i18n/index.json` y borrar los locks de ámbitos que ya no existen. MUST terminar con error, sin escribir ni borrar nada, si el config es inválido (incluido un `defaultLocale` que no está en `locales`).
 
 #### Scenario: Idioma quitado
 - **WHEN** se quita `en` de `locales` y se ejecuta `tidy`
@@ -211,3 +208,21 @@ La skill SHALL, en `sync`, traducir con un solo `apply` las claves de `pending` 
 #### Scenario: Cambio a otro idioma
 - **WHEN** `defaultLocale` pasa de `es` a `en` y se ejecuta `tidy`
 - **THEN** `en.locale.ts` queda como `export default { … } as const;` y `status` lista las claves de `es` en `retranslate` o `pending` con `en` como fuente
+
+### Requirement: Migración del lock global
+`tidy` SHALL convertir `.haui-deck/i18n.lock.json` (formato anterior) a los locks por ámbito: conservar una entrada solo si su traducción estaba al día, descartar el resto y borrar el archivo viejo.
+
+#### Scenario: Migrar
+- **WHEN** existe `.haui-deck/i18n.lock.json` con `nav.logout` al día y `title` editado a mano, y se ejecuta `tidy`
+- **THEN** `.haui-deck/i18n/app.lock.json` contiene `nav.logout`, `status` lista `title` en `retranslate` y `.haui-deck/i18n.lock.json` ya no existe
+
+### Requirement: Índice reconstruible
+`.haui-deck/i18n/index.json` SHALL poder rehacerse a partir del campo `scope` de cada lock; si falta o no coincide, `tidy` MUST reconstruirlo conservando los nombres ya asignados.
+
+#### Scenario: Índice borrado
+- **WHEN** se borra `.haui-deck/i18n/index.json` y se ejecuta `tidy`
+- **THEN** el índice vuelve con las mismas asignaciones y `status` no cambia
+
+#### Scenario: Ámbito eliminado
+- **WHEN** se borra la carpeta `src/views/users/i18n` y se ejecuta `tidy`
+- **THEN** su lock se borra y el índice ya no lo menciona
