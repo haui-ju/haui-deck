@@ -8,7 +8,8 @@
  *                      (con --next también actions/saveLocale.ts); corre antes de validar el config
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
- *                      traducciones con valores perdidos, `unverified`: existen pero no están en el lock), el estado de generated.ts y los idiomas huérfanos
+ *                      traducciones con valores perdidos, `unverified`: existen pero no están en el lock, `retranslate`: lo que
+ *                      `sync` retraduce sin preguntar = conflictos + unverified + invalid, con el valor anterior), el estado de generated.ts y los idiomas huérfanos
  *   adopt              crea en el lock las claves `unverified` (traducciones que existen pero que no se pueden verificar)
  *                      sin traducir ni tocar los idiomas; un cambio posterior del principal sale como conflicto
  *   generate           regenera <src>/i18n/generated.ts (determinista; no traduce)
@@ -213,7 +214,7 @@ export function status(root, config) {
       const file = path.join(dir, `${locale}.locale.ts`);
       const current = fs.existsSync(file) ? readLocaleFile(file) : {};
       const entries = lock[scope]?.[locale] ?? {};
-      const item = { scope, locale, pending: {}, unverified: {}, removed: [], conflicts: [], edited: [], invalid: [] };
+      const item = { scope, locale, pending: {}, unverified: {}, retranslate: {}, removed: [], conflicts: [], edited: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
         const entry = entries[key];
         const cur = current[key];
@@ -228,6 +229,9 @@ export function status(root, config) {
         if (checked && shapeErrors(key, value, cur).length) item.invalid.push(key);
       }
       item.removed = Object.keys(current).filter((key) => !(key in mainDict));
+      for (const key of [...item.conflicts, ...Object.keys(item.unverified), ...item.invalid]) {
+        if (!(key in item.pending) && !(key in item.retranslate)) item.retranslate[key] = { value: mainDict[key], previous: current[key] };
+      }
       report.push(item);
     }
   }

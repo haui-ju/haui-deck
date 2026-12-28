@@ -23,23 +23,13 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
    - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
    - otro valor → muestra `[init | sync]` y detente.
 2. **Valida:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" check`. Si sale con error de config (no de estado), muestra los errores tal cual y **detente**: no generes nada.
-3. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. Por cada ítem con `pending`:
-   - Traduce **solo** esas claves al idioma del ítem, conservando cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…).
-   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts` y el lock.
+3. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. **Sin preguntar**, por cada ítem traduce las claves de `pending` y de `retranslate` (conflictos, `unverified` e `invalid`: el idioma por defecto gana):
+   - Conserva cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…); usa `retranslate[clave].value` como texto fuente.
+   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta **un solo** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts` y el lock.
    - Si `apply` devuelve errores, corrige y repite; no escribe nada hasta que todo sea válido.
-4. Los demás estados no se resuelven solos:
-
-   | Estado | Acción |
-   | --- | --- |
-   | `unverified` (existe pero no está en `.haui-deck/i18n.lock.json`) | Muestra las claves y pregunta: *adoptar* (`node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" adopt`, no toca los idiomas; un cambio posterior saldrá como `conflicts`) o *retraducir* (como `pending`) |
-   | `conflicts` (cambió el idioma por defecto y alguien corrigió a mano) | Muestra ambos valores y pregunta cuál se queda |
-   | `invalid` (una corrección a mano perdió un `{valor}` o una regla) | Avisa qué claves y pide corregirlas; no las reescribas |
-   | `orphans` (idioma que ya no está en `locales`) | Avisa y pregunta si borrar los archivos |
-   | `edited` | Se respeta tal cual |
-   | `removed` | `apply` lo borra solo |
-
+4. Lo demás: `edited` se respeta (corrección a mano con el idioma por defecto sin cambios), `removed` lo borra `apply`, `orphans` solo se informan (no se borran).
 5. `apply` ya reescribe `generated.ts`. Solo si `generated` no es `ok` y no hubo `apply` (un solo idioma, vista nueva), ejecuta el comando interno `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
-6. Cierra con `check` y responde con lo escrito y lo pendiente (`check` falla mientras haya `pending` o `unverified`). Un idioma nuevo en `config.ts` crea su archivo en cada ámbito.
+6. Cierra con `check` y responde con lo escrito y lo pendiente (`check` falla mientras haya `pending` o `unverified`). Lista una línea por cada valor pisado de `retranslate`: `<ámbito>/<idioma> <clave>: <previous> → <nuevo>`. Un idioma nuevo en `config.ts` crea su archivo en cada ámbito.
 
 ## Init
 

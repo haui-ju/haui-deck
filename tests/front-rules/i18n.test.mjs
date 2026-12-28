@@ -401,4 +401,31 @@ test("el lock se escribe igual cada vez, con una entrada por línea y los ámbit
   assert.deepEqual(Object.keys(JSON.parse(first)), ["src/views/billing/i18n", SCOPE]);
 });
 
+test("retranslate lista conflictos, sin verificar e inválidos con su valor anterior y apply los resuelve", () => {
+  const root = synced();
+  const file = path.join(root, SCOPE, "en.locale.ts");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Products", "Catalog items"));
+  write(root, `${SCOPE}/es.locale.ts`, MAIN.replace("'Productos'", "'Catálogo'"));
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(item.retranslate, { title: { value: "Catálogo", previous: "Catalog items" } });
+  assert.equal(applyJson(root, { [SCOPE]: { en: { title: "Catalog" } } }).status, 0);
+  assert.match(read(root, `${SCOPE}/en.locale.ts`), /title: 'Catalog'/);
+  assert.deepEqual(json(run(root, "status")).items[0].retranslate, {});
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("retranslate incluye lo unverified y lo invalid, y deja fuera lo edited", () => {
+  const root = withoutLock();
+  assert.deepEqual(Object.keys(json(run(root, "status")).items[0].retranslate), ["title", "welcome", "items"]);
+  assert.equal(run(root, "adopt").status, 0);
+  const file = path.join(root, SCOPE, "en.locale.ts");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Hello {name}, {name}", "Hello"));
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(item.invalid, ["welcome"]);
+  assert.deepEqual(Object.keys(item.retranslate), ["welcome"]);
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Hello", "Hello {name}, {name}").replace("Products", "Catalog items"));
+  const edited = json(run(root, "status")).items[0];
+  assert.deepEqual(edited.retranslate, {});
+});
+
 if (!process.exitCode) console.log("\nAll tests passed");
