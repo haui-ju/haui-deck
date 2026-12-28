@@ -6,7 +6,7 @@ paths:
 
 # core — reflejo del backend
 
-`core/` no sigue a las features: refleja los endpoints. Lo que un endpoint expone se escribe una vez y las vistas lo consumen. El diseño completo con ejemplos está en `docs/usage/core.usage.md`.
+`core/` no sigue a las features: refleja los endpoints. Lo que un endpoint expone se escribe una vez y las vistas lo consumen.
 
 ## Estructura
 

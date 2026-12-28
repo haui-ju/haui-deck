@@ -13,7 +13,7 @@ allowed-tools: Read, Edit, Bash(node *view-dictionary.mjs*)
 
 # Deck front view dictionary
 
-El `dictionary.ts` del core es el vocabulario del backend; el de la vista es lo que se pinta (etiqueta, icono, tono). Diseño: `docs/usage/core.usage.md` §3.
+El `dictionary.ts` del core es el vocabulario del backend; el de la vista es lo que se pinta (etiqueta, icono, tono). Diseño y ejemplo: `references/view-dictionary.md`.
 
 ## Instructions
 

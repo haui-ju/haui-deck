@@ -1,0 +1,6 @@
+{
+  "kind": "package",
+  "package": "@haui-ju/api",
+  "description": "Instancias de axios por servicio con interceptores, ApiError tipado y paginación",
+  "notes": ["Crea la instancia de cada servicio una vez, en core/instances, con createApi."]
+}

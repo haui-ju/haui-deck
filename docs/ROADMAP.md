@@ -107,7 +107,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.3 | Plantilla de web workers | `BaseWorker`, `useWorker`, `useSingletonWorker` | ⬜ |
 | F4.4 | Plantilla `fflate` y `howler` | Compresión y audio tras clases propias | ⬜ |
 | F4.5 | Plantilla de React Query | Provider y defaults del proyecto (`retry: 1`) | ⬜ |
-| F4.6 | `/deck-core-add` y catálogo de librerías | Una skill mueve una librería del catálogo al proyecto: propone las dependencias que faltan, espera la aprobación, instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda. Hechas `api`, `arrow` e `i18n`; faltan las demás librerías (F4.3–F4.5, F4.9) | ✅ |
+| F4.6 | `/deck-core-add` y catálogo de librerías | Una skill mueve una librería del catálogo al proyecto: propone las dependencias que faltan, espera la aprobación, instala y copia sin pisar ediciones; los archivos se traen de GitHub bajo demanda. Hechas `api`, `query` e `i18n` (manifiestos en `project/libs/catalog/`); faltan las demás librerías (F4.3–F4.5, F4.9) | ✅ |
 | F4.7 | Variante Next.js | Reglas y diferencias de rutas, server/client, datos | ⬜ |
 | F4.8 | Variante Preact | Diferencias de zustand, compat y tamaño | ⬜ |
 | F4.9 | Validadores reutilizables | `lib/validate`: un archivo por validador (correo, teléfono…) con Zod y un `index.ts` que los reexporta; se importa solo lo que se usa | ⬜ |
@@ -115,7 +115,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.11 | Rutas aprobadas | `/deck-core-init` detecta `paths` (`src`, `core`, `lib`, `hooks`, `components`, `views`, `store`, `endpointDocs`) y los deja con `paths.approved: false`; `/deck-core-add` y las demás skills que escriben se niegan hasta que se apruebe (a mano o con `/deck-core-init approve`) | ✅ |
 | F4.12 | Mini repo `project/libs` | Las librerías del catálogo son archivos reales (sin `.tmpl`) en un repo con `package.json`, tipos (tsc nativo), lint, formato y vitest: lo que `/deck-core-add` copia ya está probado; las versiones salen de su `package.json` | ✅ |
 | F4.13 | `project/usage/` | La app de la validación del MVP1 pasa de `project/pruebas/` a `project/usage/react` (el backend de la prueba se retiró), versionada; `project/example` queda como espacio de pruebas que git ignora | ✅ |
-| F4.14 | Paquetes por librería (piloto `arrow`) | `project/libs` pasa a workspace pnpm con un paquete por librería (`@haui-ju/<lib>`, versión exacta, publicado en GitHub Packages con changesets); `/deck-core-add` instala el paquete en vez de copiar; el modo copia queda para lo adaptable. Piloto `arrow` hecho (probado instalando el `.tgz`; sin publicar aún); faltan `api` (`i18n` va en F4.15) | ⬜ |
+| F4.14 | Paquetes por librería (piloto `arrow`) | `project/libs` pasa a workspace pnpm con un paquete por librería (`@haui-ju/<lib>`, versión exacta, publicado en GitHub Packages con changesets); `/deck-core-add` instala el paquete en vez de copiar; el modo copia queda para lo adaptable. Piloto `arrow` hecho (probado instalando el `.tgz`; sin publicar aún) y luego retirado del workspace; migradas `api`, `query` e `i18n` (F4.15, F4.29) | ✅ |
 | F4.15 | Paquete `@haui-ju/i18n` (React, Vite y Next) | Un solo paquete en `project/libs` con entradas `.`, `/react`, `/next` y `/next/client`; el diseño está en `docs/usage/i18n.usage.md`. `createI18n({ locales, defaultLocale, loaders, resolve, persist })`: el backend manda (`resolve` lee, `persist.save` guarda, `persist.storage` es la caché local: cookie, `localStorage` o `sessionStorage`, nada por defecto); si el backend tarda, falla o devuelve un idioma que no existe, se usa `defaultLocale`; `setLocale` (elección del usuario, guarda) y `applyLocale` (viene del backend, no guarda); un `save` que falla no rompe la app ni cambia el idioma; una variable que falta se pinta vacía. `useT()` sin argumentos con claves tipadas y prefijadas por carpeta (`products.header.title`), `useLocale()`, `getT()` y `loadI18n()` para server components de Next. `/deck-front-i18n` genera `src/i18n/generated.ts` (cargadores y tipos) y la plantilla `src/i18n/config.ts`, leyendo `locales` y `defaultLocale` de ese archivo (sin `libs.i18n` en `config.yaml`: i18n se activa cuando existe `src/i18n/config.ts`). Los textos del componente raíz van en `src/i18n-app/`; la presentación de los idiomas, en `src/i18n/locale.map.ts`. Actualiza `i18n.md`, `architecture.md` (alias `@i18n/*` y `@i18n-app/*`), `code-quality.md` (instancia con estado y nombre de rol `*.map.ts`), `state-and-data.md` (store vanilla de una lib), la skill, sus specs y una app mínima en `usage/nextjs` que lo valida (cookie, `router.refresh()`, server action y backend simulado). Quedan fuera las rutas con el idioma en la URL (`/es/productos`), fechas y números (`Intl`) y RTL | ✅ |
 | F4.16 | Paquete `@haui-ju/api` | Cliente axios por servicio en `project/libs/packages/api`: `configApi`-style factory, interceptores (auth, request id, normalización a `ApiError`, rate limiter, logger), `ApiError` con `retryAfter`, `isRetryable`, `PaginationParams`; sin reintentos de axios por defecto (viven en React Query). Diseño en `docs/usage/core.usage.md` §4 | ✅ |
 | F4.17 | Paquete `@haui-ju/query` | `createQueryClient`, `retryPolicy`, `retryDelay` (`.`); `QueryProvider`, `useLockedMutation`, `useQueryFeedback` (`/react`); `getQueryClient` (`/next`). Reintentos solo en el navegador (máx. 5, solo errores reintentables), `retry: false` en el servidor. Diseño en `core.usage.md` §5 | ✅ |
@@ -141,7 +141,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.37 | `i18n`: lock por ámbito | El lock deja de ser un solo `.haui-deck/i18n.lock.json` y pasa a `.haui-deck/i18n/`: un `<nombre>.lock.json` por ámbito (nombre = últimas dos carpetas, `-2` si choca) y un `index.json` que relaciona cada carpeta i18n con su lock (caché reconstruible: cada lock lleva su `scope`; `tidy` lo rehace y borra los locks de ámbitos que ya no existen). Dentro, un hash corto (8 hex) por clave e idioma = hash(texto del idioma por defecto + traducción actual): si no coincide o falta, la clave se retraduce; ya no hay `edited`, `conflicts` ni `unverified`, solo `pending` y `retranslate`. `tidy` migra el lock global viejo (conserva lo que está al día, descarta el resto y lo borra). Actualiza `i18n.md`, `i18n.usage.md`, la skill, su spec, los tests y las copias en `usage`. Fuera: hash por archivo y detección por git | ✅ |
 | F4.38 | `persist` sin formas mezcladas y `createI18n` documentado | `@haui-ju/i18n`: el tipo `Persist` pasa a variantes excluyentes (`{ storage: 'cookie', maxAge: 60 }`, `type` o `name` fuera de `storage` ya no compilan; `maxAge` solo con `cookie`); `createI18n` documenta cada opción con un `@param` por campo. No hay una opción aparte para el nombre del storage: es `persist.storage.name` (una sola fuente). Actualiza `i18n.md`, `i18n.usage.md`, el changeset y un test de tipos. Fuera: quitar las formas cortas de `persist` (`'cookie'`, función suelta) | ✅
 
-**Criterio de salida:** `/deck-core-add arrow` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
+**Criterio de salida:** `/deck-core-add api` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 
 ## MVP5 — Back, infra, hooks y plugins
 
@@ -161,13 +161,13 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 
 ## MVP6 — Ideate
 
-**Qué se construye:** `/deck-idea` y su paso a `docs/SOLUTIONS.md`; luego el pipeline de `docs/DEFINIR.md` adaptado a Claude.
+**Qué se construye:** `/deck-idea` y su paso a `docs/SOLUTIONS.md`; luego el pipeline de `docs/historico/DEFINIR.md` adaptado a Claude.
 
 | ID | Característica | Qué hace | Estado |
 | --- | --- | --- | --- |
 | F6.1 | `/deck-idea` | Entrevista y deja `docs/IDEA.md` | ⬜ |
 | F6.2 | De idea a solución | `docs/IDEA.md` alimenta `docs/SOLUTIONS.md` | ⬜ |
-| F6.3 | Pipeline de ideación | `project-init` y `theme-ideate` de `docs/DEFINIR.md` adaptados a Claude | ⬜ |
+| F6.3 | Pipeline de ideación | `project-init` y `theme-ideate` de `docs/historico/DEFINIR.md` adaptados a Claude | ⬜ |
 
 **Criterio de salida:** una idea cruda termina en `docs/IDEA.md` y de ahí en un `docs/SOLUTIONS.md` utilizable.
 

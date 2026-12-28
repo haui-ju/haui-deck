@@ -1,0 +1,6 @@
+{
+  "kind": "package",
+  "package": "@haui-ju/i18n",
+  "description": "Idioma activo, diccionarios por ámbito, traducción tipada y hooks de React (useT, useLocale), para Vite y Next",
+  "notes": ["Falta crear src/i18n/config.ts y generar los idiomas: ejecuta /deck-front-i18n init y luego /deck-front-i18n sync.", "En Next, persist solo admite una cookie (tipo NextConfig de @haui-ju/i18n/next)."]
+}

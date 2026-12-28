@@ -27,7 +27,7 @@ Cada concepto vive en un solo lugar (tabla en `docs/SOLUTIONS.md`): estándares 
 - Skills con slash/efectos → `disable-model-invocation: true`. Argumentos: `$ARGUMENTS` + `argument-hint`.
 - Scripts propios: `${CLAUDE_SKILL_DIR}/scripts/…` (no rutas relativas al cwd). Limitar herramientas con `allowed-tools`.
 - Código de plantilla (`.ts`, `.test.ts`) dentro de una skill va con sufijo `.tmpl`. El código de las librerías no: es código real en `project/libs`.
-- Las librerías con código viven en el workspace `project/libs/`: cada una es un paquete `@haui-ju/<lib>` en `packages/<lib>/` (las que ya migraron: `api`, `query`, `i18n`) o archivos reales bajo `src/` que se copian (las demás); `pnpm -C project/libs check` las verifica; dentro de `project/libs`: `pnpm install` una vez, `pnpm test arrow` prueba una librería, `pnpm dev arrow` la deja en watch). Un manifiesto `catalog/<nombre>.json` por librería; las instala o mueve `/deck-core-add`; no van dentro de las skills.
+- Las librerías con código viven en el workspace `project/libs/`: cada una es un paquete `@haui-ju/<lib>` en `packages/<lib>/` (las que ya migraron: `api`, `query`, `i18n`) o archivos reales bajo `src/` que se copian (las demás); `pnpm -C project/libs check` las verifica; dentro de `project/libs`: `pnpm install` una vez, `pnpm test api` prueba una librería, `pnpm dev api` la deja en watch). Un manifiesto `catalog/<nombre>.json` por librería; las instala o mueve `/deck-core-add`; no van dentro de las skills.
 
 ## Git
 

@@ -31,7 +31,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/plan-folder.mjs" --service <alias> --method <G
    - `collision` → **para**: muestra qué endpoint ocupa la carpeta, la propuesta (`collision.proposal`) y pregunta; nunca sobrescribas. Con la respuesta, usa ese nombre.
    - `error` (`stream`, OPTIONS) → avisa y no generes nada.
 5. Si el proyecto no tiene `@haui-ju/api` y `@haui-ju/query`, indícalo (se instalan con el gestor de paquetes) y la instancia del servicio en `core/instances/`; no la inventes.
-6. Crea `<carpeta>/` con las plantillas de [references/templates.md](references/templates.md): `input.type`, `input.mapper` (si hay algo que traducir), `output.type`, `output.mapper` (idem), `dictionary` (si hay enum), `service`, `options` + `query` (si `hook` es `query`) o `mutation` (si es `mutation`), `invalidate`.
+6. Crea `<carpeta>/` con las plantillas de [references/templates.md](references/templates.md) (el diseño completo de un recurso está en [references/core-design.md](references/core-design.md)): `input.type`, `input.mapper` (si hay algo que traducir), `output.type`, `output.mapper` (idem), `dictionary` (si hay enum), `service`, `options` + `query` (si `hook` es `query`) o `mutation` (si es `mutation`), `invalidate`.
    - El service llama a la instancia con el **path literal con versión**; `responseType` según el script.
    - Una mutación invalida el recurso que cambia con su `invalidate.ts`.
    - Cada mapper lleva su prueba en `__test__/`.

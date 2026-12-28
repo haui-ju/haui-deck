@@ -1,7 +1,7 @@
 {
   "skills": {
     "deck-core-add": {
-      "computedHash": "1d92c0a9450d0c3e520e1d6f8bc04cc99e1d39192b9e3ce55efd5da485fb62f3",
+      "computedHash": "e4119234e74990dbbe0734f122c6bf5dc01bc56e4598889f6db2b4814e3958d9",
       "source": "./suit/core",
       "sourceType": "local"
     },
@@ -21,12 +21,12 @@
       "sourceType": "local"
     },
     "deck-front-endpoint-core": {
-      "computedHash": "962f3ccfc0fa617370eab5d308904c7efb47825876c815bc81700bdc92eb01c9",
+      "computedHash": "cff59ca35831004dd4d8b4e9db917b8a390cd12593ede41bba8e5a4209b0d241",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-endpoint-doc": {
-      "computedHash": "a04ec509c160da9009dca597065fb0d9013fa477c088bf4d89bb11ff851bf73f",
+      "computedHash": "a04505335cf1b93938dfd5e5aad2fa947c5227aea0147632a3e1945189d60e6a",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -41,27 +41,27 @@
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "de2bff9bdaf5ebfa6387c7c1e0652fa00ed44dcb630deccffa55446486c1aa77",
+      "computedHash": "0d78890a4f51189a16103e7140b8c6c7bc2934c27f2d6add0b9c175c3e91bf09",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "e06fcbb20c824381e288cff08e3245d7b56ccb08399ddae806551c26fb7bdbbf",
+      "computedHash": "44ced6539f3d5dc6efeddbf5fb1f49309b30f6fcbdc3417de9ff653311a93026",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "9c74fc5a4ce3a3d9b647eb9b42fc31669cd7b5b8982fe40ada5cc2e1fb44ef0a",
+      "computedHash": "60c2d5622563863051a65fc09a1af6f4ceb8d1315b9bc8433b55e9c1ebec6ca1",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-view-dictionary": {
-      "computedHash": "b994e7d67784a5628e11ce8c8006000fbe15c26ccdf68cac33815aaf364a8242",
+      "computedHash": "982f7b06eeaee35094c85946b427fbdcbad3dc661c047730a358dbd48e433945",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-meta-review-skill": {
-      "computedHash": "9f60142c3ae8d433a4edb79a4f4c5a8bc3a8b84560f99a865d2f167dd9c30b41",
+      "computedHash": "cbbbb266322477248160603d83ed4d72de3ce7476c7fd84843ba6c66d8ce7378",
       "source": "./suit/meta",
       "sourceType": "local"
     },

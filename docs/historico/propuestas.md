@@ -1,3 +1,5 @@
+> **Histórico, no vigente.** Describe ideas y un flujo anteriores (incluida la skill `project-init`, que no existe). El plan vigente es [`docs/ROADMAP.md`](../ROADMAP.md); lo aprovechable de aquí entra por ahí (F6.3).
+
 ## 1. Conocimiento de proyecto (código + docs / multimodal)
 
 ### 1.1 Graphify (oficial: PyPI `graphifyy`, CLI `graphify`)

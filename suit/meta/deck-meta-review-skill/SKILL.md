@@ -8,7 +8,7 @@ description: >-
   /deck-meta-review-skill, asks to review/audit/lint a skill, or before merging skill PRs.
 disable-model-invocation: true
 argument-hint: "[skill path]"
-allowed-tools: Read, Glob, Grep, Bash(git *), Bash(ls *)
+allowed-tools: Read, Glob, Grep, Bash(git log *), Bash(git diff *), Bash(git status *), Bash(ls *)
 ---
 
 # Review skill

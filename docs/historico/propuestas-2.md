@@ -1,3 +1,5 @@
+> **Histórico, no vigente.** Describe ideas y un flujo anteriores (incluida la skill `project-init`, que no existe). El plan vigente es [`docs/ROADMAP.md`](../ROADMAP.md); lo aprovechable de aquí entra por ahí (F6.3).
+
 ## Paso 1 — Spec / plan (y pulir el requerimiento)
 
 **El problema humano:** te llega un ticket en lenguaje natural (“que el cupón no se pierda al refrescar”). Si se lo tiras crudo al agente, a veces inventa alcance, a veces se queda corto. Quieres un momento de **acuerdo** antes del código.

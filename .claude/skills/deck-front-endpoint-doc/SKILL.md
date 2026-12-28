@@ -28,8 +28,6 @@ node "${CLAUDE_SKILL_DIR}/scripts/make-endpoint-doc.mjs" [--url <url>] --service
 6. Si `deck-front-endpoint-index` está instalada, corre `node "${CLAUDE_SKILL_DIR}/../deck-front-endpoint-index/scripts/index-endpoints.mjs"` para actualizar los `queries.yml`; si no, omite este paso.
 7. Responde con los archivos escritos (`written`) y los que ya estaban al día (`unchanged`).
 
-Si un `.md` ya existe, se regenera conservando lo que haya bajo un encabezado `## Notas` al final; el resto se reemplaza. Una nota manual va siempre ahí. Solo funciona con OpenAPI 3.x (Swagger 2.0 se rechaza con un aviso).
-
-Ruta de salida: `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md`. Una versión por carpeta; un endpoint en v1 y v2 tiene un archivo en cada una. Path sin versión → `unversioned`. Los `{param}` conservan sus llaves.
-
-No escribas docs a mano si el script puede leer el spec. No implementes `core` (eso es `/deck-front-endpoint-core`).
+- **Regeneración:** si un `.md` ya existe, se regenera conservando lo que haya bajo un encabezado `## Notas` al final; el resto se reemplaza. Una nota manual va siempre ahí. Solo funciona con OpenAPI 3.x (Swagger 2.0 se rechaza con un aviso).
+- **Ruta de salida:** `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md`. Una versión por carpeta; un endpoint en v1 y v2 tiene un archivo en cada una. Path sin versión → `unversioned`. Los `{param}` conservan sus llaves.
+- No escribas docs a mano si el script puede leer el spec. No implementes `core` (eso es `/deck-front-endpoint-core`).

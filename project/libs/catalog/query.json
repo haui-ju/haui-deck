@@ -1,0 +1,6 @@
+{
+  "kind": "package",
+  "package": "@haui-ju/query",
+  "description": "QueryClient del proyecto: reintentos solo en el navegador, QueryProvider, useLockedMutation y useQueryFeedback, para Vite y Next",
+  "notes": ["Requiere @tanstack/react-query en el proyecto. Los adaptadores son subrutas: @haui-ju/query/react y @haui-ju/query/next."]
+}
