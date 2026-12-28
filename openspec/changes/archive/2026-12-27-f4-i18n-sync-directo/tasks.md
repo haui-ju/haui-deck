@@ -5,9 +5,9 @@
 
 ## 2. Skill e instalación (F4.34)
 
-- [ ] 2.1 `SKILL.md`: tabla de estados sin preguntas y línea de cierre con lo pisado — verificar con `/deck-meta-review-skill`
+- [x] 2.1 `SKILL.md`: tabla de estados sin preguntas y línea de cierre con lo pisado — verificar con `/deck-meta-review-skill`
 - [x] 2.2 Reinstalar `deck-front-i18n` y `deck-front-rules` en la raíz y en `usage/react` — criterio de salida: cambiar `nav.logout` en `usage/react` con `en` corregido a mano y comprobar que `sync` lo retraduce sin preguntar
 
 ## 3. Cierre
 
-- [ ] 3.1 `pnpm test` en verde; ROADMAP F4.34 ✅; archivar el change
+- [x] 3.1 `pnpm test` en verde; ROADMAP F4.34 ✅; archivar el change

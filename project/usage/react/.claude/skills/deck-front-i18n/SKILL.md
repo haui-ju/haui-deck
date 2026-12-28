@@ -18,7 +18,7 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 ## Instructions
 
-1. cwd = raíz del proyecto. Según `$ARGUMENTS`:
+1. cwd = raíz del proyecto. Si el script se niega por rutas sin aprobar, indica `/deck-core-init approve` y detente. Según `$ARGUMENTS`:
    - `init` → pasos de **Init** (abajo) y detente.
    - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
    - otro valor → muestra `[init | sync]` y detente.
@@ -30,7 +30,7 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
    - Si `apply` devuelve errores, corrige y repite; no escribe nada hasta que todo sea válido.
 5. `removed` (claves que ya no existen en el idioma por defecto) lo borra `apply`. Un idioma nuevo en `locales` sale como `pending` en cada ámbito y `apply` crea su archivo.
 6. `apply` ya reescribe `generated.ts`. Solo si `generated` no es `ok` y no hubo `apply` (un solo idioma, vista nueva), ejecuta el comando interno `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
-7. Cierra con `check` y responde con lo escrito y lo pendiente (`check` falla mientras haya `pending` o `unverified`). Lista una línea por cada valor pisado de `retranslate`: `<ámbito>/<idioma> <clave>: <previous> → <nuevo>`. 
+7. Cierra con `check` y responde con lo escrito y lo pendiente (`check` falla mientras haya `pending` o `retranslate`; `sync` lo resuelve). Lista una línea por cada valor pisado de `retranslate`: `<ámbito>/<idioma> <clave>: <previous> → <nuevo>`.
 
 ## Init
 
@@ -44,3 +44,4 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 - `init` no pisa archivos existentes ni escribe `generated.ts`.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.
+- `adopt` (tomar las traducciones actuales como al día sin traducir) existe en el script para uso manual; `sync` no lo usa.

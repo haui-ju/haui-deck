@@ -55,7 +55,7 @@ Any **Critical** miss ⇒ overall FAIL.
 | ID | Check | Sev |
 |----|--------|-----|
 | J1 | One job per skill (the `init` allowance of J2 is not a second job) | Critical |
-| J2 | Init/scaffold ≠ action/make: separate skills, unless one skill takes `init` as an explicit `$ARGUMENTS` value, isolated in its own step, and the other mode stops pointing to `init` when the scaffold is missing (F4.33) | Critical |
+| J2 | Init/scaffold ≠ action/make: separate skills, unless one skill takes `init` as an explicit `$ARGUMENTS` value, isolated in its own step, and the other mode, when the scaffold is missing, stops and tells the user to run `init` (naming `init` there is required, not a violation) (F4.33) | Critical |
 | J3 | Action skills **read** project config; they do not re-bootstrap every call | Critical |
 | J4 | Smoke/test skills do not load DESIGN/PRODUCT/.haui-deck | Warning |
 | J5 | Fragile FS/config done via `scripts/`; prose does not improvise paths | Warning |
