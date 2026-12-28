@@ -18,8 +18,10 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 ## Instructions
 
-1. cwd = raíz del proyecto. **`$ARGUMENTS`:** `init` → paso 1b. Vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
-   - **1b. `init`** (primera vez): pregunta los idiomas, el idioma por defecto y si el proyecto es Next.js si el usuario no los dio. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`. Muestra `files` (`created` o `exists`) y `next` tal cual: instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Deja los `// TODO` de `resolve` y `save` para el usuario: dependen de su backend. Termina indicando `/deck-front-i18n` y **detente**.
+1. cwd = raíz del proyecto. Según `$ARGUMENTS`:
+   - `init` → pasos de **Init** (abajo) y detente.
+   - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
+   - otro valor → muestra `[init | sync]` y detente.
 2. **Valida:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" check`. Si sale con error de config (no de estado), muestra los errores tal cual y **detente**: no generes nada.
 3. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. Por cada ítem con `pending`:
    - Traduce **solo** esas claves al idioma del ítem, conservando cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…).
@@ -36,8 +38,15 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
    | `edited` | Se respeta tal cual |
    | `removed` | `apply` lo borra solo |
 
-5. Si `generated` no es `ok` (un solo idioma, vista nueva), ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
+5. `apply` ya reescribe `generated.ts`. Solo si `generated` no es `ok` y no hubo `apply` (un solo idioma, vista nueva), ejecuta el comando interno `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
 6. Cierra con `check` y responde con lo escrito y lo pendiente (`check` falla mientras haya `pending` o `unverified`). Un idioma nuevo en `config.ts` crea su archivo en cada ámbito.
+
+## Init
+
+1. Pregunta los idiomas, el idioma por defecto y si el proyecto es Next.js, salvo que el usuario ya los dio.
+2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`.
+3. Muestra `files` (`created` o `exists`) y `next` tal cual: instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
+4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace
 

@@ -41,7 +41,7 @@
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "84dc0d4f8510d104a84038e8391e646ff701f5f01ed0847ab98a49ad12787042",
+      "computedHash": "66d75069c69106ce90b231f35c2e2f03c27be268a08b1fda7e3ebd4c8b7e6acf",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -61,7 +61,7 @@
       "sourceType": "local"
     },
     "deck-meta-review-skill": {
-      "computedHash": "591004726830e70df777868a592777308049b6f5ce9245a03941958f334c2c37",
+      "computedHash": "6b330bcaf62f088785aa34089d2acc190cf81ed01d7581a61db779fa75baceac",
       "source": "./suit/meta",
       "sourceType": "local"
     },
