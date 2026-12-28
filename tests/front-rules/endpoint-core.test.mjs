@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { decide, planFolder, kebab } = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-core/scripts/plan-folder.mjs")).href);
-const init = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-init/scripts/init-services.mjs")).href);
+const { decide, planFolder, kebab } = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/plan-folder.mjs")).href);
+const init = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/init-services.mjs")).href);
 
 function test(name, fn) {
   return Promise.resolve()
@@ -99,7 +99,7 @@ await test("init: el alias pierde los acentos y el CLI respeta el primer argumen
   fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), "version: 1\n");
   const spec = path.join(root, "spec.json");
   fs.writeFileSync(spec, JSON.stringify({ openapi: "3.0.0", info: { title: "Catálogo" }, paths: {} }));
-  const run = spawnSync("node", [path.resolve(here, "../../suit/front/deck-front-endpoint-init/scripts/init-services.mjs"), "tienda", spec], { cwd: root, encoding: "utf8" });
+  const run = spawnSync("node", [path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/init-services.mjs"), "tienda", spec], { cwd: root, encoding: "utf8" });
   assert.equal(JSON.parse(run.stdout).rows[0].alias, "tienda");
 });
 

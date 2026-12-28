@@ -16,12 +16,12 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const script = (rel) => path.join(repo, "suit", rel);
 const INIT = script("core/deck-core-init/scripts/ensure-haui-deck.mjs");
 const READING = script("core/deck-core-init/scripts/install-reading.mjs");
-const HOOK = script("front/deck-front-endpoint-init/scripts/install-hook.mjs");
+const HOOK = script("front/deck-front-endpoint/scripts/install-hook.mjs");
 const RULES = script("front/deck-front-rules/scripts/apply-rules.mjs");
 const TOOLING = script("front/deck-front-tooling/scripts/apply-tooling.mjs");
-const DOC = script("front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs");
-const INDEX = script("front/deck-front-endpoint-index/scripts/index-endpoints.mjs");
-const FIND = script("front/deck-front-endpoint-index/scripts/endpoint-find.mjs");
+const DOC = script("front/deck-front-endpoint/scripts/make-endpoint-doc.mjs");
+const INDEX = script("front/deck-front-endpoint/scripts/index-endpoints.mjs");
+const FIND = script("front/deck-front-endpoint/scripts/endpoint-find.mjs");
 
 const env = { ...process.env };
 delete env.CLAUDE_PROJECT_DIR;
@@ -184,8 +184,8 @@ test("S2 el hook de endpoints lo instala front y core no lo instala", () => {
 test("S2 el hook refresh-index no hace nada con las rutas sin aprobar", () => {
   const root = project({ [CORE_FILE]: CORE_BODY, ".haui-deck/config.yaml": configYaml({}, {}, false) });
   run(HOOK, [root]);
-  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint-index"), { recursive: true });
-  fs.cpSync(script("front/deck-front-endpoint-index/scripts"), path.join(root, ".claude/skills/deck-front-endpoint-index/scripts"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint"), { recursive: true });
+  fs.cpSync(script("front/deck-front-endpoint/scripts"), path.join(root, ".claude/skills/deck-front-endpoint/scripts"), { recursive: true });
   const result = spawnSync("node", [path.join(root, ".claude/hooks/haui-refresh-index.mjs")], {
     env: { ...env, CLAUDE_PROJECT_DIR: root },
     input: JSON.stringify({ tool_input: { file_path: path.join(root, CORE_FILE) } }),
@@ -198,8 +198,8 @@ test("S2 el hook refresh-index no hace nada con las rutas sin aprobar", () => {
 test("S2 el hook refresh-index regenera el índice al editar core", () => {
   const root = project({ [CORE_FILE]: CORE_BODY, "docs/endpoints/api/v2/items/list.get.md": "# x" });
   run(HOOK, [root]);
-  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint-index"), { recursive: true });
-  fs.cpSync(script("front/deck-front-endpoint-index/scripts"), path.join(root, ".claude/skills/deck-front-endpoint-index/scripts"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".claude/skills/deck-front-endpoint"), { recursive: true });
+  fs.cpSync(script("front/deck-front-endpoint/scripts"), path.join(root, ".claude/skills/deck-front-endpoint/scripts"), { recursive: true });
   const edited = path.join(root, CORE_FILE);
   const result = spawnSync("node", [path.join(root, ".claude/hooks/haui-refresh-index.mjs")], {
     env: { ...env, CLAUDE_PROJECT_DIR: root },

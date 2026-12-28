@@ -14,14 +14,14 @@ Documento de lectura (2026-12-25). Para cada estándar: qué es, cómo se ve en 
 
 Hay **dos caminos**:
 
-1. **Reglas, configuración y hooks** viajan con la skill que los instala (`assets/` de la skill): `deck-front-rules`, `deck-front-tooling`, `deck-core-init`, `deck-front-endpoint-index`.
+1. **Reglas, configuración y hooks** viajan con la skill que los instala (`assets/` de la skill): `deck-front-rules`, `deck-front-tooling`, `deck-core-init`, `deck-front-endpoint`.
 2. **Librerías con código** (la lib `Api`, `arrow`, el i18n, mañana los validadores) viven en un **mini repo real** `project/libs/` (con su `package.json`, tipos, lint y pruebas que corren ahí) y un manifiesto `catalog/<nombre>.json` y las mueve una sola skill, [`/deck-core-add`](../suit/core/deck-core-add/SKILL.md): lee el manifiesto `lib.json`, propone las dependencias que faltan, espera tu aprobación, instala y copia. Los archivos se traen de GitHub al momento, así que **no se copian a `.claude/skills/`** de cada proyecto (sección 12).
 
 | Estándar | Origen en el deck | Destino en el proyecto | Lo copia | Dependencias |
 | --- | --- | --- | --- | --- |
 | Reglas | `suit/front/deck-front-rules/assets/rules/*.md` | `.claude/rules/` | `apply-rules.mjs` (hash: no pisa ediciones) | ninguna |
 | Lectura + hook `domain-first` | `suit/core/deck-core-init/assets/` | `.claude/rules/reading.md`, `.claude/hooks/` y `settings.json` | `install-reading.mjs` | ninguna |
-| Hook `refresh-index` | `suit/front/deck-front-endpoint-init/assets/hooks/` | `.claude/hooks/haui-refresh-index.mjs` | `install-hook.mjs` | ninguna |
+| Hook `refresh-index` | `suit/front/deck-front-endpoint/assets/hooks/` | `.claude/hooks/haui-refresh-index.mjs` | `install-hook.mjs` | ninguna |
 | Tooling | `suit/front/deck-front-tooling/assets/files/` | `.oxlintrc.json`, `.prettierrc`, `.prettierignore`, `tests/architecture/` | `apply-tooling.mjs` (hash) | informa `missing`: oxlint, prettier, vitest, oxc-parser, typescript, @types/node |
 | **Lib `Api`** | `project/libs/` (`src/lib/api`) | `src/lib/api/` | `/deck-core-add api` | ninguna (usa `fetch`) |
 | **Lib `Arrow`** (paquete) | `project/libs/packages/arrow/` | `node_modules/@haui-ju/arrow` (no se copia) | `/deck-core-add arrow` | instala `@haui-ju/arrow` con versión exacta y su `.npmrc`; apache-arrow viene con el paquete |
@@ -64,7 +64,7 @@ libs:
     htmlLang: true
 ```
 
-**Rutas aprobadas.** `/deck-core-init` mira las carpetas del proyecto (`src/lib` o `src/libs`, `src/views` o `src/pages`…) y escribe `paths` con `approved: false`. Mientras no lo apruebes —editando `approved: true` a mano o con `/deck-core-init approve`—, las skills que escriben archivos (`/deck-core-add`, `/deck-front-i18n index|install|apply`, `/deck-front-endpoint-doc`, `/deck-front-endpoint-index`) se niegan y te muestran las rutas. Si cambias una ruta, `/deck-core-add` copia ahí. Flujo:
+**Rutas aprobadas.** `/deck-core-init` mira las carpetas del proyecto (`src/lib` o `src/libs`, `src/views` o `src/pages`…) y escribe `paths` con `approved: false`. Mientras no lo apruebes —editando `approved: true` a mano o con `/deck-core-init approve`—, las skills que escriben archivos (`/deck-core-add`, `/deck-front-i18n index|install|apply`, `/deck-front-endpoint`) se niegan y te muestran las rutas. Si cambias una ruta, `/deck-core-add` copia ahí. Flujo:
 
 1. `/deck-core-init` → `paths.approved: false` y las rutas detectadas.
 2. `/deck-core-add arrow` → se niega: «las rutas aún no están aprobadas (src: src, lib: src/lib, …)».
@@ -553,7 +553,7 @@ void I18n.ready().then(() =>
 
 **Qué es.** El contrato de cada endpoint se genera desde OpenAPI en `docs/endpoints/`; de ahí sale su carpeta en `core/` (service, query, mapper, tipos); un índice traza qué vista usa qué endpoint.
 
-**Flujo:** `/deck-front-endpoint-doc` → `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md` → `/deck-front-endpoint-core` → `core/<recurso>/<versión>/<acción>.<método>/` → `/deck-front-endpoint-index` (traza y hook).
+**Flujo:** `/deck-front-endpoint doc` → `docs/endpoints/<servicio>/<versión>/<path>/<último>.<método>.md` → `/deck-front-endpoint core` → `core/<recurso>/<versión>/<acción>.<método>/` → `/deck-front-endpoint index` (traza y hook).
 
 **Estructura real del core de la app de ejemplo:**
 
@@ -775,11 +775,11 @@ describe('mapUsersList', () => {
 | Qué viaja | De dónde | A dónde |
 | --- | --- | --- |
 | Lib `Api` | `project/libs/src/lib/api/` | `src/lib/api/` (con su prueba), por `/deck-core-add api` |
-| Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint-init/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
-| Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-endpoint-core/references/templates.md)) | `src/core/<recurso>/<versión>/` |
+| Hook `refresh-index` | [`refresh-index.mjs`](../suit/front/deck-front-endpoint/assets/hooks/refresh-index.mjs) | `.claude/hooks/haui-refresh-index.mjs` |
+| Carpetas de `core/` | se **generan** por endpoint desde plantillas ([`templates.md`](../suit/front/deck-front-endpoint/references/templates.md)) | `src/core/<recurso>/<versión>/` |
 
-- **Skills:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve `Api`) · [`deck-front-endpoint-doc`](../suit/front/deck-front-endpoint-doc/SKILL.md) · [`deck-front-endpoint-core`](../suit/front/deck-front-endpoint-core/SKILL.md) · [`deck-front-endpoint-index`](../suit/front/deck-front-endpoint-index/SKILL.md) · [`deck-front-domain-doc`](../suit/front/deck-front-domain-doc/SKILL.md)
-- **Definido en:** [`core.md`](../suit/front/deck-front-rules/assets/rules/core.md) · [`endpoint-trace.md`](../suit/front/deck-front-rules/assets/rules/endpoint-trace.md) · [`templates.md`](../suit/front/deck-front-endpoint-core/references/templates.md) · [`template.md` de DOMAIN](../suit/front/deck-front-domain-doc/references/template.md)
+- **Skills:** [`deck-core-add`](../suit/core/deck-core-add/SKILL.md) (mueve `Api`) · [`deck-front-endpoint`](../suit/front/deck-front-endpoint/SKILL.md) · [`deck-front-domain-doc`](../suit/front/deck-front-domain-doc/SKILL.md)
+- **Definido en:** [`core.md`](../suit/front/deck-front-rules/assets/rules/core.md) · [`endpoint-trace.md`](../suit/front/deck-front-rules/assets/rules/endpoint-trace.md) · [`templates.md`](../suit/front/deck-front-endpoint/references/templates.md) · [`template.md` de DOMAIN](../suit/front/deck-front-domain-doc/references/template.md)
 - **Dependencias del proyecto** (no se verifican): `@tanstack/react-query` para las queries.
 
 ---

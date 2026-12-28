@@ -1,4 +1,4 @@
-# src/core/config/company/v2/plants/metrics/queries.yml — Generado por /deck-front-endpoint-index. No editar a mano.
+# src/core/config/company/v2/plants/metrics/queries.yml — Generado por /deck-front-endpoint index. No editar a mano.
 - endpoint: POST /v2/company/{companyId}/plants/metricts
   service: config
   core: src/core/config/company/v2/plants/metrics/create.post

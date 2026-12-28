@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { renderEndpointDoc, docRelativePath, sampleOf, pickExample } = await import(
-  pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-doc/scripts/make-endpoint-doc.mjs")).href
+  pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/make-endpoint-doc.mjs")).href
 );
 
 const spec = {

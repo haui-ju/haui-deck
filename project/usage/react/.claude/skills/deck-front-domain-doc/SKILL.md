@@ -19,7 +19,7 @@ Genera o actualiza `DOMAIN.md` en la raíz de una **vista** (`views/<feature>/`)
 
 1. **Alcance:** `$ARGUMENTS` = carpeta objetivo. Si hay varias candidatas con el mismo nombre, pregunta. Tipo: vista (tiene `index.tsx` de pantalla) o recurso de core.
 2. **Lee el `DOMAIN.md` existente completo.** Se fusiona: se corrige lo que el código contradice y se conservan las secciones manuales aún ciertas. Nada se borra sin evidencia.
-3. **Inspecciona el código real** (nunca inventes): `endpoint-find.mjs <nombre>` para endpoints/hooks/docs; stores, hooks de orquestación, mappers, diálogos, tablas, filtros. Las reglas de negocio se transcriben leyendo la función, con su path.
+3. **Inspecciona el código real** (nunca inventes): `node "${CLAUDE_SKILL_DIR}/../deck-front-endpoint/scripts/endpoint-find.mjs" <nombre>` para endpoints/hooks/docs (solo si `deck-front-endpoint` está instalada; si no, lee los `queries.yml` de la carpeta del core y busca con Grep); stores, hooks de orquestación, mappers, diálogos, tablas, filtros. Las reglas de negocio se transcriben leyendo la función, con su path.
 4. **Decisiones:** fuentes en este orden: changes/specs del repo, `git log --oneline -- <carpeta>` (solo lectura), `docs/`, lo que el usuario explicó (fuente «usuario, AAAA-MM-DD»). Cada decisión: qué, por qué, alternativa descartada, fuente. Lo raro sin fuente va a «Preguntas abiertas».
 5. Escribe con la plantilla de [references/template.md](references/template.md). Termina con `Última revisión: deck-front-domain-doc (AAAA-MM-DD)`.
 6. Modo `audit` (segundo argumento): no edita; lista gaps con prioridad.

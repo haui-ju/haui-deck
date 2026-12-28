@@ -1,6 +1,6 @@
 # endpoint: el contrato y las skills de endpoint
 
-Cómo se genera lo que el [core](core.usage.md) consume: el contrato de cada endpoint (`docs/endpoints/`) y las tres skills que lo producen (`init`, `doc`, `core`). Las decisiones están en la tabla "Para decidir" de [`core.usage.md`](core.usage.md), sección 12.
+Cómo se genera lo que el [core](core.usage.md) consume: el contrato de cada endpoint (`docs/endpoints/`) y la skill `/deck-front-endpoint`, con un subcomando por paso (`init`, `doc`, `core`, `index`). Las decisiones están en la tabla "Para decidir" de [`core.usage.md`](core.usage.md), sección 12.
 
 ## 1. El contrato
 
@@ -119,29 +119,42 @@ El generador (`make-endpoint-doc.mjs`) ya produce el contrato de arriba (F4.23).
 | Párrafo de comentarios (`summary` + `description`) | Solo el título | Párrafo completo bajo el título |
 | Regeneración sin cambios | No reescribe si solo cambió la fecha | Ignorar toda la línea `> Fuente … Generado …` (con la hora cambiaría siempre) |
 
-## 2. Las skills de endpoint
+## 2. La skill de endpoint
+
+### Los subcomandos
+
+Una sola skill, `/deck-front-endpoint <subcomando>`; sin subcomando, o con uno desconocido, muestra `[init | doc | core | index]` y no adivina.
+
+| Paso | Subcomando | Argumentos | Qué hace |
+| --- | --- | --- | --- |
+| 1 | `init` | `[hook] \| [enlace…] \| [alias enlace]…` | Registra los servicios (`services:` y `core:` en `config.yaml`) con alias y spec OpenAPI; `hook` instala el que refresca `queries.yml` |
+| 2 | `doc` | `<servicio> <path> [path …] [--url <spec>]` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` (el contrato) |
+| 3 | `core` | `<servicio> <ruta> [método] \| <ruta del doc .md>` | Doc de un endpoint → `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` |
+| — | `index` | `[find <texto> \| pending \| uncovered \| check]` | Traza core ↔ docs ↔ vistas (`queries.yml`); no genera código |
+
+El código vive en `suit/front/deck-front-endpoint/` (`SKILL.md` solo reparte; cada subcomando tiene su `references/<subcomando>.md`). El catálogo completo de skills del deck (core, front y meta) está en el [README](../../README.md#catálogo-en-el-orden-en-que-se-usan-y-se-leen).
 
 ### El orden
 
 ```bash
-/deck-front-endpoint-init                              # 1. registra los servicios en config.yaml
-/deck-front-endpoint-doc  config /v2/company/{companyId}/plants          # 2. genera el contrato (.md)
-/deck-front-endpoint-core config /v2/company/{companyId}/plants          # 3. genera la carpeta de core/ desde ese contrato
+/deck-front-endpoint init                              # 1. registra los servicios en config.yaml
+/deck-front-endpoint doc  config /v2/company/{companyId}/plants          # 2. genera el contrato (.md)
+/deck-front-endpoint core config /v2/company/{companyId}/plants          # 3. genera la carpeta de core/ desde ese contrato
 ```
 
-### `/deck-front-endpoint-init`: cómo funciona
+### `/deck-front-endpoint init`: cómo funciona
 
 Se ejecuta sin argumentos (o con los enlaces). Pide los enlaces, busca el spec de cada uno, les pone un alias y pregunta antes de guardar.
 
 **1. Entrada.** Acepta cualquier cantidad de argumentos y detecta qué le diste:
 
 ```bash
-/deck-front-endpoint-init                                                  # sin argumentos: pregunta qué enlaces agregar
-/deck-front-endpoint-init https://api.agne.com/docs                        # un enlace: propone el alias
-/deck-front-endpoint-init https://api.agne.com/docs https://api.acme.com/billing/docs   # varios enlaces
-/deck-front-endpoint-init agne https://api.agne.com/docs                   # alias + enlace: usa tu alias
-/deck-front-endpoint-init agne https://api.agne.com/docs config https://test.acme.com/config/docs   # varios pares
-/deck-front-endpoint-init '{ "agne": "https://api.agne.com/docs" }'        # JSON
+/deck-front-endpoint init                                                  # sin argumentos: pregunta qué enlaces agregar
+/deck-front-endpoint init https://api.agne.com/docs                        # un enlace: propone el alias
+/deck-front-endpoint init https://api.agne.com/docs https://api.acme.com/billing/docs   # varios enlaces
+/deck-front-endpoint init agne https://api.agne.com/docs                   # alias + enlace: usa tu alias
+/deck-front-endpoint init agne https://api.agne.com/docs config https://test.acme.com/config/docs   # varios pares
+/deck-front-endpoint init '{ "agne": "https://api.agne.com/docs" }'        # JSON
 ```
 
 | Lo que pasas | Qué hace la skill |
@@ -205,22 +218,22 @@ Se guarda la URL **del spec** que encontró, no la de la página, para que `endp
 | La URL lleva una clave o token | Avisa y no la guarda en el YAML (se versiona) |
 | 10 enlaces | Una sola tabla de confirmación para los 10 |
 
-`endpoint-doc` busca el spec del servicio en `services:`; si se le pasa una URL, esa manda. `/deck-front-endpoint-index` sigue aparte: lo corre el hook al editar `core/`.
+`endpoint-doc` busca el spec del servicio en `services:`; si se le pasa una URL, esa manda. `/deck-front-endpoint index` sigue aparte: lo corre el hook al editar `core/`.
 
-### `/deck-front-endpoint-doc`: cómo se le pasa el endpoint
+### `/deck-front-endpoint doc`: cómo se le pasa el endpoint
 
 Con el servicio registrado, solo el alias y los paths, tal como están en el spec (con la versión):
 
 ```bash
-/deck-front-endpoint-doc config /v2/users/list                        # un endpoint, todos sus verbos
-/deck-front-endpoint-doc config /v2/users/list /v2/users/{id}         # varios paths
-/deck-front-endpoint-doc config /v2/users/{id} --method get,put       # solo algunos verbos
+/deck-front-endpoint doc config /v2/users/list                        # un endpoint, todos sus verbos
+/deck-front-endpoint doc config /v2/users/list /v2/users/{id}         # varios paths
+/deck-front-endpoint doc config /v2/users/{id} --method get,put       # solo algunos verbos
 ```
 
 | Caso | Qué hace |
 | --- | --- |
 | El alias está en `services:` | Usa su `spec` |
-| El alias no está | Avisa y sugiere `/deck-front-endpoint-init` |
+| El alias no está | Avisa y sugiere `/deck-front-endpoint init` |
 | El path no coincide letra por letra con el spec | Lo lista como no encontrado y no inventa nada |
 
 La salida va a `docs/endpoints/config/v2/users/list/list.get.md`.
@@ -228,10 +241,10 @@ La salida va a `docs/endpoints/config/v2/users/list/list.get.md`.
 **También acepta un enlace directo**, sin registrar nada: para un backend de otra persona, un puerto local, un túnel (ngrok) o un archivo.
 
 ```bash
-/deck-front-endpoint-doc https://api.otra-empresa.com/docs  externo  /v2/orders/list
-/deck-front-endpoint-doc http://localhost:3000/docs         local    /v2/users/list
-/deck-front-endpoint-doc https://a1b2.ngrok-free.app/docs   demo     /v2/users/list
-/deck-front-endpoint-doc ./openapi.json                     local    /v2/users/list
+/deck-front-endpoint doc https://api.otra-empresa.com/docs  externo  /v2/orders/list
+/deck-front-endpoint doc http://localhost:3000/docs         local    /v2/users/list
+/deck-front-endpoint doc https://a1b2.ngrok-free.app/docs   demo     /v2/users/list
+/deck-front-endpoint doc ./openapi.json                     local    /v2/users/list
 ```
 
 | Si pasas | Qué pasa |
@@ -241,16 +254,16 @@ La salida va a `docs/endpoints/config/v2/users/list/list.get.md`.
 | Página de Swagger UI, Scalar o el spec directo | Encuentra el spec solo; con ngrok envía la cabecera que salta su aviso |
 | Un enlace que no responde o no es OpenAPI 3.x | Lo dice con el motivo y no escribe nada |
 
-Un enlace temporal (ngrok, `localhost`) sirve para generar, pero no se guarda en `services:`: si algún día quieres dejarlo fijo, lo registras con `/deck-front-endpoint-init`. En la cabecera del contrato queda `Fuente: <enlace>`, así se sabe de dónde salió.
+Un enlace temporal (ngrok, `localhost`) sirve para generar, pero no se guarda en `services:`: si algún día quieres dejarlo fijo, lo registras con `/deck-front-endpoint init`. En la cabecera del contrato queda `Fuente: <enlace>`, así se sabe de dónde salió.
 
 ### De dónde sale el contrato
 
-El `.md` es el único contrato que lee `/deck-front-endpoint-core`; da igual qué documentación tenga el backend. `/deck-front-endpoint-doc` lo genera desde el **spec OpenAPI**, no desde la página que lo muestra (Swagger UI, Scalar, Redoc y demás solo son visores del mismo spec).
+El `.md` es el único contrato que lee `/deck-front-endpoint core`; da igual qué documentación tenga el backend. `/deck-front-endpoint doc` lo genera desde el **spec OpenAPI**, no desde la página que lo muestra (Swagger UI, Scalar, Redoc y demás solo son visores del mismo spec).
 
 ```bash
-/deck-front-endpoint-doc https://api.acme.com/docs users /v2/users/list          # página de Swagger UI
-/deck-front-endpoint-doc https://api.acme.com/openapi.json users /v2/users/list  # el spec directo
-/deck-front-endpoint-doc ./openapi.json users /v2/users/list                     # archivo local
+/deck-front-endpoint doc https://api.acme.com/docs users /v2/users/list          # página de Swagger UI
+/deck-front-endpoint doc https://api.acme.com/openapi.json users /v2/users/list  # el spec directo
+/deck-front-endpoint doc ./openapi.json users /v2/users/list                     # archivo local
 ```
 
 | Fuente | Hoy | Propuesta |
@@ -262,7 +275,7 @@ El `.md` es el único contrato que lee `/deck-front-endpoint-core`; da igual qu�
 | Swagger 2.0 | Rechazado con un aviso | Conversión a 3.x, o seguir rechazando |
 | Sin spec (solo un Postman, un `.md` a mano) | No | Fuera de alcance: se escribe el `.md` con el mismo formato a mano |
 
-### `/deck-front-endpoint-core`: cómo decide la carpeta y los nombres
+### `/deck-front-endpoint core`: cómo decide la carpeta y los nombres
 
 Lee el contrato (`.md`) y crea la carpeta del endpoint en `core/`. La regla de carpetas, acciones y nombres está en [core.usage.md](core.usage.md), sección 2; esto es lo que hace la skill con ella:
 

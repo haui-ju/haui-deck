@@ -24,13 +24,10 @@ npx skills update
 | 3 | core | `deck-core-rules` | `/deck-core-rules` | Copia la regla de arquitectura común a cualquier proyecto TypeScript (`architecture-base.md`) a `.claude/rules/` sin pisar ediciones |
 | 4 | front | `deck-front-rules` | `/deck-front-rules` | Copia las reglas de código a `.claude/rules/` sin pisar ediciones |
 | 5 | front | `deck-front-tooling` | `/deck-front-tooling` | oxlint, prettier y test de arquitectura que hacen cumplir las reglas |
-| 6 | front | `deck-front-endpoint-init` | `/deck-front-endpoint-init` | Registra los servicios (`services:` y `core:` en `config.yaml`) con alias y spec OpenAPI; `hook` instala el que refresca `queries.yml` |
-| 7 | front | `deck-front-endpoint-doc` | `/deck-front-endpoint-doc` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` |
-| 8 | front | `deck-front-endpoint-core` | `/deck-front-endpoint-core` | Doc de un endpoint → `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` |
-| 9 | front | `deck-front-endpoint-index` | `/deck-front-endpoint-index` | Traza core ↔ docs ↔ vistas (`queries.yml`) |
-| 10 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
-| 11 | front | `deck-front-view-dictionary` | `/deck-front-view-dictionary` | `dictionary.tsx` de una vista sobre el `dictionary.ts` del core, con claves `i18n` |
-| 12 | front | `deck-front-i18n` | `/deck-front-i18n [init \| sync]` | Opcional: `init` crea las plantillas de i18n (`config.ts`, `locale.map.ts`, idioma base, action de Next) sin pisar nada; `sync` deja los demás idiomas iguales al principal (traduce, borra los de idiomas quitados) y genera `generated.ts` |
+| 6 | front | `deck-front-endpoint` | `/deck-front-endpoint init \| doc \| core \| index` | Flujo de endpoints en una skill: `init` registra los servicios (`services:` y `core:` en `config.yaml`; `init hook` instala el que refresca `queries.yml`), `doc` genera `docs/endpoints/<servicio>/<versión>/…md` desde OpenAPI, `core` crea `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` desde ese doc e `index` traza core ↔ docs ↔ vistas (`queries.yml`) |
+| 7 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
+| 8 | front | `deck-front-view-dictionary` | `/deck-front-view-dictionary` | `dictionary.tsx` de una vista sobre el `dictionary.ts` del core, con claves `i18n` |
+| 9 | front | `deck-front-i18n` | `/deck-front-i18n [init \| sync]` | Opcional: `init` crea las plantillas de i18n (`config.ts`, `locale.map.ts`, idioma base, action de Next) sin pisar nada; `sync` deja los demás idiomas iguales al principal (traduce, borra los de idiomas quitados) y genera `generated.ts` |
 | — | meta | `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría de las skills de este repo antes de mergear (solo mantenedores) |
 
 ## Documentos

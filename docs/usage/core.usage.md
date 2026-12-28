@@ -4,18 +4,18 @@ Diseño del consumo de APIs. El código de abajo está escrito y verificado (Typ
 
 Este doc cubre el `core/` y las libs. El contrato de cada endpoint y las skills que lo generan están en [`endpoint.usage.md`](endpoint.usage.md); la organización de una vista por fase (`loading`, `retrying`, `error`, `empty`), en [`components.usage.md`](components.usage.md).
 
-Lo que ya existe: la regla `core.md`, `state-and-data.md`, las skills `deck-front-endpoint-{init,doc,core}` y los paquetes `@haui-ju/api` y `@haui-ju/query`. Este doc es el diseño de referencia.
+Lo que ya existe: la regla `core.md`, `state-and-data.md`, las skills `deck-front-endpoint {init,doc,core}` y los paquetes `@haui-ju/api` y `@haui-ju/query`. Este doc es el diseño de referencia.
 
 ## 1. Todo el camino en un vistazo
 
 ```
-docs/endpoints/config/v2/company/{companyId}/plants/plants.get.md   contrato (lo genera /deck-front-endpoint-doc)
-.haui-deck/config.yaml                                       core: dónde vive el core · services: spec de cada servicio (lo escribe /deck-front-endpoint-init)
+docs/endpoints/config/v2/company/{companyId}/plants/plants.get.md   contrato (lo genera /deck-front-endpoint doc)
+.haui-deck/config.yaml                                       core: dónde vive el core · services: spec de cada servicio (lo escribe /deck-front-endpoint init)
 
 src/
   main.tsx                                   QueryProvider
   queryClient.ts                             createQueryClient({ onError })
-  core/                                      espejo del backend (lo genera /deck-front-endpoint-core)
+  core/                                      espejo del backend (lo genera /deck-front-endpoint core)
     instances/                               una instancia de axios por servicio (la escribe el proyecto)
       session.ts                             createAuth: una sola para toda la app
       configApi.ts  authApi.ts  index.ts
@@ -918,7 +918,7 @@ Otras formas que caben en el mismo punto: leer `config._next.cookies` si cada ll
 
 ## 8. El core en un monorepo
 
-La skill `deck-front-endpoint-init` declara dónde vive el core en `config.yaml`, junto con los servicios (si hay `pnpm-workspace.yaml` pregunta la ruta; si no, usa `src/core`):
+La skill `/deck-front-endpoint init` declara dónde vive el core en `config.yaml`, junto con los servicios (si hay `pnpm-workspace.yaml` pregunta la ruta; si no, usa `src/core`):
 
 ```yaml
 # app sola
@@ -980,16 +980,16 @@ El service (recomendada): se prueba con un `adapter` de axios falso en la config
 ## 10. Trazabilidad
 
 ```bash
-node .claude/skills/deck-front-endpoint-index/scripts/endpoint-find.mjs users/list   # vista, hook, service y doc de un endpoint
-node .claude/skills/deck-front-endpoint-index/scripts/endpoint-find.mjs --pending    # usados sin doc
-node .claude/skills/deck-front-endpoint-index/scripts/endpoint-find.mjs --uncovered  # docs sin core
+node .claude/skills/deck-front-endpoint index/scripts/endpoint-find.mjs users/list   # vista, hook, service y doc de un endpoint
+node .claude/skills/deck-front-endpoint index/scripts/endpoint-find.mjs --pending    # usados sin doc
+node .claude/skills/deck-front-endpoint index/scripts/endpoint-find.mjs --uncovered  # docs sin core
 ```
 
 Los `queries.yml` son salida generada: no se editan ni se recorren a mano; `endpoint-find` los lee junto con los nombres de los `.md` de `docs/endpoints/` y calcula `--pending` y `--uncovered` al vuelo. No hay `index.yml` ni `pending.yml`.
 
 ### `queries.yml` (nuevo)
 
-Liga cada endpoint del core con las vistas que lo usan. Lo escribe el mismo script de `deck-front-endpoint-index`. Un service es un endpoint, así que la carpeta basta: los archivos (`service.ts`, `query.ts`, `invalidate.ts`) tienen nombre fijo y no se listan.
+Liga cada endpoint del core con las vistas que lo usan. Lo escribe el mismo script de `/deck-front-endpoint index`. Un service es un endpoint, así que la carpeta basta: los archivos (`service.ts`, `query.ts`, `invalidate.ts`) tienen nombre fijo y no se listan.
 
 **Un yaml por carpeta que contiene endpoints**: va junto a las carpetas `*.get|post|…` que registra. No hay uno global, ni por segmento raíz, ni por endpoint.
 
@@ -1009,7 +1009,7 @@ core/
 ```
 
 ```yaml
-# core/config/company/v2/plants/metrics/queries.yml — Generado por /deck-front-endpoint-index. No editar a mano.
+# core/config/company/v2/plants/metrics/queries.yml — Generado por /deck-front-endpoint index. No editar a mano.
 - endpoint: POST /v2/company/{companyId}/plants/metricts
   service: config
   core: core/config/company/v2/plants/metrics/create.post
@@ -1034,10 +1034,10 @@ core/
 | Pieza | Dónde | Qué es |
 | --- | --- | --- |
 | `core.md`, `state-and-data.md`, `code-quality.md`, `architecture.md` | `deck-front-rules` | Estándares que lee el agente |
-| `/deck-front-endpoint-init` | skill + hook | Registra `services:` y `core:` en `config.yaml`; `hook` instala el que refresca `queries.yml` |
-| `/deck-front-endpoint-doc` | skill | Genera el contrato desde el spec OpenAPI |
-| `/deck-front-endpoint-core` | skill | Crea la carpeta de un endpoint desde su contrato (pregunta solo en los choques) |
-| `/deck-front-endpoint-index` | skill | Escribe los `queries.yml` y consulta la traza (`endpoint-find`) |
+| `/deck-front-endpoint init` | skill + hook | Registra `services:` y `core:` en `config.yaml`; `hook` instala el que refresca `queries.yml` |
+| `/deck-front-endpoint doc` | skill | Genera el contrato desde el spec OpenAPI |
+| `/deck-front-endpoint core` | skill | Crea la carpeta de un endpoint desde su contrato (pregunta solo en los choques) |
+| `/deck-front-endpoint index` | skill | Escribe los `queries.yml` y consulta la traza (`endpoint-find`) |
 | `/deck-front-view-dictionary` | skill (familia de vistas) | Genera el `dictionary.tsx` de una vista sobre el del core |
 | `@haui-ju/api` | `project/libs` | `axiosFactory`, interceptores, `ApiError`, `isRetryable`, tipos (sin React) |
 | `@haui-ju/query` | `project/libs` | `createQueryClient`, `retryPolicy`, `QueryProvider`, `useLockedMutation`, `useQueryFeedback`, `getQueryClient` |
@@ -1058,7 +1058,7 @@ Agrupado por tema; el número es solo una referencia.
 | 2 | Fecha de generación con hora, minuto y segundo, hora local de la computadora | Decidido |
 | 3 | Sin `## Notas` (se quita del script cuando se toque) | Decidido |
 | 4 | Spec OpenAPI en JSON o YAML; Scalar y Swagger UI por su URL; Swagger 2.0 rechazado | Propuesto |
-| 5 | Familia `deck-front-endpoint-{init,doc,core}` (antes `core-make`) e `index` automático | Decidido |
+| 5 | Familia `deck-front-endpoint {init,doc,core}` (antes `core-make`) e `index` automático | Decidido |
 | 6 | `services:` en `config.yaml` con formato anidado (`alias: { spec }`), escrito por `endpoint-init` | Decidido |
 | 7 | `config.yaml` declara `core:`; `init` lo detecta (`pnpm-workspace.yaml` → pregunta; si no, `src/core`); las rutas de `queries.yml` son desde la raíz del repo | Decidido |
 | 8 | Ruta de los docs: `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md` | Decidido |

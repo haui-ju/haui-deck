@@ -24,7 +24,7 @@
 
 ## haui-deck specific
 
-- Putting `ensure-haui-deck` inside an action skill such as `deck-front-endpoint-core`.
+- Putting `ensure-haui-deck` inside an action skill such as `deck-front-endpoint`.
 - Writing `DESIGN.md` / `PRODUCT.md` from an action skill without being asked.
 - Requiring `.haui-deck/index/*` when DESIGN.md already holds the system.
 - Leaving skill sources at repo root (use `suit/<suit>/` or `suit/meta/`)

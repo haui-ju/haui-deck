@@ -16,10 +16,10 @@ pnpm build && pnpm start        # http://localhost:5197
 Lo consume `project/usage/react` con el servicio `catalogo` (`src/core/catalogo/`), generado con las skills:
 
 ```
-/deck-front-endpoint-init catalogo http://localhost:5197/docs
-/deck-front-endpoint-doc   (servicio catalogo, paths /v1/products y /v1/products/{id})
-/deck-front-endpoint-core  (un endpoint a la vez)
-/deck-front-endpoint-index
+/deck-front-endpoint init catalogo http://localhost:5197/docs
+/deck-front-endpoint doc    (servicio catalogo, paths /v1/products y /v1/products/{id})
+/deck-front-endpoint core  (un endpoint a la vez)
+/deck-front-endpoint index
 ```
 
 Los datos viven en memoria: se reinician con el servidor. Las pruebas están en `project/usage/e2e/tests/catalogo.spec.ts`.

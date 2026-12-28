@@ -6,28 +6,18 @@
       "sourceType": "local"
     },
     "deck-core-init": {
-      "computedHash": "2504a1f605dbcdfe0ff5d00532db0922248b97ed069b901330b7ad8c0529abc2",
-      "source": "../../../../suit/core",
-      "sourceType": "local"
-    },
-    "deck-front-core-make": {
-      "computedHash": "1cda1cb0b8282cba77bae62e3372a3c200d63f5931c51937e00ab0d03cebc564",
-      "source": "../../../../suit/front",
+      "computedHash": "b9ac7f2c241595748371334de524c669a90c1a1a66b51d52bb91571a6ef1343a",
+      "source": "../../../suit/core",
       "sourceType": "local"
     },
     "deck-front-domain-doc": {
-      "computedHash": "f991d04180424f4f3a1ca0a62d68be181d401b70bf346d6ac9f37f90c0c460d9",
-      "source": "../../../../suit/front",
+      "computedHash": "0fb9bf03031092485ef94246ac79ab835167d23c1c95946352f6eb2a46c9c547",
+      "source": "../../../suit/front",
       "sourceType": "local"
     },
-    "deck-front-endpoint-doc": {
-      "computedHash": "3b7be2bcb29fc9bb67cb1ab5cca806399083972f95856213979b7b4bb921b57c",
-      "source": "../../../../suit/front",
-      "sourceType": "local"
-    },
-    "deck-front-endpoint-index": {
-      "computedHash": "f9bc8c9d9709a488b4011d479cd88c4dc5af77803c38d4534d0b95be287be7f2",
-      "source": "../../../../suit/front",
+    "deck-front-endpoint": {
+      "computedHash": "7a1b0f3cb75287c650c84423ececb5ae102d73049645ca5c0b94afe71b838985",
+      "source": "../../../suit/front",
       "sourceType": "local"
     },
     "deck-front-i18n": {
@@ -36,7 +26,7 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "e06fcbb20c824381e288cff08e3245d7b56ccb08399ddae806551c26fb7bdbbf",
+      "computedHash": "6c419ffc2a79832c4fec999667b3efec3188ea31052ad2a0aca736704672e4ed",
       "source": "../../../suit/front",
       "sourceType": "local"
     },

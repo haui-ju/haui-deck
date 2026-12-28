@@ -6,7 +6,7 @@
       "sourceType": "local"
     },
     "deck-core-init": {
-      "computedHash": "3be96dde827feb5a2c894823d10f4fe4958fcf8759706a12f206280ec34c367a",
+      "computedHash": "b9ac7f2c241595748371334de524c669a90c1a1a66b51d52bb91571a6ef1343a",
       "source": "./suit/core",
       "sourceType": "local"
     },
@@ -16,27 +16,12 @@
       "sourceType": "local"
     },
     "deck-front-domain-doc": {
-      "computedHash": "51f12c27aa70d45eab472b7acae90ea14dda13907a1ccee58fbac6764490c40b",
+      "computedHash": "0fb9bf03031092485ef94246ac79ab835167d23c1c95946352f6eb2a46c9c547",
       "source": "./suit/front",
       "sourceType": "local"
     },
-    "deck-front-endpoint-core": {
-      "computedHash": "cff59ca35831004dd4d8b4e9db917b8a390cd12593ede41bba8e5a4209b0d241",
-      "source": "./suit/front",
-      "sourceType": "local"
-    },
-    "deck-front-endpoint-doc": {
-      "computedHash": "a04505335cf1b93938dfd5e5aad2fa947c5227aea0147632a3e1945189d60e6a",
-      "source": "./suit/front",
-      "sourceType": "local"
-    },
-    "deck-front-endpoint-index": {
-      "computedHash": "2a08e46ccb87d5123f7dd48b619d914200cf11e9748a4c031b76f483b0e318e9",
-      "source": "./suit/front",
-      "sourceType": "local"
-    },
-    "deck-front-endpoint-init": {
-      "computedHash": "37b0fad54e85ca36e68c7fb8c614731c24e19556f0d2b6a8f4da1f013046cf72",
+    "deck-front-endpoint": {
+      "computedHash": "7a1b0f3cb75287c650c84423ececb5ae102d73049645ca5c0b94afe71b838985",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -46,7 +31,7 @@
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "44ced6539f3d5dc6efeddbf5fb1f49309b30f6fcbdc3417de9ff653311a93026",
+      "computedHash": "6c419ffc2a79832c4fec999667b3efec3188ea31052ad2a0aca736704672e4ed",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -61,7 +46,7 @@
       "sourceType": "local"
     },
     "deck-meta-review-skill": {
-      "computedHash": "cbbbb266322477248160603d83ed4d72de3ce7476c7fd84843ba6c66d8ce7378",
+      "computedHash": "cf644322594521c170c0209f20728add77a9355fe528e43b85bf9fd7b29a688b",
       "source": "./suit/meta",
       "sourceType": "local"
     },

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { configYaml } from "../helpers/config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const scan = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint-index/scripts/scan.mjs")).href);
+const scan = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/scan.mjs")).href);
 
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "idx-"));
