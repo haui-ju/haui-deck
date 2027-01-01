@@ -1,14 +1,13 @@
 import { cookies, headers } from 'next/headers';
 import { unstable_rethrow as rethrow } from 'next/navigation';
 import { cache } from 'react';
+import { DEFAULT_RESOLVE_TIMEOUT } from '@lib/defaults';
 import type { Locale } from '@lib/i18n';
 import { cookieOf, createPersist } from '@lib/i18n/persist/createPersist';
 import { loadLocale } from '@lib/loadLocale';
 import { matchLocale } from '@lib/matchLocale';
 import { withTimeout } from '@lib/withTimeout';
 import type { LoadedI18n, NextConfig } from './next.type';
-
-const DEFAULT_TIMEOUT = 1500;
 
 const acceptedTags = (header: string | null | undefined): string[] => {
   const weighted = (header ?? '')
@@ -21,7 +20,7 @@ const acceptedTags = (header: string | null | undefined): string[] => {
 
 const fromBackend = async (config: NextConfig) => {
   const pending = Promise.resolve().then(config.resolve);
-  return withTimeout(pending, config.resolveTimeout ?? DEFAULT_TIMEOUT);
+  return withTimeout(pending, config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT);
 };
 
 const fromRequest = async (config: NextConfig, cookieName: string): Promise<Locale> => {
@@ -51,7 +50,7 @@ const decide = async (config: NextConfig, cookieName: string): Promise<Locale> =
   if (!config.resolve) return fromRequest(config, cookieName);
   const outcome = await fromBackend(config);
   if (outcome.kind === 'timeout') {
-    const limit = config.resolveTimeout ?? DEFAULT_TIMEOUT;
+    const limit = config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT;
     return fallbackAfter(
       config,
       cookieName,

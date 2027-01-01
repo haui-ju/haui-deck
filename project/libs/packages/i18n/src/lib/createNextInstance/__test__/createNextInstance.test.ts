@@ -9,7 +9,7 @@ const make = (save?: (locale: string) => Promise<void>) => {
     locales: ['es', 'en'],
     defaultLocale: 'es',
     dictionary: { 'products.title': 'Productos' },
-    cookie: { name: 'locale', maxAge: 60 },
+    cookie: { name: 'locale', maxAge: 60_000 },
     save,
     refresh,
     onError,
@@ -38,6 +38,16 @@ describe('createNextInstance', () => {
     expect(save).toHaveBeenCalledWith('en');
     expect(cookieValue()).toBe('locale=en');
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('escribe la cookie con max-age en segundos a partir de milisegundos', async () => {
+    const writes: string[] = [];
+    vi.spyOn(document, 'cookie', 'set').mockImplementation(value => {
+      writes.push(value);
+    });
+    await make().instance.setLocale('en');
+    expect(writes[0]).toContain('max-age=60;');
+    vi.restoreAllMocks();
   });
 
   it('si save falla devuelve false, no escribe la cookie ni refresca', async () => {

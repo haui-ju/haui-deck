@@ -3,21 +3,21 @@ import { cookieOf } from '../createPersist';
 
 describe('cookieOf', () => {
   it('devuelve nombre y duración por defecto de una cookie', () => {
-    expect(cookieOf('cookie')).toEqual({ name: 'locale', maxAge: 31536000 });
-    expect(cookieOf({ storage: 'cookie' })).toEqual({ name: 'locale', maxAge: 31536000 });
+    expect(cookieOf('cookie')).toEqual({ name: 'locale', maxAge: 31_536_000_000 });
+    expect(cookieOf({ storage: 'cookie' })).toEqual({ name: 'locale', maxAge: 31_536_000_000 });
   });
 
   it('respeta name y maxAge', () => {
     expect(
       cookieOf({
-        storage: { type: 'cookie', name: 'idioma', maxAge: 60 },
+        storage: { type: 'cookie', name: 'idioma', maxAge: 60_000 },
         save: async () => undefined,
       })
     ).toEqual({
       name: 'idioma',
-      maxAge: 60,
+      maxAge: 60_000,
     });
-    expect(cookieOf({ type: 'cookie', name: 'x' })).toEqual({ name: 'x', maxAge: 31536000 });
+    expect(cookieOf({ type: 'cookie', name: 'x' })).toEqual({ name: 'x', maxAge: 31_536_000_000 });
   });
 
   it('devuelve null si no es una cookie o no hay persist', () => {

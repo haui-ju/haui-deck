@@ -1,7 +1,5 @@
+import { DEFAULT_COOKIE_NAME, DEFAULT_MAX_AGE } from '../../defaults';
 import type { Locale, Persist, Save, StorageOption } from '../i18n.type';
-
-const DEFAULT_NAME = 'locale';
-const ONE_YEAR = 31536000;
 
 interface Reader {
   read: () => string | undefined;
@@ -42,7 +40,7 @@ const cookie = (name: string, maxAge: number): Reader => ({
   },
   write: locale => {
     if (!globalThis.document) return;
-    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; path=/; max-age=${Math.ceil(maxAge / 1000)}; SameSite=Lax`;
   },
 });
 
@@ -57,9 +55,9 @@ const normalized = (option: StorageOption) => {
 const readerOf = (option: StorageOption | undefined): Reader => {
   if (!option) return nothing;
   const spec = normalized(option);
-  const name = ('name' in spec && spec.name) || DEFAULT_NAME;
+  const name = ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME;
   if (spec.type === 'cookie') {
-    const maxAge = ('maxAge' in spec && spec.maxAge) || ONE_YEAR;
+    const maxAge = ('maxAge' in spec && spec.maxAge) || DEFAULT_MAX_AGE;
     return cookie(name, maxAge);
   }
   return webStorage(spec.type, name);
@@ -99,7 +97,7 @@ export const cookieOf = (persist: Persist | undefined): CookieSpec | null => {
   const spec = normalized(option);
   if (spec.type !== 'cookie') return null;
   return {
-    name: ('name' in spec && spec.name) || DEFAULT_NAME,
-    maxAge: ('maxAge' in spec && spec.maxAge) || ONE_YEAR,
+    name: ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME,
+    maxAge: ('maxAge' in spec && spec.maxAge) || DEFAULT_MAX_AGE,
   };
 };

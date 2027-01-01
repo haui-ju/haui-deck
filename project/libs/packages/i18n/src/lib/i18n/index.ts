@@ -1,3 +1,4 @@
+import { DEFAULT_LOAD_TIMEOUT, DEFAULT_RESOLVE_TIMEOUT } from '../defaults';
 import { loadLocale } from '../loadLocale';
 import { matchLocale } from '../matchLocale';
 import { Translate } from '../translate';
@@ -5,10 +6,6 @@ import { withTimeout } from '../withTimeout';
 import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
 import { createPersist } from './persist/createPersist';
 import { createLocaleStore } from './store/createLocaleStore';
-
-const DEFAULT_TIMEOUT = 1500;
-
-const DEFAULT_LOAD_TIMEOUT = 5000;
 
 /**
  * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma y lo guarda según `persist`.
@@ -143,12 +140,12 @@ export class I18n {
 
   private timeoutError(): Error {
     return new Error(
-      `resolve superó resolveTimeout (${this.config.resolveTimeout ?? DEFAULT_TIMEOUT} ms)`
+      `resolve superó resolveTimeout (${this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT} ms)`
     );
   }
 
   private race(pending: Promise<unknown>) {
-    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_TIMEOUT);
+    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT);
   }
 
   private async applyLate(pending: Promise<unknown>) {

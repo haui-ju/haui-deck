@@ -144,9 +144,9 @@ describe('loadI18n', () => {
   it('devuelve los datos para el provider: cookie y save', async () => {
     const save = async () => undefined;
     const result = await loadI18n(
-      make({ persist: { storage: { type: 'cookie', name: 'locale', maxAge: 60 }, save } })
+      make({ persist: { storage: { type: 'cookie', name: 'locale', maxAge: 60_000 }, save } })
     );
-    expect(result.cookie).toEqual({ name: 'locale', maxAge: 60 });
+    expect(result.cookie).toEqual({ name: 'locale', maxAge: 60_000 });
     expect(result.save).toBe(save);
     expect(result.locales).toEqual(['es', 'en']);
     expect(result.defaultLocale).toBe('es');

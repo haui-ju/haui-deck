@@ -37,6 +37,7 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 1. Pregunta los idiomas, el idioma por defecto y si el proyecto es Next.js, salvo que el usuario ya los dio.
 2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`. Si devuelve errores (idioma inexistente o repetido…), muéstralos, vuelve a preguntar y no escribas nada.
 3. Muestra `files` (`created` o `exists`) y `next` tal cual: instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
+   `config.ts` ya trae `resolveTimeout: 1_500` (y `loadTimeout: 5_000` en React) explícitos: todos los tiempos del paquete, incluido `maxAge` de la cookie, van en **milisegundos**. `resolveTimeout` retrasa el primer pintado; ajústalo a tu backend.
 4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace

@@ -546,6 +546,8 @@ export const i18n = createI18n({
   defaultLocale: ${quote(config.main)},
   loaders,
   resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
+  resolveTimeout: 1_500,
+  loadTimeout: 5_000,
   persist: {
     storage: 'cookie',
     save: async () => {}, // TODO: guardar el idioma en tu backend
@@ -562,6 +564,7 @@ export const i18nConfig = {
   defaultLocale: ${quote(config.main)},
   loaders,
   resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
+  resolveTimeout: 1_500,
   persist: { storage: 'cookie', save: saveLocale },
 } as const satisfies NextConfig;
 `;

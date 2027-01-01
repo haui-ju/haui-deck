@@ -108,9 +108,33 @@ export type Loaders = { readonly [L in Locale]?: LocaleLoader } & {
 
 export type StorageKind = 'cookie' | 'localStorage' | 'sessionStorage';
 
-export type StorageSpec =
-  | { type: 'cookie'; name?: string; maxAge?: number }
-  | { type: 'localStorage' | 'sessionStorage'; name?: string };
+type CookieStorage = {
+  type: 'cookie';
+  /**
+   * Nombre con el que se guarda el idioma.
+   *
+   * @default 'locale'
+   */
+  name?: string;
+  /**
+   * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos).
+   *
+   * @default 31_536_000_000 (un año)
+   */
+  maxAge?: number;
+};
+
+type WebStorage = {
+  type: 'localStorage' | 'sessionStorage';
+  /**
+   * Nombre con el que se guarda el idioma.
+   *
+   * @default 'locale'
+   */
+  name?: string;
+};
+
+export type StorageSpec = CookieStorage | WebStorage;
 
 export type StorageOption = StorageKind | StorageSpec;
 
@@ -119,7 +143,17 @@ export type Save = (locale: Locale) => void | Promise<void>;
 type PersistStorage = StorageSpec & { storage?: never; save?: never };
 
 type PersistObject = {
+  /**
+   * Caché local del idioma: `'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }` (`maxAge` en milisegundos, solo con cookie).
+   *
+   * @default undefined (no guarda en el navegador)
+   */
   storage?: StorageOption;
+  /**
+   * Guarda el idioma en tu backend al cambiarlo con `setLocale`.
+   *
+   * @default undefined (no guarda en el backend)
+   */
   save?: Save;
   type?: never;
   name?: never;
@@ -129,15 +163,59 @@ type PersistObject = {
 export type Persist = null | StorageKind | PersistStorage | Save | PersistObject;
 
 export interface Config {
+  /**
+   * Idiomas disponibles, como literales (`['es', 'en'] as const`).
+   */
   locales: readonly Locale[];
+  /**
+   * Uno de `locales`: idioma de los tipos de las claves y último recurso.
+   */
   defaultLocale: Locale;
+  /**
+   * Cargadores de los diccionarios que genera `/deck-front-i18n` en `src/i18n/generated.ts`.
+   */
   loaders: Loaders;
+  /**
+   * Lee el idioma del usuario en tu backend (la fuente de verdad); `undefined` o `null` si no hay sesión.
+   *
+   * @default undefined (se usa la caché de `persist`, el navegador y `defaultLocale`)
+   */
   resolve?: () => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
+  /**
+   * Milisegundos máximos que se espera a `resolve` antes de pintar; retrasa el primer pintado.
+   *
+   * @default 1_500 (milisegundos)
+   */
   resolveTimeout?: number;
+  /**
+   * Milisegundos máximos que se espera la carga del diccionario del idioma inicial; al vencer se pinta `defaultLocale`. Solo React: en Next el diccionario se carga en el servidor.
+   *
+   * @default 5_000 (milisegundos)
+   */
   loadTimeout?: number;
+  /**
+   * Cómo se guarda el idioma al cambiarlo; `maxAge` de la cookie va en milisegundos.
+   *
+   * @default null (no guarda nada)
+   */
   persist?: Persist;
+  /**
+   * Con `true`, sin `resolve` ni idioma guardado se usa el del navegador cuando está en `locales`.
+   *
+   * @default true
+   */
   detect?: boolean;
+  /**
+   * Con `true`, `<html lang>` sigue al idioma activo.
+   *
+   * @default true
+   */
   htmlLang?: boolean;
+  /**
+   * Se llama cuando falla `save`, `resolve` o la carga de un diccionario, además de `console.error`.
+   *
+   * @default undefined (solo `console.error`)
+   */
   onError?: (error: unknown, locale: Locale) => void;
 }
 

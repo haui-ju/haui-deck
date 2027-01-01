@@ -14,5 +14,5 @@ export const i18nConfig = {
     return 'en';
   },
   resolveTimeout: 1_000,
-  persist: { storage: { type: 'cookie', maxAge: 20 }, save: saveLocale },
+  persist: { storage: { type: 'cookie', maxAge: 20_000 }, save: saveLocale },
 } as const satisfies NextConfig;

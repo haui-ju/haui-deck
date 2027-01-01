@@ -7,7 +7,7 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 ## Requirements
 
 ### Requirement: Configuración
-`createI18n` SHALL recibir `locales` (lista de idiomas), `defaultLocale` (uno de ellos) y `loaders`, y MUST lanzar un error al crearse si `defaultLocale` no está en `locales`. Las demás opciones (`resolve`, `resolveTimeout`, `persist`, `detect`, `htmlLang`, `onError`) SHALL ser opcionales, con `detect` y `htmlLang` en `true`, `resolveTimeout` en 1500 y sin `persist`.
+`createI18n` SHALL recibir `locales` (lista de idiomas), `defaultLocale` (uno de ellos) y `loaders`, y MUST lanzar un error al crearse si `defaultLocale` no está en `locales`. Las demás opciones (`resolve`, `resolveTimeout`, `loadTimeout`, `persist`, `detect`, `htmlLang`, `onError`) SHALL ser opcionales, con `detect` y `htmlLang` en `true`, `resolveTimeout` en 1500 milisegundos, `loadTimeout` en 5000 milisegundos y sin `persist`. Todo tiempo del paquete SHALL expresarse en milisegundos, y los valores por defecto SHALL definirse en un solo módulo compartido por React y Next.
 
 #### Scenario: Idioma por defecto inexistente
 - **WHEN** `defaultLocale` es `fr` y `locales` es `['es', 'en']`
@@ -16,6 +16,10 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 #### Scenario: Sin persist
 - **WHEN** se crea sin `persist` y se llama a `setLocale('en')`
 - **THEN** no se escribe en cookie, `localStorage` ni `sessionStorage` y no se llama a ninguna función de guardado
+
+#### Scenario: Valores por defecto únicos
+- **WHEN** se leen las constantes de valores por defecto del paquete
+- **THEN** `resolveTimeout` es 1500, `loadTimeout` es 5000, `maxAge` es 31536000000 (un año en milisegundos) y el nombre es `locale`
 
 ### Requirement: Idioma inicial
 `ready()` SHALL decidir el idioma inicial y cargar su diccionario antes de resolver. Si `resolve` devuelve un idioma de `locales`, SHALL usarlo; si no devuelve nada o no hay `resolve`, SHALL usar la caché de `persist.storage`, luego el idioma del navegador (`detect`) y luego `defaultLocale`; si devuelve un idioma que no está en `locales`, SHALL usar `defaultLocale` sin mirar la caché; si falla o no responde en `resolveTimeout`, SHALL seguir el mismo orden que cuando no devuelve nada (caché, navegador, `defaultLocale`) y llamar a `onError`.
@@ -49,7 +53,7 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 - **THEN** `getLocale()` es `en`
 
 ### Requirement: Formas de `persist`
-`persist` SHALL aceptar `null`, un `storage` (`'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }`), una función `save`, o `{ storage?, save? }`. El nombre por defecto SHALL ser `locale`, y la cookie SHALL llevar ruta `/`, un año de duración y `SameSite=Lax`.
+`persist` SHALL aceptar `null`, un `storage` (`'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }`), una función `save`, o `{ storage?, save? }`. El nombre por defecto SHALL ser `locale`, y la cookie SHALL llevar ruta `/`, un año de duración por defecto y `SameSite=Lax`. `maxAge` SHALL expresarse en milisegundos y el paquete SHALL convertirlo a segundos solo al escribir `max-age`.
 
 #### Scenario: Nombre de la cookie
 - **WHEN** `persist` es `{ storage: { type: 'cookie', name: 'idioma' } }` y se llama a `setLocale('en')`
@@ -58,6 +62,14 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 #### Scenario: Solo una función
 - **WHEN** `persist` es una función y se llama a `setLocale('en')`
 - **THEN** se llama a esa función con `en` y no se escribe en ningún `storage`
+
+#### Scenario: maxAge en milisegundos
+- **WHEN** `persist` es `{ storage: { type: 'cookie', maxAge: 20000 } }` y se llama a `setLocale('en')`
+- **THEN** la cookie se escribe con `max-age=20`
+
+#### Scenario: maxAge por defecto
+- **WHEN** `persist` es `'cookie'` y se llama a `setLocale('en')`
+- **THEN** la cookie se escribe con `max-age=31536000` (un año)
 
 ### Requirement: Cambio de idioma
 `setLocale(locale)` SHALL cargar el diccionario, llamar a `persist.save` si existe, escribir en `persist.storage` si existe y cambiar el idioma, en ese orden, y devolver `true`. Si dos cambios se solapan, SHALL ganar el último.

@@ -26,7 +26,7 @@ const props = {
   locales: ['es', 'en'],
   defaultLocale: 'es',
   dictionary: { title: 'Productos' },
-  cookie: { name: 'locale', maxAge: 60 },
+  cookie: { name: 'locale', maxAge: 60_000 },
 };
 
 const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };

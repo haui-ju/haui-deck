@@ -120,6 +120,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /locales: \['es', 'en'\] as const,\n {2}defaultLocale: 'es',/);
   assert.match(config, /save: async \(\) => \{\}, \/\/ TODO/);
+  assert.match(config, /resolveTimeout: 1_500,\n {2}loadTimeout: 5_000,/);
   assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español' \},\n {2}en: \{ label: 'English' \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
   fs.writeFileSync(path.join(root, "src/i18n/config.ts"), `${config}// mía\n`);
@@ -138,6 +139,8 @@ test("init --next agrega el server action y lo usa como save; locales inválidos
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
   assert.match(config, /export const i18nConfig = \{/);
   assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.match(config, /resolveTimeout: 1_500,/);
+  assert.ok(!config.includes("loadTimeout"));
   assert.ok(!config.includes("createI18n"));
   assert.equal(run(root, "check").status, 1);
   assert.equal(json(run(root, "check")).errors, undefined);

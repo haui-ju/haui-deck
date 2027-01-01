@@ -10,12 +10,42 @@ export interface LoadedI18n {
   save?: Save;
 }
 
-type CookieSpecOption = 'cookie' | { type: 'cookie'; name?: string; maxAge?: number };
+type CookieOptions = {
+  type: 'cookie';
+  /**
+   * Nombre de la cookie.
+   *
+   * @default 'locale'
+   */
+  name?: string;
+  /**
+   * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos).
+   *
+   * @default 31_536_000_000 (un año)
+   */
+  maxAge?: number;
+};
+
+type CookieSpecOption = 'cookie' | CookieOptions;
 
 type NextPersist =
   | 'cookie'
-  | { type: 'cookie'; name?: string; maxAge?: number; storage?: never; save?: never }
-  | { storage: CookieSpecOption; save?: Save; type?: never; name?: never; maxAge?: never };
+  | (CookieOptions & { storage?: never; save?: never })
+  | {
+      /**
+       * Cookie de caché del idioma; el servidor solo puede leer cookies.
+       */
+      storage: CookieSpecOption;
+      /**
+       * Guarda el idioma en tu backend al cambiarlo (un server action).
+       *
+       * @default undefined (no guarda en el backend)
+       */
+      save?: Save;
+      type?: never;
+      name?: never;
+      maxAge?: never;
+    };
 
 /**
  * `Config` para Next: igual que la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (el servidor no puede leer `localStorage` ni `sessionStorage`).
