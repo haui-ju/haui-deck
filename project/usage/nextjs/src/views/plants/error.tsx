@@ -1,3 +1,6 @@
+'use client';
+
+import { useT } from '@haui-ju/i18n/react';
 import type { FC } from 'react';
 
 interface Props {
@@ -12,10 +15,14 @@ interface Props {
  * @example
  * <PlantsError retry={feedback.retry} />
  */
-const PlantsError: FC<Props> = ({ retry }) => (
-  <button type="button" onClick={retry}>
-    No se pudo cargar. Reintentar
-  </button>
-);
+const PlantsError: FC<Props> = ({ retry }) => {
+  const t = useT('plants');
+
+  return (
+    <button type="button" onClick={retry}>
+      {t('phase.error')}
+    </button>
+  );
+};
 
 export default PlantsError;

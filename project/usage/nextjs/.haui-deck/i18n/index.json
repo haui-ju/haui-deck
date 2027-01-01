@@ -1,0 +1,5 @@
+{
+  "src/i18n-app": "app",
+  "src/views/plants/i18n": "views-plants",
+  "src/views/products/i18n": "views-products"
+}

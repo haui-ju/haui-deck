@@ -12,3 +12,5 @@ draft.json
 **/temp
 
 *.tsbuildinfo
+
+**/pasos

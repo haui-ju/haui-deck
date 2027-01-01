@@ -11,6 +11,8 @@ interface Props {
 const RootLayout = async ({ children }: Props) => {
   const i18n = await loadI18n(i18nConfig);
 
+  console.log('i18n load', i18n.locale);
+
   return (
     <html lang={i18n.locale} suppressHydrationWarning>
       <body>

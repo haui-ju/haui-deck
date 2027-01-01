@@ -1,3 +1,6 @@
+'use client';
+
+import { useT } from '@haui-ju/i18n/react';
 import type { FC } from 'react';
 
 /**
@@ -6,6 +9,10 @@ import type { FC } from 'react';
  * @example
  * <PlantsEmpty />
  */
-const PlantsEmpty: FC = () => <p>Sin plantas</p>;
+const PlantsEmpty: FC = () => {
+  const t = useT('plants');
+
+  return <p>{t('phase.empty')}</p>;
+};
 
 export default PlantsEmpty;

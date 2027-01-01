@@ -1,3 +1,6 @@
+'use client';
+
+import { useT } from '@haui-ju/i18n/react';
 import type { FC } from 'react';
 
 interface Props {
@@ -14,10 +17,10 @@ interface Props {
  * @example
  * <PlantsRetrying attempt={2} maxAttempts={5} />
  */
-const PlantsRetrying: FC<Props> = ({ attempt, maxAttempts }) => (
-  <p>
-    Reintentando ({attempt} de {maxAttempts})…
-  </p>
-);
+const PlantsRetrying: FC<Props> = ({ attempt, maxAttempts }) => {
+  const t = useT('plants');
+
+  return <p>{t('phase.retrying', { attempt, max: maxAttempts })}</p>;
+};
 
 export default PlantsRetrying;

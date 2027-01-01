@@ -1,7 +1,13 @@
 export { default as useGetPlants } from './list.get/query';
 export { default as plantsOptions } from './list.get/options';
 export { default as invalidatePlants } from './list.get/invalidate';
+export { default as useCreatePlant } from './create.post/mutation';
+export { default as useUpdatePlant } from './update.put/mutation';
+export { default as useRemovePlant } from './remove.delete/mutation';
 export type { Plant } from './list.get/input.type';
 export type { PlantsOutput } from './list.get/output.type';
+export type { CreatePlantOutput } from './create.post/output.type';
+export type { UpdatePlantOutput } from './update.put/output.type';
+export type { RemovePlantOutput } from './remove.delete/output.type';
 export * from './list.get/dictionary';
 export * from './metrics';

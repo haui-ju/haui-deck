@@ -1,14 +1,16 @@
 'use client';
 
+import { useT } from '@haui-ju/i18n/react';
 import type { FC } from 'react';
 import { useCreateMetric } from '@core/config/company/v2/plants';
+import MutationFeedback from '../common/MutationFeedback';
 
 interface Props {
   companyId: number;
 }
 
 /**
- * Botón que crea una métrica de la planta 1. Usa `useLockedMutation`: un doble clic envía una sola petición, y al terminar invalida la lista de plantas.
+ * Botón que crea una métrica de la planta 1 (`POST`). Usa `useLockedMutation`: un doble clic envía una sola petición, y al terminar invalida la lista de plantas.
  *
  * @param companyId - `number`. La empresa de la planta.
  *
@@ -16,6 +18,7 @@ interface Props {
  * <CreateMetric companyId={1} />
  */
 const CreateMetric: FC<Props> = ({ companyId }) => {
+  const t = useT('plants');
   const mutation = useCreateMetric();
 
   return (
@@ -24,11 +27,9 @@ const CreateMetric: FC<Props> = ({ companyId }) => {
         type="button"
         onClick={() => mutation.mutate({ companyId, plantId: 1, name: 'Temperatura' })}
       >
-        Crear métrica
+        {t('metric.create')}
       </button>
-      {mutation.isPending && <span> Creando…</span>}
-      {mutation.isSuccess && <span> Métrica creada</span>}
-      {mutation.isError && <span> Error al crear</span>}
+      <MutationFeedback {...mutation} />
     </div>
   );
 };

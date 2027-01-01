@@ -1,0 +1,45 @@
+// Generado por /deck-front-i18n. No modificar: sync lo sobrescribe desde el idioma por defecto.
+import type { Translation } from '@haui-ju/i18n';
+import type es from './es.locale';
+
+export default {
+  'header.title': 'Plants',
+  'company.title': 'Company',
+  'company.link': 'Company {id}',
+  'company.hint': 'An id equal to an HTTP code (404, 500, 503…) makes the backend fail with that code.',
+  'scenario.title': 'Backend scenario',
+  'scenario.active': 'Active: {name}',
+  'scenario.label': {
+    '404': 'Error 404',
+    '429': 'Too many requests',
+    '500': 'Error 500',
+    '503': 'Error 503',
+    ok: 'Normal',
+    empty: 'Empty',
+    slow: 'Slow',
+    hang: 'Hanging',
+    flaky: 'Flaky',
+    expired: 'Session expired',
+    badjson: 'Invalid JSON',
+    other: 'Unknown',
+  },
+  'phase.loading': 'Loading…',
+  'phase.retrying': 'Retrying ({attempt} of {max})…',
+  'phase.error': 'Could not load. Retry',
+  'phase.empty': 'No plants',
+  'list.status': {
+    active: 'Active',
+    inactive: 'Inactive',
+    maintenance: 'Under maintenance',
+    other: 'Unknown',
+  },
+  'plant.create': 'Create plant',
+  'plant.newName': 'New plant',
+  'plant.newLocation': 'No location',
+  'plant.edit': 'Change status',
+  'plant.remove': 'Delete',
+  'metric.create': 'Create metric',
+  'mutation.pending': 'Sending…',
+  'mutation.success': 'Done',
+  'mutation.error': 'Failed (code {status})',
+} as const satisfies Translation<typeof es>;

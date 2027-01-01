@@ -1,7 +1,29 @@
 # src/core/config/company/v2/plants/queries.yml — Generado por /deck-front-endpoint index. No editar a mano.
+- endpoint: POST /v2/company/{companyId}/plants
+  service: config
+  core: src/core/config/company/v2/plants/create.post
+  invalidates:
+    - src/core/config/company/v2/plants/list.get
+  usedBy:
+    - src/views/plants/components/CreatePlant/index.tsx
 - endpoint: GET /v2/company/{companyId}/plants
   service: config
   core: src/core/config/company/v2/plants/list.get
   usedBy:
     - src/app/plants/page.tsx
+    - src/views/plants/components/ScenarioBar/index.tsx
     - src/views/plants/index.tsx
+- endpoint: DELETE /v2/company/{companyId}/plants/{plantId}
+  service: config
+  core: src/core/config/company/v2/plants/remove.delete
+  invalidates:
+    - src/core/config/company/v2/plants/list.get
+  usedBy:
+    - src/views/plants/components/PlantRow/index.tsx
+- endpoint: PUT /v2/company/{companyId}/plants/{plantId}
+  service: config
+  core: src/core/config/company/v2/plants/update.put
+  invalidates:
+    - src/core/config/company/v2/plants/list.get
+  usedBy:
+    - src/views/plants/components/PlantRow/index.tsx

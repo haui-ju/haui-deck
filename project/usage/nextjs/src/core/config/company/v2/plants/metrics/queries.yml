@@ -5,4 +5,4 @@
   invalidates:
     - src/core/config/company/v2/plants/list.get
   usedBy:
-    - src/views/plants/CreateMetric.tsx
+    - src/views/plants/components/CreateMetric/index.tsx

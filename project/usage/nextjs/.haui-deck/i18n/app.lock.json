@@ -1,0 +1,9 @@
+{
+  "scope": "src/i18n-app",
+  "locales": {
+    "en": {
+      "nav.logout": "edf1ccdc",
+      "nav.language": "39fe6c43"
+    }
+  }
+}

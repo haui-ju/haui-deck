@@ -21,3 +21,14 @@ Ejemplo de uso de `@haui-ju/i18n` en Next.js (App Router), enlazado con `link:`.
 El escenario se elige con `GET /api/control?scenario=<nombre>[&delay=ms][&retryAfter=s]` (reinicia los contadores; sin parámetros solo lee `hits`, `aborted` y las últimas cabeceras). Escenarios: `ok`, `empty`, `slow` (1.5 s), `hang` (8 s, supera el timeout), `flaky` (503 dos veces), `auth` (401 hasta renovar el token), `expired` (401 siempre), `badjson`, `429`, `429-long` (Retry-After 60) y los estados 400, 403, 404, 409, 422, 500, 502, 503 y 504.
 
 El servidor no reintenta (una página no espera ~15 s): responde con «Cargando…» y el navegador reintenta hasta 5 veces. `next.config.ts` apunta `@tanstack/react-query` a la copia de la app porque el paquete va enlazado.
+
+### Probar `GET`, `POST`, `PUT` y `DELETE` desde `/plants`
+
+El backend guarda las plantas en memoria (empiezan en dos; `/api/control?scenario=ok` las reinicia): `GET` y `POST` en `/api/config/v2/company/{companyId}/plants`, `PUT` y `DELETE` en `…/plants/{plantId}` (404 si no existe) y `POST …/plants/metricts`.
+
+En la página `/plants`:
+
+- **Enlaces de empresa** (`/plants?companyId=N`): el servidor precarga esa empresa con `queryClient.query(...).catch(noop)`. Un `companyId` igual a un código HTTP (400, 403, 404, 409, 422, 500, 502, 503, 504) hace que el backend falle con ese código, sea cual sea el escenario: el servidor no rompe y el navegador vuelve a pedir los datos.
+- **Escenarios**: los botones cambian el escenario (Server Action `src/lib/setScenario.ts`) y vuelven a pedir la lista; reinician también las plantas.
+- **Por planta**: «Cambiar estado» (`PUT`) y «Eliminar» (`DELETE`). Abajo: «Crear planta» (`POST`) y «Crear métrica» (`POST`). Cada botón muestra «Enviando…», «Hecho» o el código con el que falló.
+

@@ -1,0 +1,28 @@
+{
+  "scope": "src/views/plants/i18n",
+  "locales": {
+    "en": {
+      "header.title": "3a94d189",
+      "company.title": "00d48604",
+      "company.link": "51421ccc",
+      "company.hint": "51a3f3c4",
+      "scenario.title": "e2f1b29b",
+      "scenario.active": "a89f6ae2",
+      "scenario.label": "17f19506",
+      "phase.loading": "982832fc",
+      "phase.retrying": "f94936a5",
+      "phase.error": "ab3de657",
+      "phase.empty": "0c86deff",
+      "list.status": "eee8e7be",
+      "plant.create": "086bf4ff",
+      "plant.newName": "6ceb3d89",
+      "plant.newLocation": "863a9991",
+      "plant.edit": "ef0d1b98",
+      "plant.remove": "77df7907",
+      "metric.create": "6523943c",
+      "mutation.pending": "05ecc110",
+      "mutation.success": "cf337639",
+      "mutation.error": "69309096"
+    }
+  }
+}
