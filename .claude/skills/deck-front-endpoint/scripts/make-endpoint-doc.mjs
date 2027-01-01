@@ -12,7 +12,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { endpointDocs, readConfig } from "./haui-config.mjs";
+import { endpointDocs, readConfig, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 import { requireApproved } from "./scan.mjs";
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
@@ -254,21 +256,6 @@ export function renderEndpointDoc(spec, endpoint, method, source, options = {}) 
 
   const head = `> Fuente: ${source} · Generado: ${stamp(now)}\n\n# [${method.toUpperCase()}] ${endpoint}\n\n`;
   return `${head}${info}\n\n${comment ? `${comment}\n\n` : ""}${output}\n\n${input}\n\n${errorsSection}`.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
-}
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 export function assertOpenApi3(spec, source) {

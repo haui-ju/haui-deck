@@ -10,7 +10,7 @@
  * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --force
  * plan y apply exigen que las rutas de .haui-deck/config.yaml (paths) estén aprobadas; src/lib/x del catálogo va a paths.lib, src/hooks a paths.hooks, etc.
  * En un Turborepo (`workspace` en el config) trabajan sobre la app resuelta (--app <nombre> o la carpeta donde se ejecuta): las dependencias
- * se instalan con el directorio de esa app, los archivos de copia van a src/<carpeta> de la app y los de core a packages.core/src.
+ * se instalan con el directorio de esa app, los archivos de copia van a <carpeta> bajo src/ de la app (o bajo la raíz de la app si no usa src/) y los de core a packages.core/src.
  * El .npmrc, el candado (.haui-deck/libs.lock.json) y el gestor (lockfile) son de la raíz.
  * El catálogo se trae de GitHub bajo demanda (git, solo project/libs) o de una carpeta local. Un archivo editado a mano
  * (hash distinto al registrado en .haui-deck/libs.lock.json) no se pisa salvo con --force.
@@ -21,7 +21,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { MissingPathError, readConfig, requireApprovedPaths, requirePath, resolveApp } from "./haui-config.mjs";
+import { MissingPathError, appSrc, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const DEFAULT_SOURCE = "github:haui-ju/haui-deck";
 const DEFAULT_REF = "main";
@@ -29,21 +31,6 @@ const CATALOG_PATH = "project/libs";
 const TOKEN_ENV = "GITHUB_TOKEN";
 const SRC_FOLDERS = ["lib", "hooks", "components", "core", "views", "store"];
 const LOCK = path.join(".haui-deck", "libs.lock.json");
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
-}
 
 const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
@@ -135,7 +122,25 @@ function readPackage(catalogDir, name, manifest) {
   if (!fs.existsSync(file)) throw new Error(`catalog/${name}.json inválido: no existe packages/${name}/package.json`);
   const pkg = readJson(file);
   if (pkg.name !== manifest.package) throw new Error(`catalog/${name}.json inválido: packages/${name}/package.json se llama ${pkg.name} y el manifiesto dice ${manifest.package}`);
-  return { ...manifest, name, version: pkg.version, registry: pkg.publishConfig?.registry, files: [], dependencies: {}, devDependencies: {} };
+  const optional = pkg.peerDependenciesMeta ?? {};
+  const peers = Object.fromEntries(Object.entries(pkg.peerDependencies ?? {}).filter(([dep]) => !optional[dep]?.optional));
+  return { ...manifest, name, version: pkg.version, registry: pkg.publishConfig?.registry, peers, files: [], dependencies: {}, devDependencies: {} };
+}
+
+/**
+ * Si un `.npmrc` ya trae un `_authToken` para el host con valor: un texto, o una variable de entorno que existe.
+ * Solo lee para saber si hay token; nunca lo devuelve.
+ */
+function npmrcHasToken(file, host) {
+  if (!fs.existsSync(file)) return false;
+  const prefix = `//${host}/:_authToken=`;
+  return fs.readFileSync(file, "utf8").split(/\r?\n/).some((line) => {
+    if (!line.trim().startsWith(prefix)) return false;
+    const value = line.trim().slice(prefix.length).trim();
+    const variable = /^\$\{(\w+)\}$/.exec(value);
+    if (variable) return Boolean(process.env[variable[1]]);
+    return value !== "";
+  });
 }
 
 function npmrcPlan(root, manifest) {
@@ -145,7 +150,9 @@ function npmrcPlan(root, manifest) {
   const file = path.join(root, ".npmrc");
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/) : [];
   const has = (line) => current.some((item) => item.split("=")[0] === line.split("=")[0]);
-  return { missing: wanted.filter((line) => !has(line)), tokenEnv: TOKEN_ENV, tokenSet: Boolean(process.env[TOKEN_ENV]) };
+  const configured = npmrcHasToken(file, host) || npmrcHasToken(path.join(os.homedir(), ".npmrc"), host);
+  const missing = wanted.filter((line) => !has(line) && !(configured && line.includes("_authToken")));
+  return { missing, tokenEnv: TOKEN_ENV, tokenSet: Boolean(process.env[TOKEN_ENV]) || configured };
 }
 
 function manifestErrors(manifest, dir, versions) {
@@ -207,7 +214,7 @@ function fileState(root, rel, content, lock) {
  * El core se resuelve al usarlo: si falta `packages.core` o no está aprobado, falla entonces (y solo si una librería lo necesita).
  */
 export function appPaths(root, target) {
-  const src = path.posix.join(target.dir, "src");
+  const src = path.posix.join(target.dir, appSrc(path.resolve(root, target.dir)));
   const paths = { src };
   for (const folder of SRC_FOLDERS.filter((name) => name !== "core")) paths[folder] = path.posix.join(src, folder);
   Object.defineProperty(paths, "core", {
@@ -247,6 +254,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set(), app = 
     files,
     dependencies: missing(manifest.dependencies),
     devDependencies: missing(manifest.devDependencies),
+    peers: missing(manifest.peers),
     needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(appRoot, need))),
     notes: manifest.notes ?? [],
   };
@@ -256,7 +264,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set(), app = 
     own.registry = manifest.registry;
     own.dependencies = declared[manifest.package] === manifest.version ? {} : { [manifest.package]: manifest.version };
     own.npmrc = npmrcPlan(root, manifest);
-    if (!own.npmrc.tokenSet) own.notes = [...own.notes, `Falta ${TOKEN_ENV} en el entorno (token con permiso read:packages): sin él la instalación falla`];
+    if (!own.npmrc.tokenSet) own.notes = [...own.notes, `Falta ${TOKEN_ENV} en el entorno o un _authToken en tu .npmrc (token con permiso read:packages): sin él la instalación falla`];
   }
   return [...required, own];
 }
@@ -276,7 +284,7 @@ function writeNpmrc(root, lines) {
 
 export function applyPlan(root, plan, { install, force, manager, dryRun, app = { name: null, root } }) {
   const appRoot = app.root;
-  const missingDeps = plan.some((lib) => Object.keys(lib.dependencies).length || Object.keys(lib.devDependencies).length);
+  const missingDeps = plan.some((lib) => Object.keys(lib.dependencies).length || Object.keys(lib.devDependencies).length || Object.keys(lib.peers).length);
   if (missingDeps && install === undefined) {
     throw new Error("Faltan dependencias: pide la aprobación del usuario y ejecuta con --install (instalar y copiar) o --no-install (solo copiar)");
   }
@@ -284,7 +292,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun, app = {
   const results = [];
   for (const lib of plan) {
     const npmrcWritten = install && lib.kind === "package" ? writeNpmrc(root, lib.npmrc.missing) : [];
-    const commands = install ? installCommands(manager, lib.dependencies, lib.devDependencies, lib.kind === "package") : [];
+    const commands = install ? [...installCommands(manager, lib.dependencies, lib.devDependencies, lib.kind === "package"), ...installCommands(manager, lib.peers, {})] : [];
     for (const command of commands) if (!dryRun) execFileSync(command[0], command.slice(1), { cwd: appRoot, stdio: "inherit" });
     const states = {};
     const key = lockKey(lib.name, app.name);
@@ -306,7 +314,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun, app = {
       files: states,
       ...(lib.kind === "package" ? { package: lib.package, npmrcWritten } : {}),
       installed: install ? commands.map((command) => command.join(" ")) : [],
-      pendingDependencies: install ? {} : { ...lib.dependencies, ...lib.devDependencies },
+      pendingDependencies: install ? {} : { ...lib.dependencies, ...lib.devDependencies, ...lib.peers },
       needs: lib.needs,
       notes: lib.notes,
     });

@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, MissingPathError, endpointDocs, readConfig, requireApprovedPaths, requirePath, resolveApp } from "./haui-config.mjs";
+import { CONFIG_FILE, MissingPathError, endpointDocs, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 export const METHODS = ["get", "post", "put", "patch", "delete"];
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".turbo"]);
@@ -13,21 +15,6 @@ export function walk(dir, accept = () => true) {
     if (entry.isDirectory()) return SKIP_DIRS.has(entry.name) ? [] : walk(full, accept);
     return accept(full) ? [full] : [];
   });
-}
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 /** Prefijo con el que las vistas importan el core: el paquete `@repo/core` en un Turborepo y el alias `@core` en una app normal. */

@@ -8,6 +8,8 @@
  *                      validar el config. El tipo de app sale de package.json (next, o react con vite); en Next pide
  *                      --routing (cookie: como siempre; url: /es, /en, con proxy.ts y los pasos para app/[lang]) y
  *                      crea también actions/saveLocale.ts. --next se conserva como sinónimo de --routing cookie.
+ *                      Si ya hay config.ts y el modo o los idiomas pedidos difieren, devuelve `conflicts` y no escribe nada.
+ *                      En una app sin src/ (create-turbo) todo va a la raíz de la app y proxy.ts donde Next lo carga.
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `retranslate`: lo que `sync` retraduce sin preguntar =
@@ -17,7 +19,7 @@
  *                      (toma la traducción actual como al día)
  *   tidy               limpia sin preguntar: borra los idiomas que ya no están en `locales`, deja el idioma por defecto
  *                      como diccionario propio si venía generado (cambio de defaultLocale), migra el lock global viejo,
- *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts
+ *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts, los bundles y proxy.ts
  *   generate           regenera <src>/i18n/generated.ts y un bundle por idioma no principal en <src>/i18n/bundles/ (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
@@ -32,28 +34,15 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL } from "node:url";
-import { CONFIG_FILE, readConfig, requireApprovedPaths, resolveApp } from "./haui-config.mjs";
+import { CONFIG_FILE, appSrc, assertRelativePath, readConfig, requireApprovedPaths, resolveApp, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
 const APP_DIR = "i18n-app";
 const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 const HEADER = "// Generado por /deck-front-i18n. No modificar: sync lo sobrescribe desde el idioma por defecto.";
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, CONFIG_FILE) ?? findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
-}
 
 const sha = (value) => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
@@ -62,12 +51,15 @@ const sig = (source, out) => sha([source, out]).slice(0, 8);
 
 const CONFIG_TS = "i18n/config.ts";
 
-/** Carpeta de código de la app: `paths.src` en una app normal; en un Turborepo cada app usa `src`. */
+/** Ruta dentro de la carpeta de código; con la raíz de la app como carpeta (`src` vacío) no antepone nada. */
+const inSrc = (src, ...parts) => path.posix.join(src, ...parts);
+
+/** Carpeta de código de la app: `paths.src` en una app normal; en un Turborepo `src` si la app lo usa y, si no, su raíz (`""`, como create-turbo). */
 function srcOf(ctx) {
-  if (ctx.name) return "src";
+  if (ctx.name) return appSrc(ctx.root);
   try {
     const src = readConfig(ctx.configRoot).paths?.src;
-    return typeof src === "string" && src ? src : "src";
+    return typeof src === "string" && src ? assertRelativePath("paths.src", src) : "src";
   } catch {
     return "src";
   }
@@ -101,7 +93,7 @@ export function validateLocales(locales, main, label = "") {
 
 export function validateConfig(root, src) {
   const file = path.join(root, src, CONFIG_TS);
-  const rel = `${src}/${CONFIG_TS}`;
+  const rel = inSrc(src, CONFIG_TS);
   if (!fs.existsSync(file)) return { errors: [`${rel} no existe: i18n se activa con ese archivo (ejecuta /deck-front-i18n init)`] };
   const { locales, defaultLocale } = readLiterals(fs.readFileSync(file, "utf8"));
   const errors = [];
@@ -335,7 +327,7 @@ export function generatedText(root, config) {
   head.push(...imports.map((i) => i.line));
   const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${scopeName(config.main, scope)},`);
   const mainBlock = `const ${main} = {\n${entries.join("\n")}\n};`;
-  const loaderLines = others.map((locale) => `  ${propName(locale)}: () => import('./bundles/${locale}.bundle').then((module) => loadScopes(module.default)),`);
+  const loaderLines = others.map((locale) => `  ${propName(locale)}: () => import('./bundles/${locale}.bundle').then(module => loadScopes(module.default)),`);
   const mainKey = main === config.main ? `  ${main},` : `  ${propName(config.main)}: ${main},`;
   const loaders = `export const loaders = {\n${[mainKey, ...loaderLines].join("\n")}\n};`;
   const union = config.locales.map(quote).join(" | ");
@@ -373,20 +365,24 @@ export function removeStaleBundles(root, config) {
   const deleted = [];
   for (const name of staleBundles(root, config)) {
     fs.rmSync(path.join(bundlesDir(root, config), name));
-    deleted.push(`${config.src}/i18n/bundles/${name}`);
+    deleted.push(inSrc(config.src, "i18n/bundles", name));
   }
   return deleted;
 }
 
 const PROXY_FILE = "proxy.ts";
-const proxyPath = (root, config) => path.join(root, config.src, PROXY_FILE);
+
+/** Carpeta de la que Next carga `proxy.ts`: `src/` si la app usa `src/app` y, si no, la raíz de la app. */
+const proxyRel = (root) => (fs.existsSync(path.join(root, "src/app")) ? `src/${PROXY_FILE}` : PROXY_FILE);
+const proxyPath = (root) => path.join(root, proxyRel(root));
+const otherProxyPath = (root) => path.join(root, proxyRel(root) === PROXY_FILE ? `src/${PROXY_FILE}` : PROXY_FILE);
 const LOCALES_LIST = /(\blocales\s*:\s*)\[[^\]]*\]/;
 const DEFAULT_LITERAL = /(\bdefaultLocale\s*:\s*)(['"])[^'"]*\2/;
 
-/** Estado de `proxy.ts` frente a `config.ts`: null si no existe (modo cookie), `ok`, `stale` (idiomas distintos) o `invalid` (no se pueden leer como literales). */
+/** Estado de `proxy.ts` frente a `config.ts`: null si no existe (modo cookie), `ok`, `stale` (idiomas distintos), `invalid` (no se pueden leer como literales) o `misplaced` (está donde Next no lo carga). */
 export function proxyState(root, config) {
-  const file = proxyPath(root, config);
-  if (!fs.existsSync(file)) return null;
+  const file = proxyPath(root);
+  if (!fs.existsSync(file)) return fs.existsSync(otherProxyPath(root)) ? "misplaced" : null;
   const { locales, defaultLocale } = readLiterals(fs.readFileSync(file, "utf8"));
   if (!locales || !defaultLocale) return "invalid";
   const same = locales.join(",") === config.locales.join(",") && defaultLocale === config.main;
@@ -396,20 +392,20 @@ export function proxyState(root, config) {
 
 function writeProxy(root, config) {
   if (proxyState(root, config) !== "stale") return [];
-  const file = proxyPath(root, config);
+  const file = proxyPath(root);
   const text = fs.readFileSync(file, "utf8")
     .replace(LOCALES_LIST, (_, head) => `${head}[${config.locales.map(quote).join(", ")}]`)
     .replace(DEFAULT_LITERAL, (_, head) => `${head}${quote(config.main)}`);
   fs.writeFileSync(file, text, "utf8");
-  return [`${config.src}/${PROXY_FILE}`];
+  return [proxyRel(root)];
 }
 
 export function writeGenerated(root, config) {
   const written = [];
   const files = config.locales
     .filter((l) => l !== config.main)
-    .map((locale) => ({ file: bundlePath(root, config, locale), text: bundleText(root, config, locale), rel: `${config.src}/i18n/bundles/${locale}.bundle.ts` }));
-  files.push({ file: generatedPath(root, config), text: generatedText(root, config), rel: `${config.src}/i18n/generated.ts` });
+    .map((locale) => ({ file: bundlePath(root, config, locale), text: bundleText(root, config, locale), rel: inSrc(config.src, "i18n/bundles", `${locale}.bundle.ts`) }));
+  files.push({ file: generatedPath(root, config), text: generatedText(root, config), rel: inSrc(config.src, "i18n/generated.ts") });
   for (const { file, text, rel } of files) {
     if (fileState(file, text) === "ok") continue;
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -681,15 +677,49 @@ export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] })
 export const mapLocales = (locales: readonly Locale[]) => locales.map(mapLocale);
 `;
 
-/** `mode`: `vite` (React), `cookie` o `url` (Next). */
-export function init(root, config, mode) {
+/** Modo de un `config.ts` existente: `url` si trae `routing`, `vite` si usa `createI18n` y, si no, `cookie`. */
+function modeOf(text) {
+  if (/\brouting\s*:/.test(text)) return "url";
+  if (/\bcreateI18n\s*\(/.test(text)) return "vite";
+  return "cookie";
+}
+
+/**
+ * Diferencias entre lo pedido en `init` y el `config.ts` que ya existe. Solo se comparan las opciones que el usuario pidió (`explicit`).
+ * @param {{ routing?: boolean, locales?: boolean, main?: boolean }} explicit
+ * @returns {string[]} vacío si no hay `config.ts` o no difiere.
+ */
+export function initConflicts(root, config, mode, explicit = {}) {
+  const file = path.join(root, inSrc(config.src, CONFIG_TS));
+  if (!fs.existsSync(file)) return [];
+  const text = fs.readFileSync(file, "utf8");
+  const current = readLiterals(text);
+  const conflicts = [];
+  if (explicit.routing && modeOf(text) !== mode) {
+    conflicts.push(`routing: config.ts está en modo ${modeOf(text)} y pediste ${mode}; cambiar de modo es un cambio a mano (o borra config.ts y repite init)`);
+  }
+  if (explicit.locales && current.locales && current.locales.join(",") !== config.locales.join(",")) {
+    conflicts.push(`locales: config.ts tiene [${current.locales.join(", ")}] y pediste [${config.locales.join(", ")}]; edita config.ts y ejecuta /deck-front-i18n`);
+  }
+  if (explicit.main && current.defaultLocale && current.defaultLocale !== config.main) {
+    conflicts.push(`default: config.ts tiene "${current.defaultLocale}" y pediste "${config.main}"; edita config.ts y ejecuta /deck-front-i18n`);
+  }
+  return conflicts;
+}
+
+/**
+ * `mode`: `vite` (React), `cookie` o `url` (Next). Con `conflicts` (ver `initConflicts`) no escribe nada.
+ * @returns {{ files: Record<string, string>, conflicts: string[], next: string[] }}
+ */
+export function init(root, config, mode, explicit = {}) {
   const files = {
-    [`${config.src}/i18n/config.ts`]: CONFIG_TEMPLATES[mode](config),
-    [`${config.src}/i18n/locale.map.ts`]: mapTemplate(config),
-    [`${config.src}/${APP_DIR}/${config.main}.locale.ts`]: "export default {} as const;\n",
+    [inSrc(config.src, "i18n/config.ts")]: CONFIG_TEMPLATES[mode](config),
+    [inSrc(config.src, "i18n/locale.map.ts")]: mapTemplate(config),
+    [inSrc(config.src, APP_DIR, `${config.main}.locale.ts`)]: "export default {} as const;\n",
   };
-  if (mode !== "vite") files[`${config.src}/i18n/actions/saveLocale.ts`] = ACTION_TEMPLATE;
-  if (mode === "url") files[`${config.src}/${PROXY_FILE}`] = proxyTemplate(config);
+  if (mode !== "vite") files[inSrc(config.src, "i18n/actions/saveLocale.ts")] = ACTION_TEMPLATE;
+  if (mode === "url") files[proxyRel(root)] = proxyTemplate(config);
+  const conflicts = initConflicts(root, config, mode, explicit);
   const result = {};
   for (const [rel, text] of Object.entries(files)) {
     const file = path.join(root, rel);
@@ -697,27 +727,42 @@ export function init(root, config, mode) {
       result[rel] = "exists";
       continue;
     }
+    if (conflicts.length) {
+      result[rel] = "skipped";
+      continue;
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text, "utf8");
     result[rel] = "created";
   }
+  if (conflicts.length) return { files: result, conflicts, next: ["No se escribió nada: resuelve los conflictos y repite init"] };
   const steps = [
     "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
-    `Declara los alias @i18n/* → ${config.src}/i18n/* y @i18n-app/* → ${config.src}/${APP_DIR}/* en tsconfig y en el bundler`,
+    `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
   ];
+  steps.push(`Declara también el alias de cada carpeta con diccionarios, p. ej. @views/* → ${inSrc(config.src, "views/*")} (los imports de generated.ts lo usan)`);
+  if (mode === "cookie") steps.push(...cookieSteps(root, config));
   if (mode === "url") steps.push(...urlSteps(root, config));
   steps.push("Ejecuta /deck-front-i18n (sync) para escribir generated.ts y traducir");
-  return { files: result, next: steps };
+  return { files: result, conflicts, next: steps };
+}
+
+function cookieSteps(root, config) {
+  let layout = "app/layout.tsx";
+  if (fs.existsSync(path.join(root, config.src, "app"))) layout = inSrc(config.src, "app/layout.tsx");
+  return [
+    `En ${layout} usa \`const i18n = await loadI18n(i18nConfig);\` (loadI18n viene de '@haui-ju/i18n/next'), renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nProvider {...i18n}>\` (de '@haui-ju/i18n/next/client')`,
+  ];
 }
 
 function urlSteps(root, config) {
   let appDir = "app";
-  if (fs.existsSync(path.join(root, config.src, "app"))) appDir = `${config.src}/app`;
+  if (fs.existsSync(path.join(root, config.src, "app"))) appDir = inSrc(config.src, "app");
   return [
     `Mueve el contenido de ${appDir}/ a ${appDir}/[lang]/ (init no mueve tus archivos); el idioma llega en la URL (/${config.main}, ...)`,
     `En ${appDir}/[lang]/layout.tsx agrega \`export const generateStaticParams = () => localeParams(i18nConfig);\` (localeParams viene de '@haui-ju/i18n/next')`,
     `En ese layout usa \`const i18n = await loadI18n(i18nConfig);\`, renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nProvider {...i18n}>\` (de '@haui-ju/i18n/next/client')`,
-    `${config.src}/${PROXY_FILE} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
+    `${proxyRel(root)} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
   ];
 }
 
@@ -793,7 +838,8 @@ function runInit(ctx, args) {
     process.exit(1);
   }
   const mode = initMode(detectType(ctx.root), args);
-  console.log(JSON.stringify(init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode), null, 2));
+  const explicit = { routing: option(args, "--routing") !== null || args.includes("--next"), locales: option(args, "--locales") !== null, main: option(args, "--default") !== null };
+  console.log(JSON.stringify(init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit), null, 2));
 }
 
 function main(argv) {
@@ -813,7 +859,7 @@ function main(argv) {
     const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.retranslate).length || i.removed.length);
     const { generated, proxy, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
-    const failing = outOfDate.length || generated !== "ok" || proxy === "stale" || proxy === "invalid";
+    const failing = outOfDate.length || generated !== "ok" || proxy === "stale" || proxy === "invalid" || proxy === "misplaced";
     console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, proxy, orphans }, null, 2));
     process.exit(failing ? 1 : 0);
   }

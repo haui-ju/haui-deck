@@ -25,27 +25,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { CONFIG_FILE, PATH_KEYS, configPath as configFile, parseYaml, stringifyYaml } from "./haui-config.mjs";
+import { CONFIG_FILE, PATH_KEYS, configPath as configFile, parseYaml, stringifyYaml, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const CONTEXT_FILES = {
   design: "DESIGN.md",
   product: "PRODUCT.md",
 };
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
-}
 
 export function detectContext(root) {
   const found = {};
@@ -237,6 +224,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
     configPath,
     createdDir: false,
     wroteConfig: false,
+    backup: null,
     legacyJson: fs.existsSync(path.join(dir, "config.json")),
     workspace: detectWorkspace(absRoot),
   };
@@ -250,6 +238,10 @@ export function ensureHauiDeck(root, { write = true } = {}) {
     result.createdDir = true;
   }
 
+  if (original !== null && !isYaml(migrated)) {
+    result.backup = `${configPath}.bak`;
+    fs.copyFileSync(configPath, result.backup);
+  }
   if (migrated !== null && migrated !== original && isYaml(migrated)) fs.writeFileSync(configPath, migrated, "utf8");
   const changed = original === null || !isDeepStrictEqual(previous, config);
   if (changed) {
@@ -332,6 +324,8 @@ export function setPath(root, dotted, value) {
     const valid = Object.entries(SETTABLE).flatMap(([name, keys]) => keys.map((k) => `${name}.${k}`));
     throw new Error(`clave desconocida "${dotted}": usa una de ${valid.join(", ")}`);
   }
+  const workspace = section === "paths" && readPrevious(file).workspace;
+  if (workspace) throw new Error(`"${dotted}" no aplica en un Turborepo (hay workspace en ${CONFIG_FILE}): usa packages.core; las carpetas internas de cada app siguen el estándar`);
   const text = String(value ?? "");
   if (text.trim() === "") throw new Error("falta la ruta");
   if (path.posix.isAbsolute(text) || path.win32.isAbsolute(text)) throw new Error(`la ruta debe ser relativa a la raíz: "${text}"`);
@@ -399,6 +393,7 @@ function main(argv) {
         pathsApproved: (result.config.packages ?? result.config.paths).approved,
         workspace: result.workspace,
         configPath: result.configPath,
+        backup: result.backup,
         legacyJson: result.legacyJson,
       },
       null,

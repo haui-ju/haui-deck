@@ -16,7 +16,7 @@ const scriptPath = path.resolve(
 );
 const mod = await import(pathToFileURL(scriptPath).href);
 const { detectContext, buildConfig, ensureHauiDeck, approvePaths, detectPaths, setPath, migrateEndpointDocs } = mod;
-const { parseYaml, readConfig } = await import(pathToFileURL(path.resolve(__dirname, "../../suit/core/deck-core-init/scripts/haui-config.mjs")).href);
+const { parseYaml, readConfig, resolveRoot, requireApprovedPaths, requirePath } = await import(pathToFileURL(path.resolve(__dirname, "../../suit/core/deck-core-init/scripts/haui-config.mjs")).href);
 const cfgFile = (root) => path.join(root, ".haui-deck", "config.yaml");
 const readCfg = (root) => parseYaml(fs.readFileSync(cfgFile(root), "utf8"));
 
@@ -281,6 +281,85 @@ test("set rechaza claves desconocidas, rutas absolutas o con .. y falta de confi
 
 test("readConfig sin archivo da un objeto vacío", () => {
   assert.deepEqual(readConfig(tmpProject({})), {});
+});
+
+const mkdir = (root, ...dirs) => dirs.forEach((dir) => fs.mkdirSync(path.join(root, dir), { recursive: true }));
+
+function withoutProjectDir(fn) {
+  const saved = process.env.CLAUDE_PROJECT_DIR;
+  delete process.env.CLAUDE_PROJECT_DIR;
+  try {
+    fn();
+  } finally {
+    if (saved !== undefined) process.env.CLAUDE_PROJECT_DIR = saved;
+  }
+}
+
+test("resolveRoot: un proyecto nuevo sin .git dentro de otro con .haui-deck no escribe en el ancestro", () => {
+  withoutProjectDir(() => {
+    const outer = tmpProject({ "package.json": "{}" });
+    mkdir(outer, ".haui-deck", "nuevo/src");
+    fs.writeFileSync(path.join(outer, "nuevo/package.json"), "{}");
+    assert.equal(resolveRoot(path.join(outer, "nuevo/src")), path.join(outer, "nuevo"));
+    assert.equal(resolveRoot(outer), outer);
+  });
+});
+
+test("resolveRoot: sube al .haui-deck de la raíz, se detiene en .git y reconoce un workspace", () => {
+  withoutProjectDir(() => {
+    const app = tmpProject({ "package.json": "{}" });
+    mkdir(app, ".haui-deck", "src/views");
+    assert.equal(resolveRoot(path.join(app, "src/views")), app);
+    const repo = tmpProject({});
+    mkdir(repo, ".haui-deck", "sub/.git", "sub/src");
+    assert.equal(resolveRoot(path.join(repo, "sub/src")), path.join(repo, "sub"));
+    const mono = tmpProject({ "turbo.json": "{}" });
+    mkdir(mono, ".haui-deck", "apps/web/src");
+    fs.writeFileSync(path.join(mono, "apps/web/package.json"), "{}");
+    assert.equal(resolveRoot(path.join(mono, "apps/web/src")), mono);
+    const fresh = tmpProject({ "turbo.json": "{}" });
+    mkdir(fresh, "apps/web");
+    fs.writeFileSync(path.join(fresh, "apps/web/package.json"), "{}");
+    assert.equal(resolveRoot(path.join(fresh, "apps/web")), fresh);
+    const plain = tmpProject({ "package.json": "{}" });
+    mkdir(plain, "src/a");
+    assert.equal(resolveRoot(path.join(plain, "src/a")), plain);
+  });
+});
+
+test("un config.yaml que no se puede leer se copia a config.yaml.bak antes de sobrescribirlo", () => {
+  const root = tmpProject({});
+  mkdir(root, ".haui-deck");
+  const broken = "version: 1\npaths: [\n  src: src\n\tmal\n";
+  fs.writeFileSync(cfgFile(root), broken);
+  const result = ensureHauiDeck(root);
+  assert.equal(result.backup, `${cfgFile(root)}.bak`);
+  assert.equal(fs.readFileSync(`${cfgFile(root)}.bak`, "utf8"), broken);
+  assert.equal(readCfg(root).version, 1);
+  const again = ensureHauiDeck(root);
+  assert.equal(again.backup, null);
+});
+
+test("set paths.* en un Turborepo da un error claro y no toca el config", () => {
+  const root = tmpProject({ "turbo.json": "{}" });
+  mkdir(root, "apps/web");
+  fs.writeFileSync(path.join(root, "apps/web/package.json"), JSON.stringify({ dependencies: { next: "16.0.0" } }));
+  ensureHauiDeck(root);
+  const before = fs.readFileSync(cfgFile(root), "utf8");
+  assert.throws(() => setPath(root, "paths.lib", "src/lib"), /Turborepo.*packages\.core/);
+  assert.equal(fs.readFileSync(cfgFile(root), "utf8"), before);
+  assert.equal(setPath(root, "packages.core", "packages/shared").status, "set");
+});
+
+test("paths escritas a mano absolutas o con .. se rechazan al leerlas", () => {
+  for (const bad of ["../../etc", "/etc", "src/../../x", "C:\\x"]) {
+    const root = tmpProject({});
+    mkdir(root, ".haui-deck");
+    const lines = ["approved: true", "src: src", "core: src/core", `lib: ${JSON.stringify(bad)}`, "hooks: src/hooks", "components: src/components", "views: src/views", "store: src/store"];
+    fs.writeFileSync(cfgFile(root), `version: 1\npaths:\n${lines.map((line) => `  ${line}`).join("\n")}\n`);
+    assert.throws(() => requireApprovedPaths(root), /paths\.lib.*(relativa|\.\.)/, bad);
+    assert.throws(() => requirePath(root, "lib"), /paths\.lib/, bad);
+  }
 });
 
 if (process.exitCode) {

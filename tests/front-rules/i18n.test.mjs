@@ -181,7 +181,7 @@ test("generate escribe generated.ts con prefijos por carpeta dueña y alias", ()
   assert.match(generated, /price: es_price,/);
   assert.match(generated, /localeSwitch: es_localeSwitch,/);
   assert.match(generated, /import \{ loadScopes \} from '@haui-ju\/i18n';/);
-  assert.match(generated, /en: \(\) => import\('\.\/bundles\/en\.bundle'\)\.then\(\(module\) => loadScopes\(module\.default\)\),/);
+  assert.match(generated, /en: \(\) => import\('\.\/bundles\/en\.bundle'\)\.then\(module => loadScopes\(module\.default\)\),/);
   assert.ok(!generated.includes("@i18n-app/en.locale"));
   assert.match(generated, /locale: 'es' \| 'en';/);
   const bundle = read(root, "src/i18n/bundles/en.bundle.ts");
@@ -683,6 +683,7 @@ test("React (Vite) no pregunta el modo; --routing url y --next se rechazan; sin 
 test("el proxy desfasado se informa en check y sync (generate/tidy) lo corrige sin tocar el resto", () => {
   const root = project(null);
   pkg(root, NEXT);
+  write(root, "src/app/.keep", "");
   runInit(root, "--routing", "url");
   write(root, "src/views/home/i18n/es.locale.ts", MAIN);
   assert.equal(json(run(root, "generate")).written.includes("src/proxy.ts"), false);
@@ -707,6 +708,8 @@ function turbo(approved = true) {
   write(root, ".haui-deck/config.yaml", turboYaml(approved));
   pkg(root, NEXT, "apps/web");
   pkg(root, VITE, "apps/docs");
+  write(root, "apps/web/src/app/.keep", "");
+  write(root, "apps/docs/src/.keep", "");
   return root;
 }
 const runIn = (root, dir, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd: path.join(root, dir), env: { ...process.env, CLAUDE_PROJECT_DIR: "" }, encoding: "utf8" });
@@ -743,7 +746,7 @@ test("Turborepo sin packages.approved: init y apply se niegan y piden aprobar", 
   const result = run(root, "init", "--app", "web", "--routing", "cookie");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /packages.*deck-core-init approve/);
-  assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/src/i18n")));
 });
 
 test("Turborepo: el config de la raíz gana sobre un .haui-deck suelto dentro de la app y tidy trae su lock", () => {
@@ -761,4 +764,92 @@ test("Turborepo: el config de la raíz gana sobre un .haui-deck suelto dentro de
   assert.ok(!fs.existsSync(path.join(root, "apps/web/.haui-deck")));
   assert.equal(runIn(root, "apps/web", "check").status, 0);
   assert.equal(read(root, ".haui-deck/i18n/web/views-products.lock.json"), lock);
+});
+
+const turboNoSrc = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-nosrc-"));
+  write(root, ".haui-deck/config.yaml", turboYaml());
+  pkg(root, NEXT, "apps/web");
+  pkg(root, VITE, "apps/docs");
+  write(root, "apps/web/app/page.tsx", "export default function Page() { return null; }\n");
+  write(root, "apps/docs/src/main.tsx", "export {};\n");
+  return root;
+};
+
+test("app de Turborepo sin src/ (create-turbo): i18n y proxy.ts van a la raíz de la app y check lo valida", () => {
+  const root = turboNoSrc();
+  const init = json(run(root, "init", "--app", "web", "--routing", "url"));
+  assert.equal(init.files["proxy.ts"], "created");
+  assert.equal(init.files["i18n/config.ts"], "created");
+  assert.ok(fs.existsSync(path.join(root, "apps/web/proxy.ts")));
+  assert.ok(fs.existsSync(path.join(root, "apps/web/i18n/config.ts")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
+  assert.match(init.next.join("\n"), /Mueve el contenido de app\/ a app\/\[lang\]\//);
+  assert.match(init.next.join("\n"), /@i18n\/\* → i18n\/\*/);
+  write(root, "apps/web/views/home/i18n/es.locale.ts", MAIN);
+  write(root, "translations.json", JSON.stringify({ "views/home/i18n": { en: EN } }));
+  assert.equal(run(root, "apply", "--app", "web", path.join(root, "translations.json")).status, 0);
+  const check = run(root, "check", "--app", "web");
+  assert.equal(check.status, 0, check.stdout);
+  assert.equal(json(check).proxy, "ok");
+  assert.ok(fs.existsSync(path.join(root, "apps/web/i18n/generated.ts")));
+  assert.equal(json(run(root, "init", "--app", "docs", "--locales", "es,en")).files["src/i18n/config.ts"], "created");
+});
+
+test("check falla si proxy.ts está donde Next no lo carga", () => {
+  const root = turboNoSrc();
+  run(root, "init", "--app", "web", "--routing", "url");
+  fs.mkdirSync(path.join(root, "apps/web/src"), { recursive: true });
+  fs.renameSync(path.join(root, "apps/web/i18n"), path.join(root, "apps/web/src/i18n"));
+  fs.renameSync(path.join(root, "apps/web/proxy.ts"), path.join(root, "apps/web/src/proxy.ts"));
+  const check = run(root, "check", "--app", "web");
+  assert.equal(check.status, 1);
+  assert.equal(json(check).proxy, "misplaced");
+  fs.mkdirSync(path.join(root, "apps/web/src/app"));
+  assert.equal(json(run(root, "check", "--app", "web")).proxy, "ok");
+});
+
+test("init sobre una app con config.ts informa conflicts por modo o idiomas distintos y no escribe nada", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  assert.equal(json(runInit(root, "--routing", "cookie")).conflicts.length, 0);
+  const mode = json(runInit(root, "--routing", "url"));
+  assert.match(mode.conflicts[0], /^routing: config\.ts está en modo cookie y pediste url/);
+  assert.ok(!fs.existsSync(path.join(root, "proxy.ts")) && !fs.existsSync(path.join(root, "src/proxy.ts")));
+  assert.equal(mode.files["src/proxy.ts"] ?? mode.files["proxy.ts"], "skipped");
+  const locales = json(runInit(root, "--routing", "cookie", "--locales", "es,en,pt-BR"));
+  assert.match(locales.conflicts[0], /^locales: config\.ts tiene \[es, en\] y pediste \[es, en, pt-BR\]/);
+  const main = json(runInit(root, "--routing", "cookie", "--default", "en"));
+  assert.match(main.conflicts[0], /^default: config\.ts tiene "es" y pediste "en"/);
+  const same = json(runInit(root, "--routing", "cookie"));
+  assert.deepEqual(same.conflicts, []);
+  assert.equal(same.files["src/i18n/config.ts"], "exists");
+  assert.match(read(root, "src/i18n/config.ts"), /persist: \{ storage: 'cookie'/);
+});
+
+test("el generador escribe module => y generated.ts sigue ok tras formatearlo con el prettier del deck", () => {
+  const prettier = path.join(repo, "project/libs/node_modules/.bin/prettier");
+  if (!fs.existsSync(prettier)) return console.log("  (prettier no instalado: se omite)");
+  const root = project(null);
+  pkg(root, VITE);
+  runInit(root, "--locales", "es,en");
+  write(root, SCOPE + "/es.locale.ts", MAIN);
+  assert.equal(applyJson(root, { [SCOPE]: { en: EN } }).status, 0);
+  assert.match(read(root, "src/i18n/generated.ts"), /\.then\(module => loadScopes\(module\.default\)\)/);
+  const rc = path.join(repo, "suit/front/deck-front-tooling/assets/files/.prettierrc");
+  const formatted = spawnSync(prettier, ["--config", rc, "--write", "src/i18n/generated.ts", "src/i18n/bundles/en.bundle.ts"], { cwd: root, encoding: "utf8" });
+  assert.equal(formatted.status, 0, formatted.stderr);
+  const check = run(root, "check");
+  assert.equal(json(check).generated, "ok", check.stdout);
+});
+
+test("paths.src absoluta o con .. se rechaza en init y no escribe fuera del proyecto", () => {
+  for (const bad of ["../../etc", "/tmp/fuera"]) {
+    const root = project(null, {});
+    fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({}, { src: bad }));
+    pkg(root, VITE);
+    const result = runInit(root);
+    assert.equal(result.status, 1, bad);
+    assert.match(result.stderr, /paths\.src/);
+  }
 });

@@ -15,7 +15,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readConfig, resolveApp } from "./haui-config.mjs";
+import { readConfig, resolveApp, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const SOURCE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/files");
 const MANIFEST = path.join(".haui-deck", "tooling.json");
@@ -116,21 +118,6 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
   }
   saveManifest();
   return { root: absRoot, apps: byApp };
-}
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 const isMain =

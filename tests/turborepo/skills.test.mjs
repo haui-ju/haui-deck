@@ -35,6 +35,8 @@ function turbo(config = CONFIG) {
   put(root, ".haui-deck/config.yaml", config);
   put(root, "apps/web/package.json", JSON.stringify({ name: "web", dependencies: { next: "16.0.0" } }, null, 2));
   put(root, "apps/admin/package.json", JSON.stringify({ name: "admin", dependencies: { react: "19.0.0", vite: "7.0.0" } }, null, 2));
+  put(root, "apps/web/src/.keep", "");
+  put(root, "apps/admin/src/.keep", "");
   return root;
 }
 
@@ -361,6 +363,14 @@ await test("core-add: plan y apply trabajan sobre la app resuelta y el core va a
   const second = JSON.parse(addRun(root, path.join(root, "apps/web"), ["plan", "x", "--source", source]).stdout);
   assert.equal(second.libs[0].files[2].state, "same");
   assert.equal(second.libs[0].files[0].state, "new");
+});
+
+await test("core-add: una app sin src/ (create-turbo) recibe los archivos en su raíz", () => {
+  const root = turbo();
+  fs.rmSync(path.join(root, "apps/web/src"), { recursive: true, force: true });
+  put(root, "apps/web/app/page.tsx", "export default function Page() {}\n");
+  const plan = JSON.parse(addRun(root, path.join(root, "apps/web"), ["plan", "x", "--source", catalog()]).stdout);
+  assert.deepEqual(plan.libs[0].files.map((file) => file.to), ["apps/web/lib/x/a.ts", "apps/web/hooks/useX.ts", "packages/core/src/instances/index.ts"]);
 });
 
 await test("core-add: dependencias de la app (su package.json), app inexistente, raíz sin app y ruta de core que falta", () => {

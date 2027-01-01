@@ -241,6 +241,65 @@ export function readConfig(root) {
   }
 }
 
+/**
+ * Ruta segura escrita a mano en el config: relativa a la raíz y sin `..`.
+ * @throws {Error} si es absoluta o sale de la raíz.
+ */
+export function assertRelativePath(label, value) {
+  if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value)) {
+    throw new Error(`${label} "${value}" debe ser relativa a la raíz del proyecto: corrígela en ${CONFIG_FILE}`);
+  }
+  if (value.split(/[\\/]/).includes("..")) {
+    throw new Error(`${label} "${value}" no puede salir de la raíz del proyecto (..): corrígela en ${CONFIG_FILE}`);
+  }
+  return value;
+}
+
+function ancestors(start) {
+  const dirs = [];
+  let dir = path.resolve(start);
+  for (;;) {
+    dirs.push(dir);
+    const parent = path.dirname(dir);
+    if (parent === dir) return dirs;
+    dir = parent;
+  }
+}
+
+function hasFile(dir, name) {
+  return fs.existsSync(path.join(dir, name));
+}
+
+function isWorkspaceRoot(dir) {
+  if (hasFile(dir, "turbo.json") || hasFile(dir, "pnpm-workspace.yaml")) return true;
+  try {
+    if (readConfig(dir).workspace) return true;
+    return Boolean(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).workspaces);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Raíz del proyecto. `CLAUDE_PROJECT_DIR` manda; si no, sube buscando `.haui-deck` (antes el que tiene `config.yaml`) y se detiene en el primer directorio con `.git` o `turbo.json`.
+ * Un `.haui-deck` más arriba que el `package.json` más cercano solo se acepta si ese ancestro es raíz de un workspace: así un proyecto nuevo nunca escribe en un ancestro ajeno.
+ * Sin `.haui-deck`, la raíz es la del Turborepo, si no el directorio con `package.json` más cercano, si no el del `.git` y si no `start`.
+ */
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  const dirs = ancestors(start);
+  const stop = dirs.findIndex((dir) => hasFile(dir, ".git") || hasFile(dir, "turbo.json"));
+  const scope = stop === -1 ? dirs : dirs.slice(0, stop + 1);
+  const pkg = scope.findIndex((dir) => hasFile(dir, "package.json"));
+  const withConfig = scope.findIndex((dir) => hasFile(dir, CONFIG_FILE));
+  const deck = withConfig === -1 ? scope.findIndex((dir) => hasFile(dir, ".haui-deck")) : withConfig;
+  if (deck !== -1 && (pkg === -1 || deck <= pkg || isWorkspaceRoot(scope[deck]))) return scope[deck];
+  if (stop !== -1 && hasFile(dirs[stop], "turbo.json")) return dirs[stop];
+  if (pkg !== -1) return scope[pkg];
+  if (stop !== -1) return dirs[stop];
+  return dirs[0];
+}
+
 export function requireApprovedPaths(root) {
   const config = readConfig(root);
   const paths = config.paths;
@@ -253,7 +312,16 @@ export function requireApprovedPaths(root) {
   }
   const missing = PATH_KEYS.filter((key) => typeof paths[key] !== "string" || paths[key] === "");
   if (missing.length) throw new Error(`Faltan rutas en ${CONFIG_FILE} (paths): ${missing.join(", ")}`);
+  PATH_KEYS.forEach((key) => assertRelativePath(`paths.${key}`, paths[key]));
   return paths;
+}
+
+/**
+ * Carpeta de código de una app del Turborepo, relativa a su raíz: `src` si la app la usa (o aún no existe) y `""` si no la tiene (create-turbo pone `app/` en la raíz de la app).
+ */
+export function appSrc(appRoot) {
+  if (!fs.existsSync(appRoot) || fs.existsSync(path.join(appRoot, "src"))) return "src";
+  return "";
 }
 
 /**
@@ -307,7 +375,7 @@ export function requirePath(root, key, { app } = {}) {
   if (monorepo && app) resolveApp(absRoot, { app });
   const section = monorepo ? "packages" : "paths";
   const value = config[section]?.[key];
-  if (typeof value === "string" && value !== "") return path.resolve(absRoot, value);
+  if (typeof value === "string" && value !== "") return path.resolve(absRoot, assertRelativePath(`${section}.${key}`, value));
   let suggestion = path.posix.join(config.paths?.src ?? "src", key);
   if (key === "src") suggestion = "src";
   if (key === "endpointDocs") suggestion = DEFAULT_ENDPOINT_DOCS;

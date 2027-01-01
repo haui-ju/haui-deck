@@ -47,3 +47,23 @@ test("la regla base no menciona React, componentes de vista ni core de front", (
   const text = fs.readFileSync(path.join(repo, "suit/core/deck-core-rules/assets/rules/architecture-base.md"), "utf8");
   assert.doesNotMatch(text, /views\/|components\/app|useQuery|React Query/);
 });
+
+test("Turborepo: los paths de las reglas siguen la carpeta real de cada app (sin src/ usa la raíz de la app)", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-turbo-"));
+  const put = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  put("turbo.json", "{}");
+  put(".haui-deck/config.yaml", "version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\n    admin: apps/admin\npackages:\n  approved: true\n  core: packages/core\n");
+  put("apps/web/app/page.tsx", "export default function Page() {}\n");
+  put("apps/admin/src/main.tsx", "export {};\n");
+  put("packages/core/src/index.ts", "export {};\n");
+  run(CORE, root);
+  const text = fs.readFileSync(path.join(root, ".claude/rules/architecture-base.md"), "utf8");
+  const globs = [...text.matchAll(/^ {2}- '(.*)'$/gm)].map((m) => m[1]);
+  assert.ok(globs.includes("apps/web/**/*.{ts,tsx}"), globs.join("\n"));
+  assert.ok(globs.includes("apps/admin/src/**/*.{ts,tsx}"), globs.join("\n"));
+  assert.ok(globs.includes("packages/core/src/**/*.{ts,tsx}"), globs.join("\n"));
+  assert.ok(!globs.some((glob) => glob.startsWith("apps/web/src")), globs.join("\n"));
+});

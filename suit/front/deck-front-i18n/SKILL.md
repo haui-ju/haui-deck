@@ -14,19 +14,19 @@ allowed-tools: Bash(node *i18n.mjs*), Read, Write
 
 # Deck front i18n
 
-La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. Esta skill crea las plantillas (`init`), genera `generated.ts`, un bundle por idioma y los idiomas (`sync`). i18n se activa con la existencia de `src/i18n/config.ts`: no hay nada en `config.yaml`.
+La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. Esta skill crea las plantillas (`init`), genera `generated.ts`, un bundle por idioma y los idiomas (`sync`). i18n se activa con la existencia de `<src>/i18n/config.ts` (`<src>` es `src/` o, si la app no lo usa como en create-turbo, la raíz de la app): no hay nada en `config.yaml`.
 
 ## Instructions
 
 1. cwd = raíz del proyecto (o la carpeta de la app en un Turborepo; si hay `workspace` en `.haui-deck/config.yaml` y no estás dentro de una app, añade `--app <nombre>` a **todos** los comandos del script). Los diccionarios y `generated.ts` son de la app y el lock va en `.haui-deck/i18n/<app>/` de la raíz. Si el script se niega por rutas sin aprobar, indica `/deck-core-init approve` y detente. Según `$ARGUMENTS`:
    - `init` → pasos de **Init** (abajo) y detente.
-   - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
+   - vacío o `sync` → si `<src>/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
    - otro valor → muestra `[init | sync]` y detente.
 2. **Valida:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" check`. Si sale con error de config (no de estado), muestra los errores tal cual y **detente**: no generes nada.
-3. **Limpia sin preguntar:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" tidy` (borra los archivos de idiomas que ya no están en `locales`, deja como diccionario propio el nuevo idioma por defecto si venía generado y migra el lock global viejo y rehace `.haui-deck/i18n/`: un lock por ámbito y su `index.json`). Informa `deleted`, `promoted` y `migrated`.
+3. **Limpia sin preguntar:** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" tidy` (borra los archivos de idiomas que ya no están en `locales`, deja como diccionario propio el nuevo idioma por defecto si venía generado, migra el lock global viejo, rehace `.haui-deck/i18n/`: un lock por ámbito y su `index.json`, y también escribe `generated.ts`, los bundles y `proxy.ts` si su contenido cambió). Informa `deleted`, `promoted`, `migrated` y `written`.
 4. `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" status`. La fuente es siempre `defaultLocale` de `config.ts`. **Sin preguntar**, por cada ítem traduce las claves de `pending` y de `retranslate` (cambió el idioma por defecto, edición a mano, sin entrada en el lock o `invalid`: el idioma por defecto gana, incluso sobre una edición a mano):
    - Conserva cada `{valor}` y las mismas reglas (`=0`, `<=10`, `other`…); usa `retranslate[clave].value` como texto fuente.
-   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta **un solo** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts`, los bundles por idioma (`src/i18n/bundles/<idioma>.bundle.ts`, un archivo por idioma no principal que junta todos sus ámbitos) y el lock del ámbito.
+   - Arma `{ "<ámbito>": { "<idioma>": { clave: valor } } }` en un archivo temporal y ejecuta **un solo** `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" apply <archivo>`; `apply` también reescribe `generated.ts`, los bundles por idioma (`<src>/i18n/bundles/<idioma>.bundle.ts`, un archivo por idioma no principal que junta todos sus ámbitos) y el lock del ámbito.
    - Si `apply` devuelve errores, corrige y repite; no escribe nada hasta que todo sea válido.
 5. `removed` (claves que ya no existen en el idioma por defecto) lo borra `apply`. Un idioma nuevo en `locales` sale como `pending` en cada ámbito y `apply` crea su archivo.
 6. `apply` ya reescribe `generated.ts` y los bundles. Solo si `generated` no es `ok` y no hubo `apply` (un solo idioma, vista nueva), ejecuta el comando interno `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" generate`.
@@ -35,14 +35,14 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 ## Init
 
 1. Pregunta los idiomas y el idioma por defecto, salvo que el usuario ya los dio. El tipo de app lo detecta el script de su `package.json` (`next`, o `react` con `vite`). Solo si la app es **Next**, pregunta el modo: **cookie** (idioma por cookie y `Accept-Language`, páginas dinámicas) o **URL** (`/es`, `/en`: una dirección por idioma, páginas estáticas y SEO). No lo asumas. En React no preguntes el modo.
-2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--routing cookie|url]`. Si devuelve errores (idioma inexistente o repetido, tipo de app no detectado…), muéstralos, vuelve a preguntar y no escribas nada.
-3. Muestra `files` (`created` o `exists`) y `next` tal cual (en modo URL incluye los pasos para mover `app/*` a `app/[lang]/*`, `generateStaticParams` y `<html lang dir>`: los hace el usuario, `init` no mueve archivos): instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
+2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--routing cookie|url]`. Si devuelve errores (idioma inexistente o repetido, tipo de app no detectado…), muéstralos, vuelve a preguntar y no escribas nada. Si devuelve `conflicts` (ya hay `config.ts` con otro modo o idiomas de los pedidos), muéstralos tal cual: `init` no escribió nada; cambiar de modo o de idiomas es editar `config.ts` (y `/deck-front-i18n` sincroniza el resto), o borrarlo y repetir `init`.
+3. Muestra `files` (`created` o `exists`) y `next` tal cual (en modo URL incluye los pasos para mover `app/*` a `app/[lang]/*`, `generateStaticParams` y `<html lang dir>`: los hace el usuario, `init` no mueve archivos): instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*`, `@i18n-app/*` y el de cada carpeta con diccionarios (`@views/*`…). En modo cookie, `next` trae también cómo cablear `app/layout.tsx` (`loadI18n`, `<html lang dir>` e `<I18nProvider>`). Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
    `config.ts` ya trae `resolveTimeout: 1_500` (y `loadTimeout: 5_000` en React) explícitos: todos los tiempos del paquete, incluido `maxAge` de la cookie, van en **milisegundos**. `resolveTimeout` retrasa el primer pintado; ajústalo a tu backend.
 4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace
 
-- `init` no pisa archivos existentes ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`.
+- `init` no pisa archivos existentes ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`. Una app sin `src/` (create-turbo) usa su raíz; `proxy.ts` va donde Next lo carga (`src/proxy.ts` si existe `src/app`, si no `proxy.ts`) y `check` falla (`proxy: misplaced`) si está en otro sitio.
 - En modo URL `proxy.ts` repite los idiomas de `config.ts` (no puede importarlo): `sync` los mantiene iguales y `check` avisa si se desfasan.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.

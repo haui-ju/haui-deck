@@ -11,7 +11,9 @@ La skill no lleva archivos de librerías: los trae de GitHub al momento (solo `p
 
 ## Paquetes y `.npmrc`
 
-`plan` devuelve `npmrc.missing`: las líneas que `apply --install` agrega al `.npmrc` del proyecto (el registro del scope y `//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}`, que lee la variable y nunca guarda un token). Si `npmrc.tokenSet` es `false`, el usuario debe exportar `GITHUB_TOKEN` (permiso `read:packages`) antes de instalar; nunca pidas ni escribas el valor del token.
+`plan` devuelve `npmrc.missing`: las líneas que `apply --install` agrega al `.npmrc` del proyecto (el registro del scope y `//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}`, que lee la variable y nunca guarda un token). `tokenSet` es `true` si `GITHUB_TOKEN` existe o si el `.npmrc` del proyecto o `~/.npmrc` ya traen un `_authToken` de ese registro (solo se mira que exista; el valor no se lee ni se muestra); en ese caso `npmrc.missing` no incluye la línea `${GITHUB_TOKEN}` (con la variable sin definir, pnpm avisa en cada comando). Si es `false`, el usuario debe exportar `GITHUB_TOKEN` (permiso `read:packages`) antes de instalar; nunca pidas ni escribas el valor del token.
+
+Los `peerDependencies` no opcionales del paquete que la app no declara salen en `peers` del plan; `apply --install` los instala con la versión que declara el paquete (`--no-install` los deja en `pendingDependencies`).
 
 `--install` escribe esas líneas y ejecuta `pnpm add --save-exact @haui-ju/<lib>@<versión>` (o su equivalente en yarn, bun o npm).
 

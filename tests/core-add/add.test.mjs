@@ -23,8 +23,9 @@ const project = (files = {}) => {
   for (const [rel, body] of Object.entries(files)) write(root, rel, body);
   return root;
 };
+const EMPTY_HOME = tmp("add-home-");
 const run = (root, args, env = {}) =>
-  spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, DECK_ADD_DRY_RUN: "1", ...env }, encoding: "utf8" });
+  spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, DECK_ADD_DRY_RUN: "1", HOME: EMPTY_HOME, GITHUB_TOKEN: "", ...env }, encoding: "utf8" });
 const out = (result) => JSON.parse(result.stdout || result.stderr);
 
 function catalog(libs, deps = {}) {
@@ -313,6 +314,75 @@ test("si el repositorio no se puede traer, el error lo dice y sugiere --source l
   const result = run(project(), ["plan", "x", "--source", "file:///no/existe/repo", "--ref", "main"]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /No se pudo traer el catálogo de file:\/\/\/no\/existe\/repo@main.*--source <carpeta local>/);
+});
+
+const peerCatalog = () => {
+  const dir = pkgCatalog();
+  write(dir, "packages/p/package.json", JSON.stringify({
+    name: "@haui-ju/p",
+    version: "1.0.0",
+    publishConfig: { registry: "https://npm.pkg.github.com" },
+    peerDependencies: { axios: "1.23.0", react: "19.3.1", next: "16.5.3" },
+    peerDependenciesMeta: { next: { optional: true } },
+  }));
+  return dir;
+};
+
+test("los peerDependencies que faltan se listan en plan y se instalan con su versión; los declarados y los opcionales no", () => {
+  const root = project({ "package.json": JSON.stringify({ dependencies: { react: "19.3.1" } }), "pnpm-lock.yaml": "" });
+  const [lib] = out(run(root, ["plan", "p", "--source", peerCatalog()])).libs;
+  assert.deepEqual(lib.peers, { axios: "1.23.0" });
+  const [applied] = out(run(root, ["apply", "p", "--install", "--source", peerCatalog()])).libs;
+  assert.deepEqual(applied.installed, ["pnpm add --save-exact @haui-ju/p@1.0.0", "pnpm add axios@1.23.0"]);
+  const pending = out(run(root, ["apply", "p", "--no-install", "--source", peerCatalog()])).libs[0].pendingDependencies;
+  assert.deepEqual(pending, { "@haui-ju/p": "1.0.0", axios: "1.23.0" });
+});
+
+test("un apply sin decisión se niega si solo faltan peers", () => {
+  const root = project({ "package.json": JSON.stringify({ dependencies: { "@haui-ju/p": "1.0.0", react: "19.3.1" } }) });
+  const refused = run(root, ["apply", "p", "--source", peerCatalog()]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /--install/);
+});
+
+const SECRET = "ghp_valor_secreto_de_prueba";
+const homeWith = (text) => {
+  const home = tmp("add-home-");
+  write(home, ".npmrc", text);
+  return home;
+};
+
+test("un _authToken ya configurado en el .npmrc del proyecto o en ~/.npmrc cuenta como token y no se escribe la línea ${GITHUB_TOKEN}", () => {
+  const line = `//npm.pkg.github.com/:_authToken=${SECRET}\n`;
+  const fromHome = out(run(project(), ["plan", "p", "--source", pkgCatalog()], { HOME: homeWith(line) }));
+  assert.equal(fromHome.libs[0].npmrc.tokenSet, true);
+  assert.deepEqual(fromHome.libs[0].npmrc.missing, ["@haui-ju:registry=https://npm.pkg.github.com"]);
+  assert.ok(!fromHome.libs[0].notes.join(" ").includes("Falta GITHUB_TOKEN"));
+  const fromProject = out(run(project({ ".npmrc": line }), ["plan", "p", "--source", pkgCatalog()]));
+  assert.equal(fromProject.libs[0].npmrc.tokenSet, true);
+  const root = project();
+  const result = run(root, ["apply", "p", "--install", "--source", pkgCatalog()], { HOME: homeWith(line) });
+  assert.ok(!read(root, ".npmrc").includes("_authToken"));
+  assert.ok(!result.stdout.includes(SECRET) && !result.stderr.includes(SECRET));
+});
+
+test("una línea _authToken con ${GITHUB_TOKEN} sin la variable definida no cuenta como token", () => {
+  const root = project({ ".npmrc": "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}\n" });
+  const [lib] = out(run(root, ["plan", "p", "--source", pkgCatalog()])).libs;
+  assert.equal(lib.npmrc.tokenSet, false);
+  assert.match(lib.notes.join(" "), /GITHUB_TOKEN/);
+  const withVar = out(run(root, ["plan", "p", "--source", pkgCatalog()], { GITHUB_TOKEN: SECRET })).libs[0];
+  assert.equal(withVar.npmrc.tokenSet, true);
+});
+
+test("una paths.lib absoluta o con .. se rechaza y no se escribe fuera del proyecto", () => {
+  for (const bad of ["../../etc", "/etc"]) {
+    const root = project({ ".haui-deck/config.yaml": configYaml({}, { lib: bad }) });
+    const result = run(root, ["plan", "api", "--source", FIXTURE]);
+    assert.equal(result.status, 1, bad);
+    assert.match(result.stderr, /paths\.lib/);
+    assert.ok(!fs.existsSync(path.join(root, "..", "etc")));
+  }
 });
 
 if (!process.exitCode) console.log("\nAll tests passed");

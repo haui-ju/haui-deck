@@ -5,7 +5,7 @@
  * registrado) se omite salvo --force.
  *
  * En un Turborepo (`workspace` en .haui-deck/config.yaml) los `paths:` de cada regla se reescriben: `src/**` pasa a
- * `<app>/src/**` por cada app de `workspace.apps` más `<packages.core>/src/**`, y `src/core/**` a `<packages.core>/src/**`.
+ * `<app>/src/**` (o `<app>/**` si la app no usa `src/`) por cada app de `workspace.apps` más `<packages.core>/src/**`, y `src/core/**` a `<packages.core>/src/**`.
  * Las reglas son de la raíz del proyecto, no de una app: se instalan en `<raíz>/.claude/rules/`.
  *
  * Usage: node apply-rules.mjs [projectRoot] [--force]
@@ -14,7 +14,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { MissingPathError, readConfig, requirePath } from "./haui-config.mjs";
+import { MissingPathError, appSrc, readConfig, requirePath, resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const SOURCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -43,12 +45,14 @@ export function scopeRule(root, text) {
   const apps = readConfig(root).workspace?.apps;
   const match = text.match(FRONTMATTER);
   if (!apps || !match) return text;
-  const core = path.relative(path.resolve(root), requirePath(root, "core")).split(path.sep).join("/");
-  const dirs = Object.values(apps);
+  const absRoot = path.resolve(root);
+  const coreAbs = requirePath(root, "core");
+  const core = path.posix.join(path.relative(absRoot, coreAbs).split(path.sep).join("/"), appSrc(coreAbs));
+  const dirs = Object.values(apps).map((dir) => path.posix.join(dir, appSrc(path.resolve(absRoot, dir))));
   const globs = [];
   for (const [, entry] of match[1].matchAll(/^ {2}- '(.*)'$/gm)) {
-    if (entry.startsWith("src/core/")) globs.push(`${core}/src/${entry.slice("src/core/".length)}`);
-    else if (entry.startsWith("src/")) globs.push(...dirs.map((dir) => `${dir}/${entry}`), `${core}/src/${entry.slice("src/".length)}`);
+    if (entry.startsWith("src/core/")) globs.push(path.posix.join(core, entry.slice("src/core/".length)));
+    else if (entry.startsWith("src/")) globs.push(...dirs.map((dir) => path.posix.join(dir, entry.slice("src/".length))), path.posix.join(core, entry.slice("src/".length)));
   }
   const lines = [...new Set(globs)].map((glob) => `  - '${glob}'\n`).join("");
   return `---\npaths:\n${lines}---\n${text.slice(match[0].length)}`;
@@ -99,21 +103,6 @@ export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {})
 
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return { root: absRoot, targetDir, results };
-}
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 const isMain =

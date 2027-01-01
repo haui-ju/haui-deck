@@ -13,6 +13,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolveRoot } from "./haui-config.mjs";
+
+export { resolveRoot };
 
 const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets");
 const hookFile = (name) => `"$CLAUDE_PROJECT_DIR/.claude/hooks/haui-${name}.mjs"`;
@@ -103,21 +106,6 @@ export function installReading(root, { force = false } = {}) {
   }
   if (added || migrated) fs.writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
   return { rules, hooks, settingsHooksAdded: added, settingsHooksMigrated: migrated };
-}
-
-function findUp(start, marker) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, marker))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-export function resolveRoot(start = process.cwd()) {
-  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
-  return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
 const isMain =
