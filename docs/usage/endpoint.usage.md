@@ -127,7 +127,7 @@ Una sola skill, `/deck-front-endpoint <subcomando>`; sin subcomando, o con uno d
 
 | Paso | Subcomando | Argumentos | Qué hace |
 | --- | --- | --- | --- |
-| 1 | `init` | `[hook] \| [enlace…] \| [alias enlace]…` | Registra los servicios (`services:` y `core:` en `config.yaml`) con alias y spec OpenAPI; `hook` instala el que refresca `queries.yml` |
+| 1 | `init` | `[hook] \| [enlace…] \| [alias enlace]…` | Registra los servicios (`services:` en `config.yaml`) con alias y spec OpenAPI; `hook` instala el que refresca `queries.yml` |
 | 2 | `doc` | `<servicio> <path> [path …] [--url <spec>]` | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` (el contrato) |
 | 3 | `core` | `<servicio> <ruta> [método] \| <ruta del doc .md>` | Doc de un endpoint → `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` |
 | — | `index` | `[find <texto> \| pending \| uncovered \| check]` | Traza core ↔ docs ↔ vistas (`queries.yml`); no genera código |
@@ -194,10 +194,9 @@ Responde "sí" para guardarlos, o dime qué alias cambiar.
 
 Si dice sí, se guardan tal cual. Si cambia alguno, se muestra la tabla otra vez.
 
-**5. Resultado.** Escribe `services:` y `core:` en `.haui-deck/config.yaml` (la skill es la dueña; `/deck-core-init` no lo toca):
+**5. Resultado.** Escribe `services:` en `.haui-deck/config.yaml` (la skill es la dueña; `/deck-core-init` no lo toca):
 
 ```yaml
-core: src/core
 services:
   agne:
     spec: https://api.agne.com/openapi.json
@@ -209,7 +208,7 @@ services:
 
 Se guarda la URL **del spec** que encontró, no la de la página, para que `endpoint-doc` no tenga que buscarla otra vez.
 
-`core:` es dónde vive el core. La skill lo detecta: si hay `pnpm-workspace.yaml` es un monorepo y pregunta la ruta (`packages/common/src/core`); si no, usa `src/core`. Las rutas de los `queries.yml` son desde la raíz del repo.
+El core es `paths.core` (lo escribe `/deck-core-init`; `init` solo lo lee y elimina el `core:` de raíz de un config antiguo). En un monorepo (`pnpm-workspace.yaml`) defines `paths.core` a mano (`packages/common/src/core`) antes de `init`. Las rutas de los `queries.yml` son desde la raíz del repo.
 
 | Caso | Qué hace |
 | --- | --- |

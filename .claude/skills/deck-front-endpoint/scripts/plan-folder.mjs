@@ -129,7 +129,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
   const root = process.cwd();
   const config = readConfig(root);
-  const coreDir = args.core ?? config.core ?? config.paths?.core ?? "src/core";
+  const coreDir = args.core ?? config.paths?.core ?? config.core ?? "src/core";
   if (!args.service || !args.method || !args.endpoint) {
     console.error("uso: plan-folder.mjs --service <alias> --method <GET|…> --endpoint '/v2/…' [--returns array|object|file|arrow|…] [--core src/core]");
     process.exit(2);

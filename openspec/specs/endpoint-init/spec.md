@@ -7,11 +7,15 @@ Cómo `/deck-front-endpoint init` registra los servicios del backend en `.haui-d
 ## Requirements
 
 ### Requirement: Registrar servicios
-La skill SHALL escribir `services.<alias>.spec` y `core:` en `.haui-deck/config.yaml` conservando las demás claves, solo después de mostrar la tabla de confirmación y con `--write`.
+La skill SHALL escribir `services.<alias>.spec` en `.haui-deck/config.yaml` conservando las demás claves, solo después de mostrar la tabla de confirmación y con `--write`. La carpeta del core MUST ser `paths.core` (con respaldo de lectura al `core:` de raíz de un config antiguo) y la skill MUST NOT escribir `core:` en la raíz; si el config trae ese `core:`, SHALL eliminarlo al escribir e informarlo en `removed`. Exige `paths.approved: true`.
 
 #### Scenario: Dos enlaces
 - **WHEN** se ejecuta con `https://api.acme.com/billing/docs` y `https://api.agne.com/docs` y el usuario confirma
-- **THEN** `.haui-deck/config.yaml` tiene `services.billing.spec` y `services.agne.spec` y `core: src/core`
+- **THEN** `.haui-deck/config.yaml` tiene `services.billing.spec` y `services.agne.spec`, conserva `paths.core` y no tiene `core:` en la raíz
+
+#### Scenario: Config antiguo con core de raíz
+- **WHEN** el config tiene `core: src/core` en la raíz y se escribe
+- **THEN** `core:` de raíz desaparece y el resultado trae `removed: ['core']`
 
 ### Requirement: Alias
 La skill SHALL proponer el alias con el último segmento del path antes de `docs` o del archivo y, si no lo hay, con el host sin `api.` ni `www.`; un alias dado por el usuario MUST respetarse y un alias repetido sin alias dado MUST recibir un sufijo numérico.
@@ -35,11 +39,11 @@ La skill MUST NOT guardar un enlace cuyo query tenga `key`, `token`, `apikey`, `
 - **THEN** la fila queda `secret` y no se escribe
 
 ### Requirement: Core en un monorepo
-Con `pnpm-workspace.yaml` en la raíz, la skill SHALL negarse a escribir sin `--core <ruta>`.
+Sin `paths.core` (ni `core:` antiguo) la skill SHALL negarse a escribir e indicar que el usuario defina `paths.core` a mano; ya no acepta `--core`.
 
 #### Scenario: Monorepo
-- **WHEN** hay `pnpm-workspace.yaml` y no se pasa `--core`
-- **THEN** sale con error que pide la ruta del core
+- **WHEN** hay `pnpm-workspace.yaml` y el config no define `paths.core`
+- **THEN** `--write` sale con error que pide definir `paths.core`
 
 ### Requirement: Hook de refresco
 El subcomando `init hook` de `deck-front-endpoint` SHALL instalar el hook `haui-refresh-index.mjs` y registrarlo en `.claude/settings.json` con el comando protegido, de forma idempotente, migrando el comando antiguo si existe; SHALL avisar si `deck-front-endpoint-index` no está instalada.

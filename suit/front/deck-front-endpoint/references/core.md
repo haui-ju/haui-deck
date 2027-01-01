@@ -3,7 +3,7 @@
 El `.md` del endpoint es el contrato: no se inventan campos que no estén ahí. La carpeta y la acción las decide un script, no tú.
 
 1. Resuelve el doc: lo que sigue a `core` es `servicio ruta` (o la ruta del `.md` en `docs/endpoints/<servicio>/…`). Si no existe, responde `Ejecuta /deck-front-endpoint doc` y para.
-2. Lee `.haui-deck/config.yaml` (`core`, `services`, `paths.endpointDocs`); si las rutas no están aprobadas (`paths.approved`), detente y pide `/deck-core-init`. Lee el doc completo: método, path, content-type de la respuesta, tablas `## Output` (lo que enviamos) e `## Input` (lo que recibimos).
+2. Lee `.haui-deck/config.yaml` (`paths.core`, `services`, `paths.endpointDocs`); si las rutas no están aprobadas (`paths.approved`), detente y pide `/deck-core-init`. Lee el doc completo: método, path, content-type de la respuesta, tablas `## Output` (lo que enviamos) e `## Input` (lo que recibimos).
 3. Decide la forma de la respuesta: `array` o `object` para JSON; para un GET de archivo o datos, el formato (`file`, `arrow`, `parquet`, `gzip`, `ndjson`, `text`, `html`, `xml`, `stream`). Si la respuesta es una envoltura con `data`, `items`, `results` o `rows` que contiene un arreglo, es `array`.
 4. Corre el script con ese dato:
 

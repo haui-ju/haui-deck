@@ -18,9 +18,9 @@ node "${CLAUDE_SKILL_DIR}/scripts/init-services.mjs" <argumentos>
 | `error` | No responde, no es OpenAPI o es 2.0: no se guarda; sigue con los demás |
 | `secret` | El enlace lleva una clave o token: no se guarda en el YAML (se versiona) |
 
-4. Si `monorepo` es `true` y no hay `core`, pregunta dónde vive el core (`packages/common/src/core`); si no, es `src/core`.
+4. El core es `paths.core` (lo escribe `/deck-core-init`; un `core:` de raíz de un config antiguo se usa como respaldo). Si `core` es `null` (típico en un monorepo), dile al usuario que defina `paths.core` a mano (por ejemplo `packages/common/src/core`) y `paths.approved: true` antes de escribir; `init` no lo escribe.
 5. Pregunta «¿Los alias son correctos? Responde sí o dime cuál cambiar». Si cambia alguno, vuelve al paso 2 con el alias dado.
-6. Con el sí, repite el comando con `--write` (y `--core <ruta>` si aplica, `--overwrite` si lo aceptó) y responde con los alias escritos (`written`).
+6. Con el sí, repite el comando con `--write` (y `--overwrite` si lo aceptó) y responde con los alias escritos (`written`). Si `removed` trae `core`, avisa que se eliminó el `core:` de raíz duplicado (ya vale `paths.core`). Si `--write` falla por rutas sin aprobar o sin `paths.core`, muestra el error tal cual.
 
 Guarda la URL **del spec** que encontró, no la de la página. `doc` la usa desde `services:`.
 
@@ -35,4 +35,4 @@ Copia `assets/hooks/refresh-index.mjs` a `.claude/hooks/haui-refresh-index.mjs` 
 ## No hace
 
 - No genera docs ni código (`doc`, `core`).
-- No toca `paths` ni otras claves de `config.yaml`.
+- No toca `paths` ni otras claves de `config.yaml`; solo elimina el `core:` de raíz antiguo.

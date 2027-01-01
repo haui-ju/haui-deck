@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { configPath, readConfig, stringifyYaml } from "./haui-config.mjs";
+import { configPath, readConfig, requireApprovedPaths, stringifyYaml } from "./haui-config.mjs";
 
 const SECRET = /^(key|token|apikey|api_key|access_token|secret|password|auth)$/i;
 const CANDIDATES = ["/openapi.json", "/api-json", "/swagger.json", "/v3/api-docs"];
@@ -81,9 +81,10 @@ export async function findSpec(link) {
   throw new Error("no se encontró un spec OpenAPI");
 }
 
+/** Carpeta del core: `paths.core`, con respaldo al `core:` de raíz de un config antiguo. `monorepo` avisa de `pnpm-workspace.yaml`. */
 export function detectCore(root) {
-  if (fs.existsSync(path.join(root, "pnpm-workspace.yaml"))) return { monorepo: true, core: null };
-  return { monorepo: false, core: "src/core" };
+  const config = readConfig(root);
+  return { monorepo: fs.existsSync(path.join(root, "pnpm-workspace.yaml")), core: config.paths?.core ?? config.core ?? null };
 }
 
 /** Prepara las filas de la tabla de confirmación; no escribe. */
@@ -121,8 +122,9 @@ export async function plan({ root, pairs, find = findSpec }) {
   return { rows, core: detectCore(root) };
 }
 
-/** Escribe `services:` y `core:` conservando el resto del config. Un alias en conflicto solo se pisa con `overwrite`. */
-export function write({ root, rows, core, overwrite = false }) {
+/** Escribe `services:` conservando el resto del config y elimina el `core:` de raíz (duplicado de `paths.core`). Un alias en conflicto solo se pisa con `overwrite`. */
+export function write({ root, rows, overwrite = false }) {
+  const paths = requireApprovedPaths(root);
   const config = readConfig(root);
   const services = { ...(config.services ?? {}) };
   const saved = [];
@@ -132,27 +134,30 @@ export function write({ root, rows, core, overwrite = false }) {
       saved.push(row.alias);
     }
   }
-  const next = { ...config, services };
-  if (core && !config.core) next.core = core;
+  const { core: legacyCore, ...rest } = config;
+  const removed = "core" in config ? ["core"] : [];
   fs.mkdirSync(path.dirname(configPath(root)), { recursive: true });
-  fs.writeFileSync(configPath(root), stringifyYaml(next));
-  return saved;
+  fs.writeFileSync(configPath(root), stringifyYaml({ ...rest, services }));
+  return { saved, removed, core: paths.core };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flags = { write: argv.includes("--write"), overwrite: argv.includes("--overwrite") };
-  const coreAt = argv.indexOf("--core");
-  const coreArg = coreAt === -1 ? undefined : argv[coreAt + 1];
-  const tokens = argv.filter((a, i) => !a.startsWith("--") && (coreAt === -1 || i !== coreAt + 1));
+  const tokens = argv.filter((a) => !a.startsWith("--"));
   const root = process.cwd();
   const pairs = parseTokens(tokens);
   const { rows, core } = await plan({ root, pairs });
-  const chosenCore = coreArg ?? core.core;
-  if (flags.write && !chosenCore) {
-    console.error(JSON.stringify({ error: "monorepo: indica dónde vive el core con --core <ruta> (por ejemplo packages/common/src/core)", rows }, null, 2));
-    process.exit(1);
+  if (flags.write) {
+    try {
+      const { saved, removed } = write({ root, rows, overwrite: flags.overwrite });
+      console.log(JSON.stringify({ rows, core: core.core, monorepo: core.monorepo, written: saved, removed }, null, 2));
+    } catch (error) {
+      const hint = core.monorepo && !core.core ? " En un monorepo define `paths.core` a mano (por ejemplo packages/common/src/core) y vuelve a ejecutar." : "";
+      console.error(JSON.stringify({ error: error.message + hint, rows }, null, 2));
+      process.exit(1);
+    }
+  } else {
+    console.log(JSON.stringify({ rows, core: core.core, monorepo: core.monorepo, written: [], removed: [] }, null, 2));
   }
-  const saved = flags.write ? write({ root, rows, core: chosenCore, overwrite: flags.overwrite }) : [];
-  console.log(JSON.stringify({ rows, core: chosenCore ?? null, monorepo: core.monorepo, written: saved }, null, 2));
 }

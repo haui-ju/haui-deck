@@ -10,7 +10,7 @@ Lo que ya existe: la regla `core.md`, `state-and-data.md`, las skills `deck-fron
 
 ```
 docs/endpoints/config/v2/company/{companyId}/plants/plants.get.md   contrato (lo genera /deck-front-endpoint doc)
-.haui-deck/config.yaml                                       core: dónde vive el core · services: spec de cada servicio (lo escribe /deck-front-endpoint init)
+.haui-deck/config.yaml                                       paths.core: dónde vive el core · services: spec de cada servicio (lo escribe /deck-front-endpoint init)
 
 src/
   main.tsx                                   QueryProvider
@@ -918,17 +918,15 @@ Otras formas que caben en el mismo punto: leer `config._next.cookies` si cada ll
 
 ## 8. El core en un monorepo
 
-La skill `/deck-front-endpoint init` declara dónde vive el core en `config.yaml`, junto con los servicios (si hay `pnpm-workspace.yaml` pregunta la ruta; si no, usa `src/core`):
+La skill `/deck-front-endpoint init` registra los servicios en `config.yaml`; el core es `paths.core` (en un monorepo lo defines a mano):
 
 ```yaml
-# app sola
-core: src/core
+# app sola (paths.core: src/core)
 services:
   rupert:
     spec: https://test-api-config.rupertx.ai/openapi.json
 
-# monorepo (como Rupert)
-core: packages/common/src/core
+# monorepo (como Rupert; paths.core: packages/common/src/core)
 services:
   rupert:
     spec: https://test-api-config.rupertx.ai/openapi.json
@@ -1034,7 +1032,7 @@ core/
 | Pieza | Dónde | Qué es |
 | --- | --- | --- |
 | `core.md`, `state-and-data.md`, `code-quality.md`, `architecture.md` | `deck-front-rules` | Estándares que lee el agente |
-| `/deck-front-endpoint init` | skill + hook | Registra `services:` y `core:` en `config.yaml`; `hook` instala el que refresca `queries.yml` |
+| `/deck-front-endpoint init` | skill + hook | Registra `services:` en `config.yaml`; `hook` instala el que refresca `queries.yml` |
 | `/deck-front-endpoint doc` | skill | Genera el contrato desde el spec OpenAPI |
 | `/deck-front-endpoint core` | skill | Crea la carpeta de un endpoint desde su contrato (pregunta solo en los choques) |
 | `/deck-front-endpoint index` | skill | Escribe los `queries.yml` y consulta la traza (`endpoint-find`) |
@@ -1060,7 +1058,7 @@ Agrupado por tema; el número es solo una referencia.
 | 4 | Spec OpenAPI en JSON o YAML; Scalar y Swagger UI por su URL; Swagger 2.0 rechazado | Propuesto |
 | 5 | Familia `deck-front-endpoint {init,doc,core}` (antes `core-make`) e `index` automático | Decidido |
 | 6 | `services:` en `config.yaml` con formato anidado (`alias: { spec }`), escrito por `endpoint-init` | Decidido |
-| 7 | `config.yaml` declara `core:`; `init` lo detecta (`pnpm-workspace.yaml` → pregunta; si no, `src/core`); las rutas de `queries.yml` son desde la raíz del repo | Decidido |
+| 7 | el core es `paths.core` (F4.44); `init` solo lo lee; las rutas de `queries.yml` son desde la raíz del repo | Decidido |
 | 8 | Ruta de los docs: `docs/endpoints/<servicio>/<versión>/<path sin versión>/<último>.<método>.md` | Decidido |
 | 9 | El contrato y las skills de endpoint viven en `endpoint.usage.md`, no en este doc | Decidido |
 | 10 | Un enum numérico toma los nombres de `x-enum-varnames`; si el contrato no los trae, la skill los pregunta | Propuesto |

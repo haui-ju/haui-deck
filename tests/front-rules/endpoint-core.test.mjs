@@ -103,9 +103,11 @@ await test("init: el alias pierde los acentos y el CLI respeta el primer argumen
   assert.equal(JSON.parse(run.stdout).rows[0].alias, "tienda");
 });
 
-await test("init: escribe services y core, conserva el resto y no pisa un alias sin overwrite", async () => {
+const PATHS = "paths:\n  approved: true\n  src: src\n  core: src/core\n  lib: src/lib\n  hooks: src/hooks\n  components: src/components\n  views: src/views\n  store: src/store\n  endpointDocs: docs/endpoints\n";
+
+await test("init: escribe services sin core, conserva el resto y no pisa un alias sin overwrite", async () => {
   const root = tmp();
-  put(root, ".haui-deck/config.yaml", "version: 1\ndesign: x\nservices:\n  agne:\n    spec: https://old.com/openapi.json\n");
+  put(root, ".haui-deck/config.yaml", `version: 1\ndesign: x\n${PATHS}services:\n  agne:\n    spec: https://old.com/openapi.json\n`);
   const find = async (link) => ({ spec: link, title: "T", openapi: "3.1.0" });
   const { rows, core } = await init.plan({
     root,
@@ -114,19 +116,40 @@ await test("init: escribe services y core, conserva el resto y no pisa un alias 
   });
   assert.deepEqual(rows.map((r) => r.status), ["conflict", "new", "secret"]);
   assert.equal(core.core, "src/core");
-  const saved = init.write({ root, rows, core: core.core });
+  const { saved, removed } = init.write({ root, rows });
   assert.deepEqual(saved, ["billing"]);
+  assert.deepEqual(removed, []);
   const text = fs.readFileSync(path.join(root, ".haui-deck/config.yaml"), "utf8");
   assert.match(text, /design: x/);
-  assert.match(text, /core: src\/core/);
+  assert.doesNotMatch(text, /^core:/m);
+  assert.match(text, /  core: src\/core/);
   assert.match(text, /agne:\n {4}spec: https:\/\/old\.com/);
   assert.match(text, /billing:\n {4}spec: https:\/\/api\.acme\.com\/billing\/docs/);
 });
 
-await test("init: monorepo exige la ruta del core", async () => {
+await test("init: un config antiguo con core: de raiz se migra", async () => {
+  const root = tmp();
+  put(root, ".haui-deck/config.yaml", `version: 1\n${PATHS}core: src/core\n`);
+  const rows = [{ alias: "tienda", spec: "https://a.com/openapi.json", status: "new" }];
+  const { removed } = init.write({ root, rows });
+  assert.deepEqual(removed, ["core"]);
+  const text = fs.readFileSync(path.join(root, ".haui-deck/config.yaml"), "utf8");
+  assert.doesNotMatch(text, /^core:/m);
+  assert.match(text, /tienda:/);
+  put(root, ".haui-deck/config.yaml", "version: 1\ncore: apps/x/core\n");
+  assert.equal(init.detectCore(root).core, "apps/x/core");
+});
+
+await test("init: monorepo sin paths.core no escribe y lo dice", async () => {
   const root = tmp();
   put(root, "pnpm-workspace.yaml", "packages:\n  - apps/*\n");
+  put(root, ".haui-deck/config.yaml", "version: 1\n");
   assert.deepEqual(init.detectCore(root), { monorepo: true, core: null });
+  const spec = path.join(root, "spec.json");
+  fs.writeFileSync(spec, JSON.stringify({ openapi: "3.0.0", info: { title: "T" }, paths: {} }));
+  const run = spawnSync("node", [path.resolve(here, "../../suit/front/deck-front-endpoint/scripts/init-services.mjs"), "tienda", spec, "--write"], { cwd: root, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(JSON.parse(run.stderr).error, /paths\.core/);
 });
 
 const vd = await import(pathToFileURL(path.resolve(here, "../../suit/front/deck-front-view-dictionary/scripts/view-dictionary.mjs")).href);

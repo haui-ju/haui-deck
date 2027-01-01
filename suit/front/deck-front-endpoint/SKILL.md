@@ -25,7 +25,7 @@ El orden normal es `init` → `doc` → `core`; `index` consulta y regenera la t
 
 | Subcomando | Referencia | Qué hace |
 | --- | --- | --- |
-| `init` | [references/init.md](references/init.md) | Registra `services:` y `core:` en `config.yaml`; `init hook` instala el hook de `queries.yml` |
+| `init` | [references/init.md](references/init.md) | Registra `services:` en `config.yaml` (la carpeta del core es `paths.core`); `init hook` instala el hook de `queries.yml` |
 | `doc` | [references/doc.md](references/doc.md) | OpenAPI → `docs/endpoints/<servicio>/<versión>/…md` (el contrato) |
 | `core` | [references/core.md](references/core.md) | Doc de un endpoint → `core/<servicio>/<raíz>/<versión>/…/<acción>.<método>/` |
 | `index` | [references/index.md](references/index.md) | Traza core ↔ docs ↔ vistas (`queries.yml`) y consultas |
