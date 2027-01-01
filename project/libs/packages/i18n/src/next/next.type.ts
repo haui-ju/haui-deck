@@ -13,6 +13,7 @@ export interface LoadedI18n {
   defaultLocale: Locale;
   dictionary: Dictionary;
   cookie: CookieSpec;
+  dev?: boolean;
   save?: Save;
   resolve?: ResolveAction;
   origin?: Origin;
@@ -36,11 +37,11 @@ type CookieOptions = {
   /**
    * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos); número finito mayor que 0.
    *
-   * @default 31_536_000_000 (un año)
+   * @default 604_800_000 (7 días)
    */
   maxAge?: number;
   /**
-   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'` (`SameSite=None; Secure`, necesario para que el idioma se guarde dentro de un iframe de otro sitio; solo en https y en `localhost`).
+   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'` (`SameSite=None; Secure`, necesario para que el idioma se guarde dentro de un iframe de otro sitio; solo en https y en `localhost`; con `dev: true` se escribe `SameSite=Lax` sin `Secure`).
    *
    * @default 'lax'
    */

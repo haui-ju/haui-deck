@@ -9,9 +9,9 @@ export const DEFAULT_RESOLVE_TIMEOUT = 500;
 export const DEFAULT_LOAD_TIMEOUT = 5_000;
 
 /**
- * Duración de la cookie de `persist` en milisegundos (un año). Solo se convierte a segundos al escribir `max-age`.
+ * Duración de la cookie de `persist` en milisegundos (7 días). Solo se convierte a segundos al escribir `max-age`.
  */
-export const DEFAULT_MAX_AGE = 31_536_000_000;
+export const DEFAULT_MAX_AGE = 604_800_000;
 
 /**
  * Nombre con el que se guarda el idioma en la cookie o el storage de `persist`.

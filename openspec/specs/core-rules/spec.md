@@ -29,7 +29,7 @@ La skill `deck-core-rules` SHALL copiar `assets/rules/architecture-base.md` a `.
 - **THEN** no aparecen
 
 ### Requirement: Regla común en Turborepo
-En un Turborepo, `deck-core-rules` SHALL reescribir los `paths:` de `architecture-base.md` con el prefijo de cada app de `workspace.apps` y de `packages.core`, según la carpeta de código real de cada una (`<app>/src/**` si la app usa `src/` y `<app>/**` si no), con el mismo manifiesto de hashes; sin `packages.core` SHALL imprimir `{ missing, suggestion }` sin escribir nada.
+En un Turborepo, `deck-core-rules` SHALL reescribir los `paths:` de `architecture-base.md` con el prefijo de cada app de `workspace.apps` y de `packages.core`, bajo `src/` de cada una (`<app>/src/**`; una app con `app/` en su raíz y sin `src/` se rechaza con el paso a seguir), con el mismo manifiesto de hashes; sin `packages.core` SHALL imprimir `{ missing, suggestion }` sin escribir nada.
 
 #### Scenario: Globs de Turborepo
 - **WHEN** hay las apps `web` y `admin` con `src/` y `packages.core` es `packages/core`
@@ -37,7 +37,7 @@ En un Turborepo, `deck-core-rules` SHALL reescribir los `paths:` de `architectur
 
 #### Scenario: App sin src
 - **WHEN** `apps/web` tiene `app/` en su raíz y no `src/`
-- **THEN** declara `apps/web/**/*.{ts,tsx}` y ningún glob `apps/web/src/**`
+- **THEN** el comando falla con un mensaje que explica mover `app/` a `src/app/` y ajustar los alias del `tsconfig`, y no escribe nada
 
 #### Scenario: App normal
 - **WHEN** el config no tiene `workspace`

@@ -31,12 +31,13 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
   const { locale, locales, defaultLocale, dictionary, cookie, save, routing } = i18n;
   const { resolve, origin } = i18n;
   const { name, maxAge, sameSite } = cookie;
+  const dev = Boolean(i18n.dev);
   const interval = i18n.revalidate && i18n.revalidate.minInterval;
 
   const [sync] = useState(
     () =>
       new NextSync({
-        persistence: createPersist({ type: 'cookie', name, maxAge, sameSite }),
+        persistence: createPersist({ type: 'cookie', name, maxAge, sameSite }, dev),
         locales,
       })
   );
@@ -57,6 +58,7 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
         defaultLocale,
         dictionary,
         cookie,
+        dev,
         save,
         pending: sync.pending,
         onError,
@@ -72,6 +74,7 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
       defaultLocale,
       dictionary,
       cookie,
+      dev,
       save,
       sync,
       onError,
@@ -86,9 +89,9 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
   });
 
   useEffect(() => {
-    const persistence = createPersist({ type: 'cookie', name, maxAge, sameSite });
+    const persistence = createPersist({ type: 'cookie', name, maxAge, sameSite }, dev);
     if (persistence.read() !== locale) persistence.write(locale);
-  }, [locale, name, maxAge, sameSite]);
+  }, [locale, name, maxAge, sameSite, dev]);
 
   useEffect(
     () => sync.start({ cookieName: name, resolve, origin, interval, routing }),

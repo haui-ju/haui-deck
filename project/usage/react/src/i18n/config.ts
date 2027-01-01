@@ -8,6 +8,7 @@ export const i18n = createI18n({
   defaultLocale: 'es',
   loaders,
   resolve: resolveLocale,
+  dev: true,
   persist: { storage: { type: 'cookie', sameSite: 'none' }, save: saveLocale },
   detect: false,
   htmlLang: true,

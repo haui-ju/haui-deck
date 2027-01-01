@@ -9,5 +9,6 @@ export const i18nConfig = {
   loaders,
   resolve: resolveLocale,
   revalidate: false,
-  persist: { storage: { type: 'cookie', maxAge: 120_000, sameSite: 'none' }, save: saveLocale },
+  dev: true,
+  persist: { storage: { type: 'cookie', sameSite: 'none' }, save: saveLocale },
 } as const satisfies NextConfig;

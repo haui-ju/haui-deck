@@ -39,6 +39,7 @@ export const createNextInstance = (options: Options): NextInstance => {
     defaultLocale,
     dictionary,
     cookie,
+    dev,
     save,
     pending,
     refresh,
@@ -48,13 +49,16 @@ export const createNextInstance = (options: Options): NextInstance => {
     onError,
     onMissingKey,
   } = options;
-  const missing = new MissingKey(onMissingKey);
-  const persistence = createPersist({
-    type: 'cookie',
-    name: cookie.name,
-    maxAge: cookie.maxAge,
-    sameSite: cookie.sameSite,
-  });
+  const missing = new MissingKey(onMissingKey, dev);
+  const persistence = createPersist(
+    {
+      type: 'cookie',
+      name: cookie.name,
+      maxAge: cookie.maxAge,
+      sameSite: cookie.sameSite,
+    },
+    dev
+  );
 
   const persisted = async (next: string): Promise<boolean> => {
     if (!save) return true;

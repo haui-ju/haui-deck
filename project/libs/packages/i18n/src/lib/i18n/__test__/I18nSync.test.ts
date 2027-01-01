@@ -475,4 +475,16 @@ describe('cookie sameSite', () => {
     expect(writes.filter(write => write.includes('SameSite=None; Secure'))).toHaveLength(2);
     expect(writes.some(write => write.startsWith('locale-pending=en;'))).toBe(true);
   });
+
+  it('con dev true escribe SameSite=Lax sin Secure', async () => {
+    const writes: string[] = [];
+    vi.spyOn(document, 'cookie', 'set').mockImplementation(value => {
+      writes.push(value);
+    });
+    const i18n = make({ persist: { storage: { type: 'cookie', sameSite: 'none' } }, dev: true });
+    await settle(i18n);
+    await i18n.setLocale('en');
+    expect(writes.some(write => write.includes('SameSite=Lax'))).toBe(true);
+    expect(writes.some(write => write.includes('Secure'))).toBe(false);
+  });
 });

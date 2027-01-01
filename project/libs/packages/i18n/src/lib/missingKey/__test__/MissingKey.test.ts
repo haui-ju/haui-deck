@@ -3,21 +3,19 @@ import { MissingKey } from '../index';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 describe('MissingKey', () => {
-  it('en desarrollo avisa con console.warn una sola vez por clave e idioma', () => {
+  it('con dev true avisa con console.warn una sola vez por clave e idioma', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const missing = new MissingKey();
+    const missing = new MissingKey(undefined, true);
     for (let i = 0; i < 5; i += 1) missing.report('a.b', 'es');
     expect(warn).toHaveBeenCalledTimes(1);
     missing.report('a.b', 'en');
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('en producción no avisa por consola pero llama a onMissingKey con (key, locale)', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+  it('con dev false no avisa por consola pero llama a onMissingKey con (key, locale)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const callback = vi.fn();
     const missing = new MissingKey(callback);
@@ -26,6 +24,12 @@ describe('MissingKey', () => {
     expect(warn).not.toHaveBeenCalled();
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith('a.b', 'es');
+  });
+
+  it('sin dev no avisa por consola por defecto', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    new MissingKey().report('a.b', 'es');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('un onMissingKey que lanza no rompe la traducción', () => {

@@ -213,6 +213,7 @@ describe('createNextInstance', () => {
       defaultLocale: 'es',
       dictionary: {},
       cookie: COOKIE,
+      dev: true,
       pending: makePending(),
       refresh: vi.fn(),
       onMissingKey,

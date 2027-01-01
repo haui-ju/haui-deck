@@ -48,7 +48,7 @@ test("la regla base no menciona React, componentes de vista ni core de front", (
   assert.doesNotMatch(text, /views\/|components\/app|useQuery|React Query/);
 });
 
-test("Turborepo: los paths de las reglas siguen la carpeta real de cada app (sin src/ usa la raíz de la app)", () => {
+test("Turborepo: los paths de las reglas siguen la carpeta real de cada app (cada app bajo su src/)", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-turbo-"));
   const put = (rel, body) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -56,14 +56,35 @@ test("Turborepo: los paths de las reglas siguen la carpeta real de cada app (sin
   };
   put("turbo.json", "{}");
   put(".haui-deck/config.yaml", "version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\n    admin: apps/admin\npackages:\n  approved: true\n  core: packages/core\n");
-  put("apps/web/app/page.tsx", "export default function Page() {}\n");
+  put("apps/web/src/app/page.tsx", "export default function Page() {}\n");
   put("apps/admin/src/main.tsx", "export {};\n");
   put("packages/core/src/index.ts", "export {};\n");
   run(CORE, root);
   const text = fs.readFileSync(path.join(root, ".claude/rules/architecture-base.md"), "utf8");
   const globs = [...text.matchAll(/^ {2}- '(.*)'$/gm)].map((m) => m[1]);
-  assert.ok(globs.includes("apps/web/**/*.{ts,tsx}"), globs.join("\n"));
+  assert.ok(globs.includes("apps/web/src/**/*.{ts,tsx}"), globs.join("\n"));
   assert.ok(globs.includes("apps/admin/src/**/*.{ts,tsx}"), globs.join("\n"));
   assert.ok(globs.includes("packages/core/src/**/*.{ts,tsx}"), globs.join("\n"));
-  assert.ok(!globs.some((glob) => glob.startsWith("apps/web/src")), globs.join("\n"));
+});
+
+test("una app de Turborepo sin src/ se rechaza con el paso a seguir y no escribe nada", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-nosrc-"));
+  const put = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  put("turbo.json", "{}");
+  put(".haui-deck/config.yaml", "version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\npackages:\n  approved: true\n  core: packages/core\n");
+  put("apps/web/app/page.tsx", "export default function Page() {}\n");
+  put("packages/core/src/index.ts", "export {};\n");
+  for (const script of [CORE, FRONT]) {
+    const result = spawnSync("node", [script, root], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no tiene src\/ y el código siempre va en src\//);
+    assert.match(result.stderr, /Mueve app\/ \(o pages\/\) a src\/app\//);
+    assert.match(result.stderr, /alias del tsconfig/);
+  }
+  assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
+  assert.ok(fs.existsSync(path.join(root, "apps/web/app/page.tsx")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
 });

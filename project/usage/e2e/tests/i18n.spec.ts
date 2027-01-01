@@ -105,7 +105,7 @@ test.describe("i18n en Next con backend (turbo web) que tarda 10 s (escenario sl
     await context.close();
   });
 
-  test("[next] la cookie del idioma dura maxAge en milisegundos (120_000 ms = 120 s)", async ({ browser }) => {
+  test("[next] la cookie del idioma dura 7 días por defecto (604_800_000 ms)", async ({ browser }) => {
     const context = await browser.newContext({ locale: "es-ES", baseURL: NEXT });
     const page = await context.newPage();
     await page.goto("/");
@@ -113,8 +113,8 @@ test.describe("i18n en Next con backend (turbo web) que tarda 10 s (escenario sl
     await expect(page.getByTestId("server-text")).toHaveText("Language", { timeout: 15_000 });
     const cookie = (await context.cookies()).find((item) => item.name === "locale");
     const remaining = (cookie?.expires ?? 0) - Date.now() / 1000;
-    expect(remaining).toBeGreaterThan(100);
-    expect(remaining).toBeLessThanOrEqual(121);
+    expect(remaining).toBeGreaterThan(604_800 - 60);
+    expect(remaining).toBeLessThanOrEqual(604_801);
     await context.close();
   });
 

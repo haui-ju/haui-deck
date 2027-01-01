@@ -28,6 +28,6 @@ Los `peerDependencies` no opcionales del paquete que la app no declara salen en 
 Con `workspace` en el config, `plan` y `apply` trabajan sobre **una app**: `--app <nombre>` o la carpeta donde se ejecuta (sin ninguna, el script falla listando las apps).
 
 - Las dependencias se instalan con el directorio de la app (`pnpm add …` dentro de `apps/<app>`, que en un workspace equivale a `--filter <app>`); `npmrc`, el gestor (lockfile) y `.haui-deck/libs.lock.json` son de la raíz. El candado guarda cada librería por app (`<app>:<lib>`).
-- Los archivos de copia van a `<app>/src/lib`, `src/hooks`, `src/components`, `src/views` y `src/store` (las carpetas estándar de la app); los de `core` van a `packages.core/src` (requiere `packages.approved: true`; si falta `packages.core`, el script imprime `{ missing, suggestion }`).
+- Los archivos de copia van a `<app>/src/lib`, `src/hooks`, `src/components`, `src/views` y `src/store` (las carpetas estándar de la app); los de `core` van a `packages.core/src` (requiere `packages.approved: true`; si falta `packages.core`, el script imprime `{ missing, suggestion }`). El código siempre va en `src/`: si la app tiene `app/` en su raíz y no `src/`, el script se niega y explica el paso (mover `app/` a `src/app/` y ajustar los alias del `tsconfig`); no mueve archivos.
 - `needs` (p. ej. los tests de `/deck-front-tooling`) se comprueba en la app.
 - La salida incluye `app`.

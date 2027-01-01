@@ -15,7 +15,7 @@ allowed-tools: Bash(node *i18n.mjs*), Read, Write
 
 # Deck front i18n
 
-La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. Esta skill crea las plantillas (`init`), genera `generated.ts`, un bundle por idioma y los idiomas (`sync`). i18n se activa con la existencia de `<src>/i18n/config.ts` (`<src>` es `src/` o, si la app no lo usa como en create-turbo, la raíz de la app): no hay nada en `config.yaml`.
+La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. Esta skill crea las plantillas (`init`), genera `generated.ts`, un bundle por idioma y los idiomas (`sync`). i18n se activa con la existencia de `<src>/i18n/config.ts` (`<src>` es `src/`): no hay nada en `config.yaml`.
 
 ## Instructions
 
@@ -43,7 +43,7 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 ## No hace
 
-- `init` no pisa archivos existentes (tampoco las actions) ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`. Una app sin `src/` (create-turbo) usa su raíz; `proxy.ts` va donde Next lo carga (`src/proxy.ts` si existe `src/app`, si no `proxy.ts`) y `check` falla (`proxy: misplaced`) si está en otro sitio.
+- `init` no pisa archivos existentes (tampoco las actions) ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`. El código siempre va en `src/`: una app con `app/` en su raíz y sin `src/` se rechaza (`init` y `check` no escriben nada) con el paso a seguir: mover `app/` a `src/app/` y ajustar los alias del `tsconfig`; la skill no mueve archivos. `proxy.ts` va en `src/proxy.ts` y `check` falla (`proxy: misplaced`) si está en la raíz.
 - En modo URL `proxy.ts` repite los idiomas de `config.ts` (no puede importarlo): `sync` los mantiene iguales y `check` avisa si se desfasan.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa el backend de `resolveLocale` ni `saveLocale`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.

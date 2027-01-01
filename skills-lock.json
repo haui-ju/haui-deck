@@ -1,17 +1,17 @@
 {
   "skills": {
     "deck-core-add": {
-      "computedHash": "516bfc88e97e8eb24bc42cc7fd6acf64806ff9461136c4cef0216b0b368f5ab4",
+      "computedHash": "2304fe8232c15fd14f81e928480790508bee5ca4d1d284017ad82b4c7bee76b2",
       "source": "./suit/core",
       "sourceType": "local"
     },
     "deck-core-init": {
-      "computedHash": "1e4f73561a7b99e7e7d1786a020f4b675f2fb23292bcf2fbb77f8db4d8aef741",
+      "computedHash": "bac2165c4a804dd870d7d68fff5eed9e0f350b1254b95627f5aa35fd50e117d5",
       "source": "./suit/core",
       "sourceType": "local"
     },
     "deck-core-rules": {
-      "computedHash": "d6d06000c6bbdc24aa733511e58eb21ba7bae341a4d58ef8f84e9576893e0df4",
+      "computedHash": "fe2be7eb5c84dbd0a2bff248926c112a7cf75083d37cb5d46a55dd069ca6bfcc",
       "source": "./suit/core",
       "sourceType": "local"
     },
@@ -21,27 +21,27 @@
       "sourceType": "local"
     },
     "deck-front-endpoint": {
-      "computedHash": "50db305d87426638b2dfa455beaa9768c04b5a0950fbfa3ab736e768e7da46e4",
+      "computedHash": "ad18d8e3a6790722e73d1c2bec0ff229cb860d3a7f10fe871bfb146de23afde4",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "0321ad57da152f01cd7a99884e9f4d971b2455c1e5078a8cd3c8b22400a248bc",
+      "computedHash": "53ff0e252748bbf6c449c1bc027c71864c795ba38637e4cfef638a942e29afc1",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "dc7f7d393f32bcf49c351fbd0ecbfdf589152fc2b7fd09e5472607a23cf30b78",
+      "computedHash": "2d92b0cc97e225680438b66b7d3c820c6c96e561f1f01ac2e2ae22a1d0e3e649",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-tooling": {
-      "computedHash": "b16f5ad496b071ee92439b89012caf1520935a858a4af1f15608604c6ae351d2",
+      "computedHash": "ae497bc88c9bd13041070404292530aa329b2ddb9ac36023855903ee1210cd14",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-view-dictionary": {
-      "computedHash": "0835391b9954e52d583a343962918fc5ebaf108b43cf01200455a92e6e2a3ce8",
+      "computedHash": "f9c59d017040f4ecb8ed31a77fed886d35547d85e977097870491a1cba517050",
       "source": "./suit/front",
       "sourceType": "local"
     },

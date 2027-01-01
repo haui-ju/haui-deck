@@ -509,7 +509,7 @@ describe('cambio de idioma', () => {
 describe('claves faltantes', () => {
   it('translator avisa una vez aunque se llame cinco veces, devuelve la clave y otro idioma vuelve a avisar', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const i18n = make();
+    const i18n = make({ dev: true });
     await i18n.ready();
     const t = i18n.translator() as unknown as (key: string) => string;
     for (let i = 0; i < 5; i += 1) expect(t('nope')).toBe('nope');
@@ -521,7 +521,7 @@ describe('claves faltantes', () => {
 
   it('una clave existente no avisa', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const i18n = make();
+    const i18n = make({ dev: true });
     await i18n.ready();
     (i18n.translator() as unknown as (key: string) => string)('title');
     i18n.parts('title');
@@ -530,17 +530,16 @@ describe('claves faltantes', () => {
 
   it('parts también avisa', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const i18n = make();
+    const i18n = make({ dev: true });
     await i18n.ready();
     expect(i18n.parts('nope')).toEqual(['nope']);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('onMissingKey recibe (key, locale) en producción, sin console.warn', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
+  it('onMissingKey recibe (key, locale) con dev false, sin console.warn', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const onMissingKey = vi.fn();
-    const i18n = make({ onMissingKey });
+    const i18n = make({ onMissingKey, dev: false });
     await i18n.ready();
     await i18n.setLocale('en');
     const t = i18n.translator() as unknown as (key: string) => string;

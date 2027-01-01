@@ -11,7 +11,7 @@ Ejemplo de uso de las librerías de `project/libs` (`@haui-ju/i18n`, `@haui-ju/a
 | `pnpm lint` | Corre oxlint |
 | `pnpm format:check` | Revisa el formato con prettier |
 
-Todos los tiempos de `src/i18n/config.ts` van en **milisegundos**: `resolveTimeout`, `loadTimeout` y el `maxAge` de la cookie de `persist` (por defecto un año, `31_536_000_000`); el paquete lo convierte a segundos al escribir `max-age`.
+Todos los tiempos de `src/i18n/config.ts` van en **milisegundos**: `resolveTimeout`, `loadTimeout` y el `maxAge` de la cookie de `persist` (por defecto 7 días, `604_800_000`); el paquete lo convierte a segundos al escribir `max-age`.
 
 `@haui-ju/i18n` está enlazado con `link:`, así que el paquete y la app verían dos copias de React; `vite.config.ts` las deduplica (`resolve.dedupe`). Con el paquete instalado desde el registro no hace falta.
 

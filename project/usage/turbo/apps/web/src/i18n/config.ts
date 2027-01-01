@@ -8,5 +8,6 @@ export const i18nConfig = {
   defaultLocale: "es",
   loaders,
   resolve: resolveLocale,
+  dev: true,
   persist: { storage: { type: "cookie", sameSite: "none" }, save: saveLocale },
 } as const satisfies NextConfig;

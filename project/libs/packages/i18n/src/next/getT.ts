@@ -10,7 +10,7 @@ const REPORTERS = new WeakMap<NextConfig, MissingKey>();
 const reporterOf = (config: NextConfig): MissingKey => {
   const cached = REPORTERS.get(config);
   if (cached) return cached;
-  const created = new MissingKey(config.onMissingKey);
+  const created = new MissingKey(config.onMissingKey, config.dev);
   REPORTERS.set(config, created);
   return created;
 };
@@ -24,7 +24,7 @@ interface GetT {
 /**
  * Función de traducción para server components: mismas claves y tipos que `useT`, pero `async` porque un server component no puede usar hooks.
  *
- * Una clave que falta avisa una vez por clave e idioma (`onMissingKey` de `NextConfig`, y `console.warn` en desarrollo). Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
+ * Una clave que falta avisa una vez por clave e idioma (`onMissingKey` de `NextConfig`, y `console.warn` con `dev: true`). Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
  *
  * @param config - `NextConfig`. La misma que se pasa a `loadI18n`.
  * @param scope - `ScopeName | null`. Opcional: el ámbito (la ruta de la vista con puntos). Vacío, `null` o `undefined`: el raíz.

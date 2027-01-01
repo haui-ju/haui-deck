@@ -805,36 +805,40 @@ const turboNoSrc = () => {
   return root;
 };
 
-test("app de Turborepo sin src/ (create-turbo): i18n y proxy.ts van a la raíz de la app y check lo valida", () => {
+test("app de Turborepo sin src/: init y check se rechazan con el paso a seguir y no escriben nada", () => {
   const root = turboNoSrc();
-  const init = json(run(root, "init", "--app", "web", "--routing", "url"));
-  assert.equal(init.files["proxy.ts"], "created");
-  assert.equal(init.files["i18n/config.ts"], "created");
-  assert.ok(fs.existsSync(path.join(root, "apps/web/proxy.ts")));
-  assert.ok(fs.existsSync(path.join(root, "apps/web/i18n/config.ts")));
+  for (const args of [["init", "--app", "web", "--routing", "url"], ["check", "--app", "web"]]) {
+    const result = run(root, ...args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no tiene src\/ y el código siempre va en src\//);
+    assert.match(result.stderr, /Mueve app\/ \(o pages\/\) a src\/app\//);
+    assert.match(result.stderr, /alias del tsconfig/);
+  }
   assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
-  assert.match(init.next.join("\n"), /Mueve el contenido de app\/ a app\/\[lang\]\//);
-  assert.match(init.next.join("\n"), /@i18n\/\* → i18n\/\*/);
-  write(root, "apps/web/views/home/i18n/es.locale.ts", MAIN);
-  write(root, "translations.json", JSON.stringify({ "views/home/i18n": { en: EN } }));
-  assert.equal(run(root, "apply", "--app", "web", path.join(root, "translations.json")).status, 0);
-  const check = run(root, "check", "--app", "web");
-  assert.equal(check.status, 0, check.stdout);
-  assert.equal(json(check).proxy, "ok");
-  assert.ok(fs.existsSync(path.join(root, "apps/web/i18n/generated.ts")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/i18n")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/proxy.ts")));
   assert.equal(json(run(root, "init", "--app", "docs", "--locales", "es,en")).files["src/i18n/config.ts"], "created");
 });
 
-test("check falla si proxy.ts está donde Next no lo carga", () => {
+test("una app normal con app/ en su raíz y sin src/ se rechaza igual", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  write(root, "app/page.tsx", "export default function Page() { return null; }\n");
+  const result = runInit(root, "--routing", "cookie");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Mueve app\/ \(o pages\/\) a src\/app\//);
+  assert.ok(!fs.existsSync(path.join(root, "src")));
+});
+
+test("check falla si proxy.ts está en la raíz de la app y no en src/", () => {
   const root = turboNoSrc();
+  fs.mkdirSync(path.join(root, "apps/web/src/app"), { recursive: true });
   run(root, "init", "--app", "web", "--routing", "url");
-  fs.mkdirSync(path.join(root, "apps/web/src"), { recursive: true });
-  fs.renameSync(path.join(root, "apps/web/i18n"), path.join(root, "apps/web/src/i18n"));
-  fs.renameSync(path.join(root, "apps/web/proxy.ts"), path.join(root, "apps/web/src/proxy.ts"));
+  fs.renameSync(path.join(root, "apps/web/src/proxy.ts"), path.join(root, "apps/web/proxy.ts"));
   const check = run(root, "check", "--app", "web");
   assert.equal(check.status, 1);
   assert.equal(json(check).proxy, "misplaced");
-  fs.mkdirSync(path.join(root, "apps/web/src/app"));
+  fs.renameSync(path.join(root, "apps/web/proxy.ts"), path.join(root, "apps/web/src/proxy.ts"));
   assert.equal(json(run(root, "check", "--app", "web")).proxy, "ok");
 });
 

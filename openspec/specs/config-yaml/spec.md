@@ -104,11 +104,11 @@ Cada skill que lee el config SHALL llevar una copia de `haui-config.mjs` idénti
 - **THEN** devuelve el subdirectorio
 
 ### Requirement: Carpeta de código de una app
-`appSrc(appRoot)` SHALL devolver `src` si la app tiene `src/` (o aún no existe) y `""` si no (create-turbo pone `app/` en la raíz de la app); las skills SHALL derivar de ella las rutas de código de una app de Turborepo.
+`appSrc(appRoot)` SHALL devolver `src` si la app tiene `src/` o aún no tiene código, y SHALL lanzar un error que explica el paso (mover `app/` a `src/app/` y ajustar los alias del `tsconfig`) si la app tiene `app/` o `pages/` en su raíz y no `src/`: el código siempre va en `src/` y las skills no mueven archivos; las skills SHALL derivar de ella las rutas de código de una app.
 
 #### Scenario: App sin src
 - **WHEN** `apps/web` tiene `app/` y no `src/`
-- **THEN** `appSrc` devuelve `""`
+- **THEN** `appSrc` lanza el error de `src/` obligatorio
 
 #### Scenario: App con src
 - **WHEN** `apps/web` tiene `src/`

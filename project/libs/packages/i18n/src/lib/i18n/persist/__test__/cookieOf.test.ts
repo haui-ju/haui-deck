@@ -3,10 +3,10 @@ import { cookieOf } from '../createPersist';
 
 describe('cookieOf', () => {
   it('devuelve nombre y duración por defecto de una cookie', () => {
-    expect(cookieOf('cookie')).toEqual({ name: 'locale', maxAge: 31_536_000_000, sameSite: 'lax' });
+    expect(cookieOf('cookie')).toEqual({ name: 'locale', maxAge: 604_800_000, sameSite: 'lax' });
     expect(cookieOf({ storage: 'cookie' })).toEqual({
       name: 'locale',
-      maxAge: 31_536_000_000,
+      maxAge: 604_800_000,
       sameSite: 'lax',
     });
   });
@@ -24,7 +24,7 @@ describe('cookieOf', () => {
     });
     expect(cookieOf({ type: 'cookie', name: 'x' })).toEqual({
       name: 'x',
-      maxAge: 31_536_000_000,
+      maxAge: 604_800_000,
       sameSite: 'lax',
     });
   });

@@ -365,12 +365,17 @@ await test("core-add: plan y apply trabajan sobre la app resuelta y el core va a
   assert.equal(second.libs[0].files[0].state, "new");
 });
 
-await test("core-add: una app sin src/ (create-turbo) recibe los archivos en su raíz", () => {
+await test("core-add: una app sin src/ se rechaza con el paso a seguir y no mueve archivos", () => {
   const root = turbo();
   fs.rmSync(path.join(root, "apps/web/src"), { recursive: true, force: true });
   put(root, "apps/web/app/page.tsx", "export default function Page() {}\n");
-  const plan = JSON.parse(addRun(root, path.join(root, "apps/web"), ["plan", "x", "--source", catalog()]).stdout);
-  assert.deepEqual(plan.libs[0].files.map((file) => file.to), ["apps/web/lib/x/a.ts", "apps/web/hooks/useX.ts", "packages/core/src/instances/index.ts"]);
+  const result = addRun(root, path.join(root, "apps/web"), ["plan", "x", "--source", catalog()]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no tiene src\/ y el código siempre va en src\//);
+  assert.match(result.stderr, /Mueve app\/ \(o pages\/\) a src\/app\//);
+  assert.match(result.stderr, /alias del tsconfig/);
+  assert.ok(fs.existsSync(path.join(root, "apps/web/app/page.tsx")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
 });
 
 await test("core-add: dependencias de la app (su package.json), app inexistente, raíz sin app y ruta de core que falta", () => {

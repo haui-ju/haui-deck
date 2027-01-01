@@ -317,11 +317,24 @@ export function requireApprovedPaths(root) {
 }
 
 /**
- * Carpeta de código de una app del Turborepo, relativa a su raíz: `src` si la app la usa (o aún no existe) y `""` si no la tiene (create-turbo pone `app/` en la raíz de la app).
+ * Se lanza cuando una app tiene su código fuera de `src/`: el código siempre va en `src/` y las skills no mueven archivos.
+ */
+export class SrcRequiredError extends Error {
+  constructor(appRoot) {
+    super(`La app "${appRoot}" no tiene src/ y el código siempre va en src/. Mueve app/ (o pages/) a src/app/ y el resto de carpetas de código dentro de src/, ajusta los alias del tsconfig (por ejemplo "@/*": ["./src/*"]) y vuelve a ejecutar la skill. La skill no mueve archivos.`);
+    this.name = "SrcRequiredError";
+  }
+}
+
+/**
+ * Carpeta de código de una app, relativa a su raíz: siempre `src`.
+ * @throws {SrcRequiredError} si la app tiene `app/` o `pages/` en su raíz y no tiene `src/`.
  */
 export function appSrc(appRoot) {
-  if (!fs.existsSync(appRoot) || fs.existsSync(path.join(appRoot, "src"))) return "src";
-  return "";
+  if (fs.existsSync(path.join(appRoot, "src"))) return "src";
+  const outside = ["app", "pages"].some((name) => fs.existsSync(path.join(appRoot, name)));
+  if (outside) throw new SrcRequiredError(appRoot);
+  return "src";
 }
 
 /**

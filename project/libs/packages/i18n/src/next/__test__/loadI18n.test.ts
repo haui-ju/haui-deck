@@ -236,7 +236,7 @@ describe('getT con claves faltantes', () => {
     jar.cookie = 'en';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const onMissingKey = vi.fn();
-    const config = make({ onMissingKey });
+    const config = make({ onMissingKey, dev: true });
     const t = (await getT(config)) as unknown as (key: string) => string;
     for (let i = 0; i < 5; i += 1) expect(t('nope')).toBe('nope');
     expect(warn).toHaveBeenCalledTimes(1);
@@ -246,16 +246,16 @@ describe('getT con claves faltantes', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('en producción solo llama a onMissingKey', async () => {
+  it('con dev false solo llama a onMissingKey', async () => {
     jar.cookie = 'es';
-    vi.stubEnv('NODE_ENV', 'production');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const onMissingKey = vi.fn();
-    const t = (await getT(make({ onMissingKey }))) as unknown as (key: string) => string;
+    const t = (await getT(make({ onMissingKey, dev: false }))) as unknown as (
+      key: string
+    ) => string;
     t('nope');
     expect(warn).not.toHaveBeenCalled();
     expect(onMissingKey).toHaveBeenCalledWith('nope', 'es');
-    vi.unstubAllEnvs();
   });
 });
 
@@ -381,5 +381,10 @@ describe('loadI18n: origen, pendiente y server action', () => {
       make({ persist: { storage: { type: 'cookie', sameSite: 'none' } } as never })
     );
     expect(result.cookie.sameSite).toBe('none');
+  });
+
+  it('devuelve dev para el cliente, false por defecto', async () => {
+    expect((await loadI18n(make())).dev).toBe(false);
+    expect((await loadI18n(make({ dev: true }))).dev).toBe(true);
   });
 });

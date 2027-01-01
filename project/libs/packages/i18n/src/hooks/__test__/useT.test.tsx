@@ -27,7 +27,13 @@ const loaders = {
 };
 
 const make = async () => {
-  const i18n = createI18n({ locales: ['es', 'en'], defaultLocale: 'es', loaders, detect: false });
+  const i18n = createI18n({
+    locales: ['es', 'en'],
+    defaultLocale: 'es',
+    loaders,
+    detect: false,
+    dev: true,
+  });
   await i18n.ready();
   return i18n;
 };
@@ -235,8 +241,7 @@ describe('dirección y claves faltantes en React', () => {
     warn.mockRestore();
   });
 
-  it('useT llama a onMissingKey de su instancia en producción', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
+  it('useT llama a onMissingKey de su instancia con dev false', async () => {
     const onMissingKey = vi.fn();
     const i18n = createI18n({
       locales: ['es', 'en'],
@@ -244,6 +249,7 @@ describe('dirección y claves faltantes en React', () => {
       loaders,
       detect: false,
       onMissingKey,
+      dev: false,
     });
     await i18n.ready();
     const Probe = () => <span>{(useT() as unknown as (key: string) => string)('nope')}</span>;
@@ -253,6 +259,5 @@ describe('dirección y claves faltantes en React', () => {
       </I18nProvider>
     );
     expect(onMissingKey).toHaveBeenCalledWith('nope', 'es');
-    vi.unstubAllEnvs();
   });
 });

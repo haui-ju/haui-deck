@@ -20,11 +20,11 @@ describe('createPersist: max-age de la cookie', () => {
     expect(writes[0]).toContain('max-age=20;');
   });
 
-  it('sin maxAge escribe un año en segundos', () => {
+  it('sin maxAge escribe 7 días en segundos', () => {
     const writes = written();
     createPersist('cookie').write('en');
     expect(writes[0]).toContain(`max-age=${DEFAULT_MAX_AGE / 1000};`);
-    expect(writes[0]).toContain('max-age=31536000;');
+    expect(writes[0]).toContain('max-age=604800;');
   });
 });
 
@@ -91,6 +91,30 @@ describe('createPersist: sameSite y pendiente', () => {
     const writes = written();
     createPersist({ type: 'cookie', sameSite: 'none' }).write('en');
     expect(writes[0]).toContain('SameSite=None; Secure');
+  });
+
+  it('none con dev true escribe SameSite=Lax sin Secure', () => {
+    const writes = written();
+    createPersist({ type: 'cookie', sameSite: 'none' }, true).write('en');
+    expect(writes[0]).toContain('SameSite=Lax');
+    expect(writes[0]).not.toContain('Secure');
+    expect(writes[0]).not.toContain('SameSite=None');
+  });
+
+  it('none con dev false escribe SameSite=None; Secure', () => {
+    const writes = written();
+    createPersist({ type: 'cookie', sameSite: 'none' }, false).write('en');
+    expect(writes[0]).toContain('SameSite=None; Secure');
+  });
+
+  it('dev true no cambia strict y el pendiente también usa Lax', () => {
+    const writes = written();
+    createPersist({ type: 'cookie', sameSite: 'strict' }, true).write('en');
+    const persistence = createPersist({ type: 'cookie', sameSite: 'none' }, true);
+    persistence.writePending('en');
+    expect(writes[0]).toContain('SameSite=Strict');
+    expect(writes[1]).toContain('SameSite=Lax');
+    expect(writes[1]).not.toContain('Secure');
   });
 
   it('el pendiente usa <nombre>-pending con los mismos atributos y se borra con max-age=0', () => {

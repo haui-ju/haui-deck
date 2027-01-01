@@ -12,11 +12,12 @@ import type { Config } from './i18n.type';
  * @param revalidate - `false | { minInterval?: number }`. Vuelve a consultar `resolve` al volver a la pestaña, como mucho una vez cada `minInterval` milisegundos (por defecto 60_000); `false` lo desactiva. Las pestañas del mismo navegador se avisan por `BroadcastChannel` al cambiar de idioma.
  * @param loadTimeout - `number`. Milisegundos máximos que se espera la carga del diccionario del idioma inicial antes de pintar; al vencer se pinta `defaultLocale`, se avisa a `onError` y, al terminar la carga, se aplica ese idioma salvo que el usuario ya haya elegido otro; también limita la carga de `setLocale` (al vencer devuelve `false`). Entero entre 1 y 2_147_483_647; por defecto 5_000. Solo React: en Next el diccionario se carga en el servidor.
  * @param saveTimeout - `number`. Milisegundos máximos que se espera a `persist.save`; al vencer se avisa a `onError`, el idioma se aplica igual y queda pendiente de guardar; un `save` colgado no bloquea los siguientes; por defecto 10_000. Solo React.
- * @param persist - `Persist`. Cómo se guarda el idioma al cambiarlo: `'cookie'`, `'localStorage'` o `'sessionStorage'`; `{ type, name?, maxAge? }` (`name` es el nombre con el que se guarda, por defecto `locale`; `maxAge` solo con `cookie`, en milisegundos, número finito mayor que 0, por defecto un año: 31_536_000_000; `sameSite` solo con `cookie`: `'lax'` (por defecto), `'strict'` o `'none'`, que escribe `SameSite=None; Secure` y hace falta dentro de un iframe de otro sitio); una función `save` que llama a tu backend (si falla, el idioma se aplica igual y queda pendiente: `useLocale().pending` y `retrySave()`); o `{ storage?, save? }`, donde `storage` es cualquiera de las formas anteriores y `maxAge` va dentro de él. No se pueden mezclar: `{ storage: 'cookie', maxAge: 60 }` no compila. Sin valor o `null` no guarda nada; en Next `storage` debe ser una cookie.
+ * @param persist - `Persist`. Cómo se guarda el idioma al cambiarlo: `'cookie'`, `'localStorage'` o `'sessionStorage'`; `{ type, name?, maxAge? }` (`name` es el nombre con el que se guarda, por defecto `locale`; `maxAge` solo con `cookie`, en milisegundos, número finito mayor que 0, por defecto 7 días: 604_800_000; `sameSite` solo con `cookie`: `'lax'` (por defecto), `'strict'` o `'none'`, que escribe `SameSite=None; Secure` y hace falta dentro de un iframe de otro sitio; con `dev: true` se escribe `SameSite=Lax` sin `Secure`); una función `save` que llama a tu backend (si falla, el idioma se aplica igual y queda pendiente: `useLocale().pending` y `retrySave()`); o `{ storage?, save? }`, donde `storage` es cualquiera de las formas anteriores y `maxAge` va dentro de él. No se pueden mezclar: `{ storage: 'cookie', maxAge: 60 }` no compila. Sin valor o `null` no guarda nada; en Next `storage` debe ser una cookie.
  * @param detect - `boolean`. Con `true` (o sin valor), si `resolve` no devuelve nada y no hay idioma guardado se usa el del navegador cuando está en `locales` (`pt-BR` exacto o solo `pt`; en Next, `Accept-Language`); con `false` se usa `defaultLocale`.
  * @param htmlLang - `boolean`. Con `true` (o sin valor), `<html lang>` y `<html dir>` siguen al idioma activo (WCAG 3.1.1); con `false` no se tocan.
  * @param onError - `(error: unknown, locale: Locale) => void`. Se llama cuando falla `save`, `resolve` o la carga de un diccionario, además de `console.error`; si lanza, el error se ignora (se muestra con `console.error`).
- * @param onMissingKey - `(key: string, locale: Locale) => void`. Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra (la traducción sigue devolviendo la clave); en desarrollo, además, se avisa con `console.warn`.
+ * @param onMissingKey - `(key: string, locale: Locale) => void`. Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra (la traducción sigue devolviendo la clave); con `dev: true`, además, se avisa con `console.warn`.
+ * @param dev - `boolean`. Modo desarrollo (http): con `true` una cookie `sameSite: 'none'` se escribe `SameSite=Lax` sin `Secure` y las claves que faltan avisan con `console.warn`; con `false` se escribe `SameSite=None; Secure` y no hay avisos por consola. Pásalo desde tu entorno (`dev: process.env.NODE_ENV !== 'production'`); por defecto `false` (producción).
  * @returns `I18n`. La instancia: `await i18n.ready()` antes del primer render.
  *
  * @example
@@ -42,6 +43,7 @@ export const createI18n = ({
   htmlLang,
   onError,
   onMissingKey,
+  dev,
 }: Config) =>
   new I18n({
     locales,
@@ -57,4 +59,5 @@ export const createI18n = ({
     htmlLang,
     onError,
     onMissingKey,
+    dev,
   });

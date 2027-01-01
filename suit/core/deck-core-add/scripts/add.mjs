@@ -10,7 +10,7 @@
  * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --force
  * plan y apply exigen que las rutas de .haui-deck/config.yaml (paths) estén aprobadas; src/lib/x del catálogo va a paths.lib, src/hooks a paths.hooks, etc.
  * En un Turborepo (`workspace` en el config) trabajan sobre la app resuelta (--app <nombre> o la carpeta donde se ejecuta): las dependencias
- * se instalan con el directorio de esa app, los archivos de copia van a <carpeta> bajo src/ de la app (o bajo la raíz de la app si no usa src/) y los de core a packages.core/src.
+ * se instalan con el directorio de esa app, los archivos de copia van a <carpeta> bajo src/ de la app (una app sin src/ se rechaza con el paso a seguir) y los de core a packages.core/src.
  * El .npmrc, el candado (.haui-deck/libs.lock.json) y el gestor (lockfile) son de la raíz.
  * El catálogo se trae de GitHub bajo demanda (git, solo project/libs) o de una carpeta local. Un archivo editado a mano
  * (hash distinto al registrado en .haui-deck/libs.lock.json) no se pisa salvo con --force.

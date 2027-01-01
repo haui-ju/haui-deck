@@ -119,11 +119,11 @@ type CookieStorage = {
   /**
    * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos); número finito mayor que 0.
    *
-   * @default 31_536_000_000 (un año)
+   * @default 604_800_000 (7 días)
    */
   maxAge?: number;
   /**
-   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'`. `'none'` escribe `SameSite=None; Secure` y hace falta para que el idioma se guarde dentro de un iframe de otro sitio (solo funciona en https y en `localhost`).
+   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'`. `'none'` escribe `SameSite=None; Secure` y hace falta para que el idioma se guarde dentro de un iframe de otro sitio (solo funciona en https y en `localhost`); con `dev: true` se escribe `SameSite=Lax` sin `Secure`.
    *
    * @default 'lax'
    */
@@ -240,11 +240,17 @@ export interface Config {
    */
   onError?: (error: unknown, locale: Locale) => void;
   /**
-   * Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra; la traducción sigue devolviendo la clave. Además, en desarrollo (`NODE_ENV` distinto de `production`) se avisa con `console.warn`; en producción solo se llama esta función.
+   * Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra; la traducción sigue devolviendo la clave. Además, con `dev: true` se avisa con `console.warn`; con `dev: false` solo se llama esta función.
    *
-   * @default undefined (solo el `console.warn` de desarrollo)
+   * @default undefined (solo el `console.warn` de `dev`)
    */
   onMissingKey?: (key: string, locale: Locale) => void;
+  /**
+   * Modo desarrollo (http). Con `true`, una cookie `sameSite: 'none'` se escribe `SameSite=Lax` sin `Secure` y las claves que faltan avisan con `console.warn`. Con `false`, `SameSite=None; Secure` y sin avisos por consola. Pásalo desde tu entorno.
+   *
+   * @default false
+   */
+  dev?: boolean;
 }
 
 export interface I18nInstance {

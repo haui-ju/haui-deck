@@ -10,7 +10,7 @@ Ejemplo de uso de `@haui-ju/i18n` en Next.js (App Router), enlazado con `link:`.
 | `pnpm build` y `pnpm start` | Build de producción y servidor |
 | `pnpm typecheck`, `pnpm lint`, `pnpm format:check` | Tipos, oxlint y prettier |
 
-- `src/lib/fakeBackend.ts` simula el backend con la cookie `backend-locale`: `resolve` la lee (`getMe`) y el server action `saveLocale` la escribe (`patchMe`). La cookie `locale` es la caché local. `persist.storage.maxAge` va en **milisegundos** (`20_000` = 20 s de prueba, como `resolveTimeout: 1_000` = 1 s); la cookie de `fakeBackend.ts` usa `cookies().set` de Next, que pide **segundos** (`maxAge: 31536000`, un año).
+- `src/lib/fakeBackend.ts` simula el backend con la cookie `backend-locale`: `resolve` la lee (`getMe`) y el server action `saveLocale` la escribe (`patchMe`). La cookie `locale` es la caché local. `persist.storage.maxAge` va en **milisegundos** (sin indicarlo dura 7 días, `604_800_000`); `dev: true` va a mano porque la app corre en http (con `sameSite: 'none'` escribe la cookie `SameSite=Lax` sin `Secure`); la cookie de `fakeBackend.ts` usa `cookies().set` de Next, que pide **segundos** (`maxAge: 31536000`, un año).
 - `next.config.ts` ajusta Turbopack por el `link:`: `root` abarca `project/` (si no, no sigue el enlace) y el alias de `react` evita dos copias. Con el paquete instalado desde el registro no hace falta.
 
 

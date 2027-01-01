@@ -69,14 +69,14 @@ export class I18n {
     this.config = config;
     this.locales = Object.freeze([...config.locales]);
     this.defaultLocale = config.defaultLocale;
-    this.persistence = createPersist(config.persist);
+    this.persistence = createPersist(config.persist, config.dev);
     this.pendingSave = new PendingSave({
       persistence: this.persistence,
       locales: this.locales,
       save: this.persistence.save && (locale => this.save(locale)),
       onError: (error, locale) => this.report(error, locale),
     });
-    this.missing = new MissingKey(config.onMissingKey);
+    this.missing = new MissingKey(config.onMissingKey, config.dev);
     this.store = createLocaleStore(config.defaultLocale);
     this.store.subscribe(state => this.syncHtmlLang(state.locale));
   }

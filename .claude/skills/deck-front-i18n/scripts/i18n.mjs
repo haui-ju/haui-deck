@@ -10,7 +10,7 @@
  *                      crea también actions/resolveLocale.ts y actions/saveLocale.ts (en modo url solo saveLocale:
  *                      el idioma sale de la URL y resolve no se usa). --next se conserva como sinónimo de --routing cookie.
  *                      Si ya hay config.ts y el modo o los idiomas pedidos difieren, devuelve `conflicts` y no escribe nada.
- *                      En una app sin src/ (create-turbo) todo va a la raíz de la app y proxy.ts donde Next lo carga.
+ *                      El código va siempre en src/: una app con app/ en su raíz y sin src/ se rechaza con el paso a seguir.
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `retranslate`: lo que `sync` retraduce sin preguntar =
@@ -52,18 +52,21 @@ const sig = (source, out) => sha([source, out]).slice(0, 8);
 
 const CONFIG_TS = "i18n/config.ts";
 
-/** Ruta dentro de la carpeta de código; con la raíz de la app como carpeta (`src` vacío) no antepone nada. */
+/** Ruta dentro de la carpeta de código. */
 const inSrc = (src, ...parts) => path.posix.join(src, ...parts);
 
-/** Carpeta de código de la app: `paths.src` en una app normal; en un Turborepo `src` si la app lo usa y, si no, su raíz (`""`, como create-turbo). */
+/** Carpeta de código de la app: `paths.src` en una app normal y `src` en un Turborepo; rechaza una app con `app/` fuera de `src/`. */
 function srcOf(ctx) {
   if (ctx.name) return appSrc(ctx.root);
+  let src = "src";
   try {
-    const src = readConfig(ctx.configRoot).paths?.src;
-    return typeof src === "string" && src ? assertRelativePath("paths.src", src) : "src";
+    const configured = readConfig(ctx.configRoot).paths?.src;
+    if (typeof configured === "string" && configured) src = assertRelativePath("paths.src", configured);
   } catch {
-    return "src";
+    src = "src";
   }
+  if (src === "src") return appSrc(ctx.root);
+  return src;
 }
 
 function readLiterals(text) {
@@ -373,10 +376,10 @@ export function removeStaleBundles(root, config) {
 
 const PROXY_FILE = "proxy.ts";
 
-/** Carpeta de la que Next carga `proxy.ts`: `src/` si la app usa `src/app` y, si no, la raíz de la app. */
-const proxyRel = (root) => (fs.existsSync(path.join(root, "src/app")) ? `src/${PROXY_FILE}` : PROXY_FILE);
-const proxyPath = (root) => path.join(root, proxyRel(root));
-const otherProxyPath = (root) => path.join(root, proxyRel(root) === PROXY_FILE ? `src/${PROXY_FILE}` : PROXY_FILE);
+/** Ruta de `proxy.ts`: Next lo carga de `src/` porque el código siempre va ahí. */
+const proxyRel = () => `src/${PROXY_FILE}`;
+const proxyPath = (root) => path.join(root, proxyRel());
+const otherProxyPath = (root) => path.join(root, PROXY_FILE);
 const LOCALES_LIST = /(\blocales\s*:\s*)\[[^\]]*\]/;
 const DEFAULT_LITERAL = /(\bdefaultLocale\s*:\s*)(['"])[^'"]*\2/;
 
@@ -398,7 +401,7 @@ function writeProxy(root, config) {
     .replace(LOCALES_LIST, (_, head) => `${head}[${config.locales.map(quote).join(", ")}]`)
     .replace(DEFAULT_LITERAL, (_, head) => `${head}${quote(config.main)}`);
   fs.writeFileSync(file, text, "utf8");
-  return [proxyRel(root)];
+  return [proxyRel()];
 }
 
 export function writeGenerated(root, config) {
@@ -748,7 +751,7 @@ export function init(root, config, mode, explicit = {}) {
     [inSrc(config.src, APP_DIR, `${config.main}.locale.ts`)]: "export default {} as const;\n",
   };
   for (const [name, text] of Object.entries(ACTION_TEMPLATES[mode])) files[inSrc(config.src, `i18n/actions/${name}.ts`)] = text;
-  if (mode === "url") files[proxyRel(root)] = proxyTemplate(config);
+  if (mode === "url") files[proxyRel()] = proxyTemplate(config);
   const conflicts = initConflicts(root, config, mode, explicit);
   const result = {};
   for (const [rel, text] of Object.entries(files)) {
@@ -802,7 +805,7 @@ function urlSteps(root, config) {
     `Mueve el contenido de ${appDir}/ a ${appDir}/[lang]/ (init no mueve tus archivos); el idioma llega en la URL (/${config.main}, ...)`,
     `En ${appDir}/[lang]/layout.tsx agrega \`export const generateStaticParams = () => localeParams(i18nConfig);\` (localeParams viene de '@haui-ju/i18n/next')`,
     `En ese layout usa \`const i18n = await loadI18n(i18nConfig);\`, renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nProvider {...i18n}>\` (de '@haui-ju/i18n/next/client')`,
-    `${proxyRel(root)} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
+    `${proxyRel()} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
   ];
 }
 
