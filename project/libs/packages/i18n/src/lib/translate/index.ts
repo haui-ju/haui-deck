@@ -3,6 +3,15 @@ import type { Dictionary, Part, PlainTranslator } from '../i18n/i18n.type';
 const RULE_PATTERN = /^(<=|>=|=|<|>)(-?\d+(?:\.\d+)?)$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 
+type Segment = string | { readonly name: string };
+
+interface ParsedCase {
+  readonly key: string;
+  readonly text: string;
+  readonly operator?: string;
+  readonly limit?: number;
+}
+
 const RULES: Record<string, (value: number, limit: number) => boolean> = {
   '=': (value, limit) => value === limit,
   '<': (value, limit) => value < limit,
@@ -11,10 +20,15 @@ const RULES: Record<string, (value: number, limit: number) => boolean> = {
   '>=': (value, limit) => value >= limit,
 };
 
+const COMPILED = new Map<string, readonly Segment[]>();
+const PARSED = new WeakMap<object, readonly ParsedCase[]>();
+
 /**
  * Traducción pura de un diccionario: inserción de valores, selección por valor y reglas numéricas.
  *
  * Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave.
+ *
+ * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
  * @example
  * const t = Translate.translator<typeof es>(es);
@@ -50,15 +64,25 @@ export class Translate {
   }
 
   private static split(text: string, params: Record<string, unknown>): Part[] {
-    const parts: Part[] = [];
+    return Translate.compile(text).map(segment => {
+      if (typeof segment === 'string') return segment;
+      return { name: segment.name, value: String(params[segment.name] ?? '') };
+    });
+  }
+
+  private static compile(text: string): readonly Segment[] {
+    const cached = COMPILED.get(text);
+    if (cached) return cached;
+    const segments: Segment[] = [];
     let last = 0;
     for (const match of text.matchAll(PLACEHOLDER)) {
-      if (match.index > last) parts.push(text.slice(last, match.index));
-      parts.push({ name: match[1], value: String(params[match[1]] ?? '') });
+      if (match.index > last) segments.push(text.slice(last, match.index));
+      segments.push({ name: match[1] });
       last = match.index + match[0].length;
     }
-    if (last < text.length) parts.push(text.slice(last));
-    return parts;
+    if (last < text.length) segments.push(text.slice(last));
+    COMPILED.set(text, segments);
+    return segments;
   }
 
   private static paramsOf(arg: unknown): Record<string, unknown> {
@@ -75,20 +99,40 @@ export class Translate {
     entry: { readonly [caseKey: string]: string },
     selector: unknown
   ): string | undefined {
-    for (const [key, text] of Object.entries(entry)) {
-      if (Translate.matches(key, selector)) return text;
+    for (const item of Translate.cases(entry)) {
+      if (Translate.matches(item, selector)) return item.text;
     }
     return entry.other;
   }
 
-  private static matches(key: string, selector: unknown): boolean {
-    if (key === 'other') return false;
-    const rule = RULE_PATTERN.exec(key);
-    if (!rule) return String(selector) === key;
-    return typeof selector === 'number' && RULES[rule[1]](selector, Number(rule[2]));
+  private static cases(entry: { readonly [caseKey: string]: string }): readonly ParsedCase[] {
+    const cached = PARSED.get(entry);
+    if (cached) return cached;
+    const parsed = Object.entries(entry).map(([key, text]): ParsedCase => {
+      const rule = RULE_PATTERN.exec(key);
+      if (!rule) return { key, text };
+      return { key, text, operator: rule[1], limit: Number(rule[2]) };
+    });
+    PARSED.set(entry, parsed);
+    return parsed;
+  }
+
+  private static matches(item: ParsedCase, selector: unknown): boolean {
+    if (item.key === 'other') return false;
+    if (item.operator === undefined || item.limit === undefined)
+      return String(selector) === item.key;
+    return typeof selector === 'number' && RULES[item.operator](selector, item.limit);
   }
 
   private static fill(text: string, params: Record<string, unknown>): string {
-    return text.replace(PLACEHOLDER, (_match, name: string) => String(params[name] ?? ''));
+    let out = '';
+    for (const segment of Translate.compile(text)) {
+      if (typeof segment === 'string') {
+        out += segment;
+        continue;
+      }
+      out += String(params[segment.name] ?? '');
+    }
+    return out;
   }
 }

@@ -22,7 +22,7 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 - **THEN** `resolveTimeout` es 1500, `loadTimeout` es 5000, `maxAge` es 31536000000 (un año en milisegundos) y el nombre es `locale`
 
 ### Requirement: Idioma inicial
-`ready()` SHALL decidir el idioma inicial y cargar su diccionario antes de resolver. Si `resolve` devuelve un idioma de `locales`, SHALL usarlo; si no devuelve nada o no hay `resolve`, SHALL usar la caché de `persist.storage`, luego el idioma del navegador (`detect`) y luego `defaultLocale`; si devuelve un idioma que no está en `locales`, SHALL usar `defaultLocale` sin mirar la caché; si falla o no responde en `resolveTimeout`, SHALL seguir el mismo orden que cuando no devuelve nada (caché, navegador, `defaultLocale`) y llamar a `onError`.
+`ready()` SHALL decidir el idioma inicial y cargar su diccionario antes de resolver. Si `resolve` devuelve un idioma de `locales`, SHALL usarlo (normalizado: sin distinguir mayúsculas y, si no hay exacto, por idioma base, de modo que `pt-BR` da `pt`); si no devuelve nada o no hay `resolve`, SHALL usar la caché de `persist.storage` (normalizada igual), luego el idioma del navegador (`detect`) y luego `defaultLocale`; si devuelve un idioma que no está en `locales`, SHALL usar `defaultLocale` sin mirar la caché; si falla o no responde en `resolveTimeout`, SHALL seguir el mismo orden que cuando no devuelve nada (caché, navegador, `defaultLocale`) y llamar a `onError`.
 
 #### Scenario: El backend manda
 - **WHEN** `resolve` devuelve `en` y la cookie `locale` vale `es`
@@ -52,8 +52,20 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 - **WHEN** `resolve` lanza un error y `localStorage` tiene `locale=en`
 - **THEN** `getLocale()` es `en`
 
+#### Scenario: Idioma con región
+- **WHEN** `locales` es `['es','pt']` y `resolve` devuelve `pt-BR`
+- **THEN** `getLocale()` es `pt`
+
+#### Scenario: Caché en mayúsculas
+- **WHEN** la cookie `locale` vale `EN`
+- **THEN** `getLocale()` es `en`
+
+#### Scenario: Cookie malformada
+- **WHEN** la cookie `locale` vale `%E0%A4%A`
+- **THEN** `ready()` resuelve y `getLocale()` es `defaultLocale`
+
 ### Requirement: Formas de `persist`
-`persist` SHALL aceptar `null`, un `storage` (`'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }`), una función `save`, o `{ storage?, save? }`. El nombre por defecto SHALL ser `locale`, y la cookie SHALL llevar ruta `/`, un año de duración por defecto y `SameSite=Lax`. `maxAge` SHALL expresarse en milisegundos y el paquete SHALL convertirlo a segundos solo al escribir `max-age`.
+`persist` SHALL aceptar `null`, un `storage` (`'cookie'`, `'localStorage'`, `'sessionStorage'` o `{ type, name?, maxAge? }`), una función `save`, o `{ storage?, save? }`. El nombre por defecto SHALL ser `locale`, y la cookie SHALL llevar ruta `/`, un año de duración por defecto, `SameSite=Lax` y `Secure` solo cuando `location.protocol` es `https:`. Leer la cookie o el storage MUST NOT lanzar: un valor malformado se trata como ausente. `maxAge` SHALL expresarse en milisegundos y el paquete SHALL convertirlo a segundos solo al escribir `max-age`.
 
 #### Scenario: Nombre de la cookie
 - **WHEN** `persist` es `{ storage: { type: 'cookie', name: 'idioma' } }` y se llama a `setLocale('en')`
@@ -71,8 +83,12 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 - **WHEN** `persist` es `'cookie'` y se llama a `setLocale('en')`
 - **THEN** la cookie se escribe con `max-age=31536000` (un año)
 
+#### Scenario: Secure en https
+- **WHEN** `location.protocol` es `https:` y se llama a `setLocale('en')` con `persist: 'cookie'`
+- **THEN** la cookie se escribe con `Secure`; con `http:` no lleva `Secure`
+
 ### Requirement: Cambio de idioma
-`setLocale(locale)` SHALL cargar el diccionario, llamar a `persist.save` si existe, escribir en `persist.storage` si existe y cambiar el idioma, en ese orden, y devolver `true`. Si dos cambios se solapan, SHALL ganar el último.
+`setLocale(locale)` SHALL cargar el diccionario, llamar a `persist.save` si existe, escribir en `persist.storage` si existe y cambiar el idioma, en ese orden, y devolver `true`. Si dos cambios se solapan, SHALL ganar el último: el cambio anterior MUST NOT llamar a `save` si ya hay uno más nuevo, y los `save` SHALL encadenarse (cada uno empieza cuando terminó el anterior).
 
 #### Scenario: Orden
 - **WHEN** `persist` es `{ storage: 'localStorage', save }` y se llama a `setLocale('en')`
@@ -81,6 +97,10 @@ Comportamiento del paquete `@haui-ju/i18n` (`project/libs/packages/i18n`): idiom
 #### Scenario: Dos cambios seguidos
 - **WHEN** se llama a `setLocale('en')` y enseguida a `setLocale('es')`
 - **THEN** el idioma final es `es`
+
+#### Scenario: Guardado en orden
+- **WHEN** `save('en')` tarda más que `save('es')` y se llama a `setLocale('en')` y, mientras guarda, a `setLocale('es')`
+- **THEN** `save('es')` empieza cuando terminó `save('en')` y el idioma y el backend quedan en `es`
 
 ### Requirement: Fallo al guardar
 Si `save` lanza un error, `setLocale` MUST mantener el idioma anterior, no escribir en `storage`, registrar el error con `console.error`, llamar a `onError(error, locale)` si existe y devolver `false` sin rechazar.
@@ -160,7 +180,7 @@ La traducción SHALL insertar valores en `{nombre}`, elegir por valor exacto con
 - **THEN** lanza un error que nombra a `I18nProvider`
 
 ### Requirement: Idioma por petición en Next
-`loadI18n(config)` SHALL decidir el idioma de la petición en este orden: `resolve()` con `resolveTimeout` (un idioma válido manda; `undefined`, `null`, un error o el tiempo agotado siguen; un idioma inexistente da `defaultLocale` sin mirar la cookie), la cookie de `persist.storage`, `Accept-Language` (con `detect` distinto de `false`) y `defaultLocale`; SHALL llamar a `onError` cuando `resolve` falla o vence el tiempo, descartar la respuesta tardía, cargar el diccionario de ese idioma y devolver `{ locale, locales, defaultLocale, dictionary, cookie: { name, maxAge }, save }`, y MUST lanzar un error claro si `persist.storage` no es una cookie.
+`loadI18n(config)` SHALL decidir el idioma de la petición, normalizando el idioma de `resolve` y el de la cookie (sin distinguir mayúsculas y por idioma base), en este orden: `resolve()` con `resolveTimeout` (un idioma válido manda; `undefined`, `null`, un error o el tiempo agotado siguen; un idioma inexistente da `defaultLocale` sin mirar la cookie), la cookie de `persist.storage`, `Accept-Language` (ordenado por `q`; SHALL ignorar `q=0` y valores de `q` no numéricos y tolerar espacios, como `es; q=0.5`) (con `detect` distinto de `false`) y `defaultLocale`; SHALL llamar a `onError` cuando `resolve` falla o vence el tiempo, descartar la respuesta tardía, cargar el diccionario de ese idioma y devolver `{ locale, locales, defaultLocale, dictionary, cookie: { name, maxAge }, save }`, y MUST lanzar un error claro si `persist.storage` no es una cookie.
 
 #### Scenario: El backend manda
 - **WHEN** `resolve` devuelve `en` y la cookie dice `es`
@@ -185,6 +205,18 @@ La traducción SHALL insertar valores en `{nombre}`, elegir por valor exacto con
 #### Scenario: Sin cookie
 - **WHEN** `persist.storage` es `localStorage`
 - **THEN** `loadI18n` lanza un error que dice que en Next el `storage` debe ser una cookie
+
+#### Scenario: Normalización
+- **WHEN** la cookie dice `EN` o `resolve` devuelve `en-US` con `locales` `['es','en']`
+- **THEN** `locale` es `en`
+
+#### Scenario: Accept-Language con q cero
+- **WHEN** `Accept-Language` es `en;q=0, es;q=0.8` y no hay `resolve` ni cookie
+- **THEN** `locale` es `es`
+
+#### Scenario: Accept-Language con espacio
+- **WHEN** `Accept-Language` es `es; q=0.5, en; q=0.9`
+- **THEN** `locale` es `en`
 
 ### Requirement: Traducción en server components
 `getT(config)` SHALL devolver la función de traducción (`t` y `t.rich`) del idioma de la petición, con las mismas claves tipadas que `useT`, compartiendo el resultado de `loadI18n` de la misma petición.
@@ -249,3 +281,26 @@ El `I18nProvider` de `/next/client` SHALL repartir por contexto lo que devuelve 
 #### Scenario: Idioma por defecto
 - **WHEN** el idioma inicial es `defaultLocale`
 - **THEN** `ready()` no espera ninguna carga y no llama a `onError`
+
+### Requirement: Traducción eficiente
+`Translate` SHALL compilar cada texto una vez a partes (texto y `{nombre}`) y analizar una vez las claves de reglas numéricas de cada entrada, de modo que llamar a `t` repetidas veces produzca exactamente la misma salida que rellenar el texto en cada llamada. `useT(ámbito)` SHALL devolver el mismo `t` a todos los componentes mientras el idioma y el ámbito sean los mismos, y otro `t` cuando cambie el idioma.
+
+#### Scenario: Salida idéntica con placeholders repetidos y ausentes
+- **WHEN** el texto es `{a}-{a}-{b}` y se llama `t('clave', { a: 1 })` dos veces seguidas
+- **THEN** ambas devuelven `1-1-` (la variable ausente se pinta vacía)
+
+#### Scenario: Reglas y selector no numérico
+- **WHEN** la entrada tiene reglas `=`, `<`, `<=`, `>`, `>=` y `other` y el selector no es un número
+- **THEN** las reglas numéricas no aplican y se devuelve `other`
+
+#### Scenario: Clave inexistente o heredada de Object
+- **WHEN** se llama `t('constructor')` sin que esa clave exista en el diccionario
+- **THEN** devuelve la clave tal cual
+
+#### Scenario: Mismo t entre componentes
+- **WHEN** dos componentes llaman a `useT('products')` con el mismo idioma activo
+- **THEN** reciben la misma función `t`
+
+#### Scenario: Otro t al cambiar de idioma
+- **WHEN** el idioma cambia y se vuelve a llamar a `useT('products')`
+- **THEN** recibe una función `t` distinta

@@ -141,3 +141,41 @@ describe('repintado al cambiar de idioma', () => {
     await act(async () => root.unmount());
   });
 });
+
+describe('traductor compartido', () => {
+  it('useT con el mismo ámbito devuelve el mismo t y otro ámbito, otro t', async () => {
+    const i18n = await make();
+    const seen: unknown[] = [];
+    const Probe = () => {
+      seen.push(useT(), useT(), useT<typeof es>(), useT(null));
+      return null;
+    };
+    renderToStaticMarkup(
+      <I18nProvider i18n={i18n}>
+        <Probe />
+        <Probe />
+      </I18nProvider>
+    );
+    expect(new Set(seen).size).toBe(1);
+  });
+
+  it('cambiar de idioma devuelve otro t', async () => {
+    const i18n = await make();
+    const seen: unknown[] = [];
+    const Probe = () => {
+      seen.push(useT());
+      return null;
+    };
+    const render = () =>
+      renderToStaticMarkup(
+        <I18nProvider i18n={i18n}>
+          <Probe />
+        </I18nProvider>
+      );
+    render();
+    await i18n.setLocale('en');
+    render();
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).not.toBe(seen[1]);
+  });
+});

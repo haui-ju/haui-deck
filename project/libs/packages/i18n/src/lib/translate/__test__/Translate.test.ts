@@ -93,3 +93,96 @@ describe('Translate', () => {
 
   void typeChecks;
 });
+
+describe('Translate: casos límite de equivalencia', () => {
+  const dictionary = {
+    plain: 'Sin variables',
+    empty: '',
+    only: '{a}',
+    twice: '{a}-{a}-{b}',
+    spaced: '{ a } {1x}',
+    value: 'Valor {value}',
+    eq: { '=2': 'dos', other: 'otro {value}' },
+    lt: { '<0': 'negativo', other: 'no negativo' },
+    le: { '<=1.5': 'hasta uno y medio', other: 'más' },
+    gt: { '>100': 'enorme', other: 'normal' },
+    ge: { '>=-1': 'desde menos uno', other: 'menos' },
+    exact: { a: 'A', 'b c': 'B C', other: 'O' },
+    noOther: { x: 'X' },
+  } as Record<string, unknown>;
+  const u = Translate.translator(dictionary as never) as unknown as (
+    key: string,
+    arg?: unknown
+  ) => string;
+
+  it('texto sin placeholders y texto vacío', () => {
+    expect(u('plain')).toBe('Sin variables');
+    expect(u('plain', { a: 1 })).toBe('Sin variables');
+    expect(u('empty')).toBe('');
+  });
+
+  it('placeholders repetidos, ausentes y mal formados', () => {
+    expect(u('only', { a: 'x' })).toBe('x');
+    expect(u('twice', { a: 1, b: 2 })).toBe('1-1-2');
+    expect(u('twice', { a: 1 })).toBe('1-1-');
+    expect(u('twice')).toBe('--');
+    expect(u('spaced', { a: 1 })).toBe('{ a } ');
+  });
+
+  it('repetir la llamada da la misma salida (caché)', () => {
+    expect(u('twice', { a: 1, b: 2 })).toBe('1-1-2');
+    expect(u('twice', { a: 3, b: 4 })).toBe('3-3-4');
+  });
+
+  it('{value} sin selector se pinta vacío y con él, el valor', () => {
+    expect(u('value', { value: 5 })).toBe('Valor 5');
+    expect(u('value')).toBe('Valor ');
+  });
+
+  it('reglas =, <, <=, >, >= y other', () => {
+    expect(u('eq', 2)).toBe('dos');
+    expect(u('eq', 3)).toBe('otro 3');
+    expect(u('lt', -1)).toBe('negativo');
+    expect(u('lt', 0)).toBe('no negativo');
+    expect(u('le', 1.5)).toBe('hasta uno y medio');
+    expect(u('le', 1.6)).toBe('más');
+    expect(u('gt', 101)).toBe('enorme');
+    expect(u('gt', 100)).toBe('normal');
+    expect(u('ge', -1)).toBe('desde menos uno');
+    expect(u('ge', -2)).toBe('menos');
+  });
+
+  it('selector no numérico: las reglas no aplican y cae en other', () => {
+    expect(u('eq', '2')).toBe('otro 2');
+    expect(u('lt', 'abc')).toBe('no negativo');
+    expect(u('eq', undefined)).toBe('otro ');
+    expect(u('eq', { value: 2 })).toBe('dos');
+  });
+
+  it('claves literales del texto, con espacios y sin other', () => {
+    expect(u('exact', 'a')).toBe('A');
+    expect(u('exact', 'b c')).toBe('B C');
+    expect(u('exact', 'zzz')).toBe('O');
+    expect(u('noOther', 'x')).toBe('X');
+    expect(u('noOther', 'y')).toBe('noOther');
+  });
+
+  it('claves inexistentes o heredadas de Object devuelven la clave', () => {
+    expect(u('missing')).toBe('missing');
+    expect(u('constructor')).toBe('constructor');
+    expect(u('toString')).toBe('toString');
+    expect(u('__proto__')).toBe('__proto__');
+  });
+
+  it('parts coincide con t en texto sin placeholders y con repetidos', () => {
+    expect(Translate.parts(dictionary as never, 'plain')).toEqual(['Sin variables']);
+    expect(Translate.parts(dictionary as never, 'empty')).toEqual([]);
+    expect(Translate.parts(dictionary as never, 'twice', { a: 1 })).toEqual([
+      { name: 'a', value: '1' },
+      '-',
+      { name: 'a', value: '1' },
+      '-',
+      { name: 'b', value: '' },
+    ]);
+  });
+});
