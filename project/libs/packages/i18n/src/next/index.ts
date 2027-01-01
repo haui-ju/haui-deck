@@ -1,3 +1,5 @@
+export { alternates } from './alternates';
 export { getT } from './getT';
 export { loadI18n } from './loadI18n';
-export type { LoadedI18n, NextConfig } from './next.type';
+export { localeParams } from './localeParams';
+export type { Alternates, LoadedI18n, NextConfig } from './next.type';

@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+.next
+coverage
+.claude
+.haui-deck
+docs/endpoints
+**/DOMAIN.md
+**/*.locale.ts
+**/i18n/index.ts
+tests/architecture/
+src/i18n/generated.ts
+src/i18n/bundles

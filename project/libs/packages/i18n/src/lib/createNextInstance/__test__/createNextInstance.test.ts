@@ -95,4 +95,23 @@ describe('createNextInstance', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
+
+  it('con navigate va al idioma nuevo en vez de refrescar', async () => {
+    const navigate = vi.fn();
+    const refresh = vi.fn();
+    const instance = createNextInstance({
+      locale: 'es',
+      locales: ['es', 'en'],
+      defaultLocale: 'es',
+      dictionary: {},
+      cookie: { name: 'locale', maxAge: 60_000 },
+      refresh,
+      navigate,
+    });
+    expect(await instance.setLocale('en')).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('en');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(await instance.setLocale('xx')).toBe(false);
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
 });

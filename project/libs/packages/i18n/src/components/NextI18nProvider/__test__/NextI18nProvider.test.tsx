@@ -8,8 +8,12 @@ import { useT } from '@hooks/useT';
 import NextI18nProvider from '../index';
 
 const refresh = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh, replace }),
+  usePathname: () => '/es/about',
+}));
 
 const Probe = () => {
   const t = useT();
@@ -44,6 +48,7 @@ describe('NextI18nProvider', () => {
   beforeEach(() => {
     globals.IS_REACT_ACT_ENVIRONMENT = true;
     refresh.mockClear();
+    replace.mockClear();
     document.cookie = 'locale=; max-age=0; path=/';
     host = document.createElement('div');
     root = createRoot(host);
@@ -98,5 +103,43 @@ describe('NextI18nProvider', () => {
       </NextI18nProvider>
     );
     expect(button().textContent).toBe('en:Products');
+  });
+
+  it('con routing navega a la misma ruta con el idioma nuevo, sin refrescar', async () => {
+    window.history.pushState({}, '', '/es/about?tab=1#top');
+    const save = vi.fn(async () => undefined);
+    show(
+      <NextI18nProvider {...props} routing save={save}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => {
+      button().click();
+    });
+    expect(save).toHaveBeenCalledWith('en');
+    expect(replace).toHaveBeenCalledWith('/en/about?tab=1#top');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(document.cookie).toContain('locale=en');
+    window.history.pushState({}, '', '/');
+  });
+
+  it('con routing, si save falla no navega', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    show(
+      <NextI18nProvider
+        {...props}
+        routing
+        save={async () => {
+          throw new Error('boom');
+        }}
+      >
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => {
+      button().click();
+    });
+    expect(replace).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

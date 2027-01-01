@@ -6,6 +6,7 @@ export default defineConfig({
     react: 'src/react/index.ts',
     next: 'src/next/index.ts',
     'next-client': 'src/next/client/index.ts',
+    'next-proxy': 'src/next/proxy/index.ts',
   },
   format: 'esm',
   dts: true,

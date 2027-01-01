@@ -10,6 +10,12 @@ export interface LoadedI18n {
   dictionary: Dictionary;
   cookie: CookieSpec;
   save?: Save;
+  routing?: boolean;
+}
+
+export interface Alternates {
+  canonical: string;
+  languages: Record<string, string>;
 }
 
 type CookieOptions = {
@@ -52,4 +58,25 @@ type NextPersist =
 /**
  * `Config` para Next: igual que la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (el servidor no puede leer `localStorage` ni `sessionStorage`).
  */
-export type NextConfig = Omit<Config, 'persist' | 'loadTimeout'> & { persist: NextPersist };
+export type NextConfig = Omit<Config, 'persist' | 'loadTimeout'> & {
+  persist: NextPersist;
+  /**
+   * Idioma en la URL (`/es/…`, `/en/…`): `url` devuelve el parámetro de la carpeta `[lang]` (el getter `lang` de `next/root-params`) y `param` es el nombre de esa carpeta. Con él, el idioma sale de la URL y las páginas pueden ser estáticas; `resolve` no se usa.
+   *
+   * @default undefined (modo cookie: el idioma sale de `resolve`, la cookie y `Accept-Language`)
+   */
+  routing?: {
+    url: () => Promise<string | undefined>;
+    /**
+     * Nombre del parámetro de ruta que usa `generateStaticParams`.
+     *
+     * @default 'lang'
+     */
+    param?: string;
+  };
+};
+
+/**
+ * Lo que necesita `createI18nProxy`: el proxy no puede importar `next/root-params` ni los diccionarios, así que recibe solo estos campos de `NextConfig`.
+ */
+export type ProxyConfig = Pick<NextConfig, 'locales' | 'defaultLocale' | 'persist' | 'detect'>;

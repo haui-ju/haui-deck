@@ -20,6 +20,10 @@
     "./next/client": {
       "types": "./dist/next-client.d.mts",
       "import": "./dist/next-client.mjs"
+    },
+    "./next/proxy": {
+      "types": "./dist/next-proxy.d.mts",
+      "import": "./dist/next-proxy.mjs"
     }
   },
   "files": [

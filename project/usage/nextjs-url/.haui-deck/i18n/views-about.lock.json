@@ -1,0 +1,9 @@
+{
+  "scope": "src/views/about/i18n",
+  "locales": {
+    "en": {
+      "header.title": "9b8d1db0",
+      "header.description": "513ee124"
+    }
+  }
+}

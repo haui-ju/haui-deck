@@ -17,3 +17,8 @@ export const DEFAULT_MAX_AGE = 31_536_000_000;
  * Nombre con el que se guarda el idioma en la cookie o el storage de `persist`.
  */
 export const DEFAULT_COOKIE_NAME = 'locale';
+
+/**
+ * Nombre del parámetro de ruta del idioma (la carpeta `app/[lang]`) cuando `routing.param` no se indica.
+ */
+export const DEFAULT_ROUTING_PARAM = 'lang';

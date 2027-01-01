@@ -164,11 +164,7 @@ export class I18n {
   }
 
   private race(pending: Promise<unknown>, controller: AbortController) {
-    return withTimeout(
-      pending,
-      this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT,
-      controller
-    );
+    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT, controller);
   }
 
   private async applyLate(pending: Promise<unknown>) {
