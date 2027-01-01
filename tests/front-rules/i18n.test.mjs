@@ -34,6 +34,9 @@ const write = (root, rel, body) => {
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const run = (root, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
 const runInit = (root, ...args) => run(root, "init", ...args);
+const pkg = (root, deps, dir = ".") => write(root, `${dir}/package.json`, JSON.stringify({ name: "app", dependencies: deps }));
+const VITE = { react: "19.3.1", vite: "8.0.0" };
+const NEXT = { next: "16.5.3", react: "19.3.1" };
 const json = (result) => JSON.parse(result.stdout || result.stderr);
 const applyJson = (root, data) => {
   const file = path.join(root, "translations.json");
@@ -100,6 +103,7 @@ test("con las rutas sin aprobar, init/generate/adopt se niegan y check/status si
   }
   for (const command of ["check", "status"]) assert.doesNotMatch(run(blocked, command).stderr, /aprobadas/);
   const other = project(null);
+  pkg(other, VITE);
   fs.writeFileSync(path.join(other, ".haui-deck/config.yaml"), configYaml({}, { src: "app" }));
   assert.equal(json(runInit(other, "--locales", "es,en", "--default", "es")).files["app/i18n/config.ts"], "created");
   assert.ok(!fs.existsSync(path.join(other, "src")));
@@ -111,6 +115,7 @@ test("pt-BR y es-PE son válidos", () => {
 
 test("init crea las plantillas sin pisar lo existente", () => {
   const root = project(null);
+  pkg(root, VITE);
   const first = json(runInit(root, "--locales", "es,en", "--default", "es"));
   assert.deepEqual(first.files, {
     "src/i18n/config.ts": "created",
@@ -131,9 +136,10 @@ test("init crea las plantillas sin pisar lo existente", () => {
   assert.equal(json(run(root, "check")).generated, "missing");
 });
 
-test("init --next agrega el server action y lo usa como save; locales inválidos no escriben", () => {
+test("init --next (o --routing cookie) agrega el server action y lo usa como save; locales inválidos no escriben", () => {
   const root = project(null);
-  const result = json(runInit(root, "--next"));
+  pkg(root, NEXT);
+  const result = json(runInit(root, "--routing", "cookie"));
   assert.equal(result.files["src/i18n/actions/saveLocale.ts"], "created");
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
@@ -149,7 +155,12 @@ test("init --next agrega el server action y lo usa como save; locales inválidos
   assert.match(action, /Object\.hasOwn\(loaders, locale\)/);
   assert.match(action, /from '\.\.\/generated'/);
   assert.ok(!action.includes("config"));
+  const legacy = project(null);
+  pkg(legacy, NEXT);
+  assert.equal(runInit(legacy, "--next").status, 0);
+  assert.equal(read(legacy, "src/i18n/config.ts"), config);
   const bad = project(null);
+  pkg(bad, VITE);
   assert.equal(runInit(bad, "--locales", "es,xx").status, 1);
   assert.ok(!fs.existsSync(path.join(bad, "src/i18n")));
 });
@@ -605,3 +616,149 @@ test("cambiar el defaultLocale con los otros idiomas desincronizados los deja al
 });
 
 if (!process.exitCode) console.log("\nAll tests passed");
+
+const NEXT_URL_PROXY = `import { createI18nProxy } from '@haui-ju/i18n/next/proxy';
+
+export const proxy = createI18nProxy({
+  locales: ['es', 'en'],
+  defaultLocale: 'es',
+  persist: 'cookie',
+});
+
+export const config = {
+  matcher: ['/((?!_next|api|.*\\..*).*)'],
+};
+`;
+
+test("init en Next sin --routing se niega y no escribe nada; --routing inválido también", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  const result = runInit(root);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--routing cookie.*--routing url/);
+  assert.equal(runInit(root, "--routing", "otro").status, 1);
+  assert.ok(!fs.existsSync(path.join(root, "src")));
+});
+
+test("init --routing url genera config con routing, proxy, saveLocale validada y los pasos", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  write(root, "src/app/layout.tsx", "export default () => null;\n");
+  const result = json(runInit(root, "--routing", "url"));
+  assert.deepEqual(result.files, {
+    "src/i18n/config.ts": "created",
+    "src/i18n/locale.map.ts": "created",
+    "src/i18n-app/es.locale.ts": "created",
+    "src/i18n/actions/saveLocale.ts": "created",
+    "src/proxy.ts": "created",
+  });
+  const config = read(root, "src/i18n/config.ts");
+  assert.match(config, /import \{ lang \} from 'next\/root-params';/);
+  assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},\n {2}routing: \{ url: lang, param: 'lang' \},/);
+  assert.ok(!config.includes("resolve"));
+  assert.equal(read(root, "src/proxy.ts"), NEXT_URL_PROXY);
+  assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /Object\.hasOwn\(loaders, locale\)/);
+  const steps = result.next.join("\n");
+  assert.match(steps, /src\/app\/ a src\/app\/\[lang\]\//);
+  assert.match(steps, /localeParams\(i18nConfig\)/);
+  assert.match(steps, /<html lang=\{i18n\.locale\} dir=\{i18n\.dir\}>/);
+  assert.ok(fs.existsSync(path.join(root, "src/app/layout.tsx")));
+  assert.equal(json(run(root, "check")).errors, undefined);
+  const again = json(runInit(root, "--routing", "url"));
+  assert.ok(Object.values(again.files).every((state) => state === "exists"));
+});
+
+test("React (Vite) no pregunta el modo; --routing url y --next se rechazan; sin tipo conocido se niega", () => {
+  const root = project(null);
+  pkg(root, VITE);
+  assert.equal(runInit(root, "--routing", "url").status, 1);
+  assert.equal(runInit(root, "--next").status, 1);
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n")));
+  assert.equal(runInit(root).status, 0);
+  assert.match(read(root, "src/i18n/config.ts"), /createI18n\(\{/);
+  const unknown = project(null);
+  assert.match(runInit(unknown).stderr, /next, o react y vite/);
+});
+
+test("el proxy desfasado se informa en check y sync (generate/tidy) lo corrige sin tocar el resto", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  runInit(root, "--routing", "url");
+  write(root, "src/views/home/i18n/es.locale.ts", MAIN);
+  assert.equal(json(run(root, "generate")).written.includes("src/proxy.ts"), false);
+  setConfig(root, { locales: ["es", "en", "pt-BR"], main: "es" });
+  const check = run(root, "check");
+  assert.equal(json(check).proxy, "stale");
+  assert.equal(check.status, 1);
+  const tidy = json(run(root, "tidy"));
+  assert.ok(tidy.written.includes("src/proxy.ts"));
+  const proxy = read(root, "src/proxy.ts");
+  assert.match(proxy, /locales: \['es', 'en', 'pt-BR'\],\n {2}defaultLocale: 'es',\n {2}persist: 'cookie',/);
+  assert.ok(proxy.endsWith(NEXT_URL_PROXY.slice(NEXT_URL_PROXY.indexOf("export const config"))));
+  assert.equal(json(run(root, "check")).proxy, "ok");
+  write(root, "src/proxy.ts", "export const proxy = () => {};\n");
+  assert.equal(json(run(root, "check")).proxy, "invalid");
+});
+
+const turboYaml = (approved = true) => `version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\n    docs: apps/docs\npackages:\n  approved: ${approved}\n`;
+
+function turbo(approved = true) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-turbo-"));
+  write(root, ".haui-deck/config.yaml", turboYaml(approved));
+  pkg(root, NEXT, "apps/web");
+  pkg(root, VITE, "apps/docs");
+  return root;
+}
+const runIn = (root, dir, ...args) => spawnSync("node", [SCRIPT, ...args], { cwd: path.join(root, dir), env: { ...process.env, CLAUDE_PROJECT_DIR: "" }, encoding: "utf8" });
+
+test("Turborepo: init con --app o desde la carpeta de la app, cada app con su config y su tipo", () => {
+  const root = turbo();
+  assert.match(run(root, "init").stderr, /No se sabe en qué app trabajar/);
+  assert.equal(run(root, "init", "--app", "nada").status, 1);
+  assert.equal(json(run(root, "init", "--app", "web", "--routing", "url")).files["src/proxy.ts"], "created");
+  assert.ok(fs.existsSync(path.join(root, "apps/web/src/i18n/config.ts")));
+  assert.equal(json(runIn(root, "apps/docs", "init", "--locales", "es,en")).files["src/i18n/config.ts"], "created");
+  assert.match(read(root, "apps/docs/src/i18n/config.ts"), /createI18n\(\{/);
+  assert.ok(!fs.existsSync(path.join(root, "src")));
+});
+
+test("Turborepo: desde apps/web check y apply usan packages.approved, no paths, y el lock va en la raíz por app", () => {
+  const root = turbo();
+  assert.equal(run(root, "init", "--app", "web", "--routing", "cookie").status, 0);
+  write(root, `apps/web/${SCOPE}/es.locale.ts`, MAIN);
+  write(root, "translations.json", JSON.stringify({ [SCOPE]: { en: EN } }));
+  const file = path.join(root, "translations.json");
+  const applied = runIn(root, "apps/web", "apply", file);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.equal(runIn(root, "apps/web", "check").status, 0);
+  assert.ok(fs.existsSync(path.join(root, ".haui-deck/i18n/web/views-products.lock.json")));
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/.haui-deck")));
+  assert.ok(fs.existsSync(path.join(root, "apps/web/src/i18n/generated.ts")));
+  assert.equal(run(root, "check", "--app", "docs").status, 1);
+  assert.match(json(run(root, "check", "--app", "docs")).errors[0], /config\.ts no existe/);
+});
+
+test("Turborepo sin packages.approved: init y apply se niegan y piden aprobar", () => {
+  const root = turbo(false);
+  const result = run(root, "init", "--app", "web", "--routing", "cookie");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /packages.*deck-core-init approve/);
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
+});
+
+test("Turborepo: el config de la raíz gana sobre un .haui-deck suelto dentro de la app y tidy trae su lock", () => {
+  const root = turbo();
+  run(root, "init", "--app", "web", "--routing", "cookie");
+  write(root, `apps/web/${SCOPE}/es.locale.ts`, MAIN);
+  write(root, "translations.json", JSON.stringify({ [SCOPE]: { en: EN } }));
+  assert.equal(run(root, "apply", "--app", "web", path.join(root, "translations.json")).status, 0);
+  const lock = read(root, ".haui-deck/i18n/web/views-products.lock.json");
+  fs.rmSync(path.join(root, ".haui-deck/i18n/web"), { recursive: true });
+  write(root, "apps/web/.haui-deck/i18n/views-products.lock.json", lock);
+  assert.equal(runIn(root, "apps/web", "check").status, 1);
+  const tidy = json(runIn(root, "apps/web", "tidy"));
+  assert.deepEqual(tidy.migrated, [`${SCOPE}/en`]);
+  assert.ok(!fs.existsSync(path.join(root, "apps/web/.haui-deck")));
+  assert.equal(runIn(root, "apps/web", "check").status, 0);
+  assert.equal(read(root, ".haui-deck/i18n/web/views-products.lock.json"), lock);
+});

@@ -8,7 +8,7 @@ description: >-
   loaders file. Use when the user runs /deck-front-i18n, enables i18n, adds a
   language, or edits a default-locale dictionary.
 disable-model-invocation: true
-argument-hint: "[init | sync]"
+argument-hint: "[init | sync] [--app <nombre>]"
 allowed-tools: Bash(node *i18n.mjs*), Read, Write
 ---
 
@@ -18,7 +18,7 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 ## Instructions
 
-1. cwd = raíz del proyecto. Si el script se niega por rutas sin aprobar, indica `/deck-core-init approve` y detente. Según `$ARGUMENTS`:
+1. cwd = raíz del proyecto (o la carpeta de la app en un Turborepo; si hay `workspace` en `.haui-deck/config.yaml` y no estás dentro de una app, añade `--app <nombre>` a **todos** los comandos del script). Los diccionarios y `generated.ts` son de la app y el lock va en `.haui-deck/i18n/<app>/` de la raíz. Si el script se niega por rutas sin aprobar, indica `/deck-core-init approve` y detente. Según `$ARGUMENTS`:
    - `init` → pasos de **Init** (abajo) y detente.
    - vacío o `sync` → si `src/i18n/config.ts` no existe, indica `/deck-front-i18n init` y detente; si existe, sigue.
    - otro valor → muestra `[init | sync]` y detente.
@@ -34,14 +34,15 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 ## Init
 
-1. Pregunta los idiomas, el idioma por defecto y si el proyecto es Next.js, salvo que el usuario ya los dio.
-2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--next]`. Si devuelve errores (idioma inexistente o repetido…), muéstralos, vuelve a preguntar y no escribas nada.
-3. Muestra `files` (`created` o `exists`) y `next` tal cual: instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
+1. Pregunta los idiomas y el idioma por defecto, salvo que el usuario ya los dio. El tipo de app lo detecta el script de su `package.json` (`next`, o `react` con `vite`). Solo si la app es **Next**, pregunta el modo: **cookie** (idioma por cookie y `Accept-Language`, páginas dinámicas) o **URL** (`/es`, `/en`: una dirección por idioma, páginas estáticas y SEO). No lo asumas. En React no preguntes el modo.
+2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--routing cookie|url]`. Si devuelve errores (idioma inexistente o repetido, tipo de app no detectado…), muéstralos, vuelve a preguntar y no escribas nada.
+3. Muestra `files` (`created` o `exists`) y `next` tal cual (en modo URL incluye los pasos para mover `app/*` a `app/[lang]/*`, `generateStaticParams` y `<html lang dir>`: los hace el usuario, `init` no mueve archivos): instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*` y `@i18n-app/*`. Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
    `config.ts` ya trae `resolveTimeout: 1_500` (y `loadTimeout: 5_000` en React) explícitos: todos los tiempos del paquete, incluido `maxAge` de la cookie, van en **milisegundos**. `resolveTimeout` retrasa el primer pintado; ajústalo a tu backend.
 4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace
 
-- `init` no pisa archivos existentes ni escribe `generated.ts`.
+- `init` no pisa archivos existentes ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`.
+- En modo URL `proxy.ts` repite los idiomas de `config.ts` (no puede importarlo): `sync` los mantiene iguales y `check` avisa si se desfasan.
 - No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.
