@@ -573,9 +573,11 @@ const configTemplate = (config, next) => (next ? nextTemplate(config) : viteTemp
 
 const ACTION_TEMPLATE = `'use server';
 
+import { loaders } from '../generated';
+
 export async function saveLocale(locale: string) {
-  // TODO: guardar el idioma en tu backend
-  void locale;
+  if (!Object.hasOwn(loaders, locale)) throw new Error(\`Idioma no válido: \${locale}\`);
+  // TODO: autenticar al usuario y guardar el idioma en tu backend
 }
 `;
 

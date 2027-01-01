@@ -33,14 +33,20 @@ const webStorage = (kind: 'localStorage' | 'sessionStorage', name: string): Read
 
 const cookie = (name: string, maxAge: number): Reader => ({
   read: () => {
-    const jar = globalThis.document?.cookie ?? '';
-    const found = jar.split('; ').find(pair => pair.startsWith(`${name}=`));
-    if (!found) return undefined;
-    return decodeURIComponent(found.slice(name.length + 1));
+    try {
+      const jar = globalThis.document?.cookie ?? '';
+      const found = jar.split('; ').find(pair => pair.startsWith(`${name}=`));
+      if (!found) return undefined;
+      return decodeURIComponent(found.slice(name.length + 1));
+    } catch {
+      return undefined;
+    }
   },
   write: locale => {
     if (!globalThis.document) return;
-    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; path=/; max-age=${Math.ceil(maxAge / 1000)}; SameSite=Lax`;
+    const attributes = [`path=/`, `max-age=${Math.ceil(maxAge / 1000)}`, 'SameSite=Lax'];
+    if (globalThis.location?.protocol === 'https:') attributes.push('Secure');
+    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; ${attributes.join('; ')}`;
   },
 });
 

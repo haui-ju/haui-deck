@@ -9,13 +9,26 @@ import { matchLocale } from '@lib/matchLocale';
 import { withTimeout } from '@lib/withTimeout';
 import type { LoadedI18n, NextConfig } from './next.type';
 
+const weightOf = (params: string[]): number => {
+  const param = params.map(item => item.trim()).find(item => item.toLowerCase().startsWith('q='));
+  if (!param) return 1;
+  const text = param.slice(2).trim();
+  if (!/^\d+(\.\d+)?$/.test(text)) return 0;
+  return Number(text);
+};
+
 const acceptedTags = (header: string | null | undefined): string[] => {
   const weighted = (header ?? '')
     .split(',')
-    .map(part => part.trim().split(';q='))
-    .filter(([tag]) => tag)
-    .map(([tag, q]) => ({ tag, q: Number(q ?? 1) }));
+    .map(part => part.split(';'))
+    .map(([tag, ...params]) => ({ tag: tag.trim(), q: weightOf(params) }))
+    .filter(item => item.tag && item.q > 0);
   return weighted.sort((a, b) => b.q - a.q).map(item => item.tag);
+};
+
+const matched = (config: NextConfig, value: unknown): Locale | undefined => {
+  if (typeof value !== 'string') return undefined;
+  return matchLocale(config.locales, value);
 };
 
 const fromBackend = async (config: NextConfig) => {
@@ -24,8 +37,8 @@ const fromBackend = async (config: NextConfig) => {
 };
 
 const fromRequest = async (config: NextConfig, cookieName: string): Promise<Locale> => {
-  const saved = (await cookies()).get(cookieName)?.value;
-  if (saved && config.locales.includes(saved)) return saved;
+  const saved = matched(config, (await cookies()).get(cookieName)?.value);
+  if (saved) return saved;
   if (config.detect === false) return config.defaultLocale;
   const tags = acceptedTags((await headers()).get('accept-language'));
   for (const tag of tags) {
@@ -64,9 +77,7 @@ const decide = async (config: NextConfig, cookieName: string): Promise<Locale> =
   if (outcome.value === undefined || outcome.value === null) {
     return fromRequest(config, cookieName);
   }
-  const value = outcome.value as Locale;
-  if (config.locales.includes(value)) return value;
-  return config.defaultLocale;
+  return matched(config, outcome.value) ?? config.defaultLocale;
 };
 
 /**

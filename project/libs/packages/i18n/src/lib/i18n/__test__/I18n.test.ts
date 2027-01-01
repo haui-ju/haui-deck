@@ -132,6 +132,41 @@ describe('idioma inicial', () => {
   });
 });
 
+describe('robustez', () => {
+  it('una cookie malformada no rompe ready y pinta el idioma por defecto', async () => {
+    document.cookie = 'locale=%E0%A4%A; path=/';
+    const i18n = make({ persist: 'cookie' });
+    await expect(i18n.ready()).resolves.toBeUndefined();
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('normaliza el idioma de resolve: pt-BR con es y pt da pt', async () => {
+    const pt = { title: 'Produtos' } as const;
+    const i18n = createI18n({
+      locales: ['es', 'pt'],
+      defaultLocale: 'es',
+      loaders: { es: { '': es }, pt: () => loadScopes({ '': async () => ({ default: pt }) }) },
+      detect: false,
+      resolve: async () => 'pt-BR',
+    });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('pt');
+  });
+
+  it('normaliza mayúsculas de la caché: EN da en', async () => {
+    document.cookie = 'locale=EN; path=/';
+    const i18n = make({ persist: 'cookie' });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('en');
+  });
+
+  it('un resolve con algo que no es texto da el idioma por defecto', async () => {
+    const i18n = make({ resolve: async () => 42 as never });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('es');
+  });
+});
+
 describe('tiempos de espera', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -287,6 +322,41 @@ describe('guardado', () => {
     const second = i18n.setLocale('es');
     expect(await Promise.all([first, second])).toEqual([false, true]);
     expect(i18n.getLocale()).toBe('es');
+  });
+
+  const DELAYS: Record<string, number> = { en: 40, es: 1 };
+
+  it('los save se encadenan: el siguiente empieza cuando terminó el anterior y gana el último', async () => {
+    const events: string[] = [];
+    const save = async (locale: string) => {
+      events.push(`inicio ${locale}`);
+      await wait(DELAYS[locale]);
+      events.push(`fin ${locale}`);
+    };
+    const i18n = make({ persist: { storage: 'localStorage', save } });
+    await i18n.ready();
+    await i18n.setLocale('en');
+    await i18n.setLocale('es');
+    events.length = 0;
+    const first = i18n.setLocale('en');
+    await wait(5);
+    const second = i18n.setLocale('es');
+    expect(await Promise.all([first, second])).toEqual([false, true]);
+    expect(events).toEqual(['inicio en', 'fin en', 'inicio es', 'fin es']);
+    expect(i18n.getLocale()).toBe('es');
+    expect(localStorage.getItem('locale')).toBe('es');
+  });
+
+  it('un save que falla no impide el siguiente', async () => {
+    let calls = 0;
+    const save = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('boom');
+    };
+    const i18n = make({ persist: { save } });
+    await i18n.ready();
+    expect(await i18n.setLocale('en')).toBe(false);
+    expect(await i18n.setLocale('en')).toBe(true);
   });
 
   it('un idioma que no existe no cambia nada', async () => {

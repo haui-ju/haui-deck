@@ -145,6 +145,10 @@ test("init --next agrega el server action y lo usa como save; locales inválidos
   assert.equal(run(root, "check").status, 1);
   assert.equal(json(run(root, "check")).errors, undefined);
   assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /^'use server';/);
+  const action = read(root, "src/i18n/actions/saveLocale.ts");
+  assert.match(action, /Object\.hasOwn\(loaders, locale\)/);
+  assert.match(action, /from '\.\.\/generated'/);
+  assert.ok(!action.includes("config"));
   const bad = project(null);
   assert.equal(runInit(bad, "--locales", "es,xx").status, 1);
   assert.ok(!fs.existsSync(path.join(bad, "src/i18n")));

@@ -32,6 +32,8 @@ export class I18n {
 
   private requests = 0;
 
+  private saving: Promise<unknown> = Promise.resolve();
+
   private starting?: Promise<void>;
 
   constructor(config: Config) {
@@ -79,7 +81,8 @@ export class I18n {
     const request = this.requests;
     try {
       await this.load(locale);
-      if (save) await this.persistence.save?.(locale);
+      if (request !== this.requests) return false;
+      if (save) await this.enqueue(locale, request);
     } catch (error) {
       this.report(error, locale);
       return false;
@@ -88,6 +91,15 @@ export class I18n {
     this.persistence.write(locale);
     this.store.setState({ locale });
     return true;
+  }
+
+  private enqueue(locale: Locale, request: number): Promise<unknown> {
+    const run = this.saving.then(() => {
+      if (request !== this.requests) return undefined;
+      return this.persistence.save?.(locale);
+    });
+    this.saving = run.catch(() => undefined);
+    return run;
   }
 
   private async start() {
@@ -134,8 +146,7 @@ export class I18n {
       return locale;
     }
     if (outcome.value === undefined || outcome.value === null) return this.fallback();
-    if (this.isLocale(outcome.value)) return outcome.value;
-    return this.defaultLocale;
+    return this.matched(outcome.value) ?? this.defaultLocale;
   }
 
   private timeoutError(): Error {
@@ -151,12 +162,13 @@ export class I18n {
   private async applyLate(pending: Promise<unknown>) {
     const value = await pending.catch(() => undefined);
     await this.starting;
-    if (this.isLocale(value)) await this.applyLocale(value);
+    const locale = this.matched(value);
+    if (locale) await this.applyLocale(locale);
   }
 
   private fallback(): Locale {
-    const saved = this.persistence.read();
-    if (this.isLocale(saved)) return saved;
+    const saved = this.matched(this.persistence.read());
+    if (saved) return saved;
     return this.detected();
   }
 
@@ -172,6 +184,11 @@ export class I18n {
   private async load(locale: Locale) {
     if (this.dictionaries.has(locale)) return;
     this.dictionaries.set(locale, await loadLocale(this.config.loaders, locale));
+  }
+
+  private matched(value: unknown): Locale | undefined {
+    if (typeof value !== 'string') return undefined;
+    return matchLocale(this.locales, value);
   }
 
   private isLocale(value: unknown): value is Locale {

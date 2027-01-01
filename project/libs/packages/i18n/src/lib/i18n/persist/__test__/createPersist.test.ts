@@ -26,3 +26,25 @@ describe('createPersist: max-age de la cookie', () => {
     expect(writes[0]).toContain('max-age=31536000;');
   });
 });
+
+describe('createPersist: lectura y Secure', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.cookie = 'locale=; path=/; max-age=0';
+  });
+
+  it('una cookie mal codificada devuelve undefined en vez de lanzar', () => {
+    document.cookie = 'locale=%E0%A4%A; path=/';
+    expect(createPersist('cookie').read()).toBeUndefined();
+  });
+
+  it('agrega Secure solo en https', () => {
+    const writes = written();
+    createPersist('cookie').write('en');
+    expect(writes[0]).not.toContain('Secure');
+    vi.stubGlobal('location', { protocol: 'https:' });
+    createPersist('cookie').write('en');
+    expect(writes[1]).toMatch(/; Secure$/);
+  });
+});

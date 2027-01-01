@@ -65,6 +65,25 @@ describe('loadI18n', () => {
     expect((await loadI18n(make())).locale).toBe('es');
   });
 
+  it('normaliza el idioma de resolve y de la cookie', async () => {
+    jar.cookie = 'EN';
+    expect((await loadI18n(make())).locale).toBe('en');
+    jar.cookie = undefined;
+    expect((await loadI18n(make({ resolve: async () => 'en-US' }))).locale).toBe('en');
+  });
+
+  it('Accept-Language ignora q=0 y valores no numéricos', async () => {
+    jar.language = 'en;q=0, es;q=0.8';
+    expect((await loadI18n(make({ defaultLocale: 'en' }))).locale).toBe('es');
+    jar.language = 'en;q=abc, es;q=0.1';
+    expect((await loadI18n(make({ defaultLocale: 'en' }))).locale).toBe('es');
+  });
+
+  it('Accept-Language tolera espacios alrededor de q', async () => {
+    jar.language = 'es; q=0.5, en; q=0.9';
+    expect((await loadI18n(make())).locale).toBe('en');
+  });
+
   it('un idioma inexistente del backend da defaultLocale sin mirar la cookie', async () => {
     jar.cookie = 'en';
     expect((await loadI18n(make({ resolve: async () => 'xx' }))).locale).toBe('es');
