@@ -16,7 +16,7 @@
  *   tidy               limpia sin preguntar: borra los idiomas que ya no están en `locales`, deja el idioma por defecto
  *                      como diccionario propio si venía generado (cambio de defaultLocale), migra el lock global viejo,
  *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts
- *   generate           regenera <src>/i18n/generated.ts (determinista; no traduce)
+ *   generate           regenera <src>/i18n/generated.ts y un bundle por idioma no principal en <src>/i18n/bundles/ (determinista; no traduce)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
  *
@@ -306,22 +306,29 @@ function serialize(dict) {
 const ident = (text) => text.replace(/\W/g, "_");
 const GENERATED_HEADER = "// Generado por /deck-front-i18n. No modificar.";
 
+const scopeName = (locale, scope) => `${ident(locale)}_${scope.prefix === "" ? "app" : ident(scope.prefix)}`;
+const sortedScopes = (root, config) => scopeInfos(root, config).sort((a, b) => a.prefix.localeCompare(b.prefix));
+
+export function bundleText(root, config, locale) {
+  const scopes = sortedScopes(root, config);
+  const imports = scopes.map((scope) => ({ line: `import ${scopeName(locale, scope)} from '${scope.alias}/${locale}.locale';`, key: scope.alias }));
+  imports.sort((a, b) => a.key.localeCompare(b.key));
+  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${scopeName(locale, scope)},`);
+  return `${[GENERATED_HEADER, ...imports.map((i) => i.line)].join("\n")}\n\nexport default {\n${entries.join("\n")}\n};\n`;
+}
+
 export function generatedText(root, config) {
-  const scopes = scopeInfos(root, config).sort((a, b) => a.prefix.localeCompare(b.prefix));
-  const name = (locale, scope) => `${ident(locale)}_${scope.prefix === "" ? "app" : ident(scope.prefix)}`;
+  const scopes = sortedScopes(root, config);
   const main = ident(config.main);
   const others = config.locales.filter((l) => l !== config.main);
-  const imports = scopes.map((scope) => ({ line: `import ${name(config.main, scope)} from '${scope.alias}/${config.main}.locale';`, key: scope.alias }));
+  const imports = scopes.map((scope) => ({ line: `import ${scopeName(config.main, scope)} from '${scope.alias}/${config.main}.locale';`, key: scope.alias }));
   imports.sort((a, b) => a.key.localeCompare(b.key));
   const head = [GENERATED_HEADER];
   if (others.length) head.push("import { loadScopes } from '@haui-ju/i18n';");
   head.push(...imports.map((i) => i.line));
-  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${name(config.main, scope)},`);
+  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${scopeName(config.main, scope)},`);
   const mainBlock = `const ${main} = {\n${entries.join("\n")}\n};`;
-  const loaderLines = others.map((locale) => {
-    const inner = scopes.map((scope) => `      ${propName(scope.prefix)}: () => import('${scope.alias}/${locale}.locale'),`);
-    return `  ${propName(locale)}: () =>\n    loadScopes({\n${inner.join("\n")}\n    }),`;
-  });
+  const loaderLines = others.map((locale) => `  ${propName(locale)}: () => import('./bundles/${locale}.bundle').then((module) => loadScopes(module.default)),`);
   const mainKey = main === config.main ? `  ${main},` : `  ${propName(config.main)}: ${main},`;
   const loaders = `export const loaders = {\n${[mainKey, ...loaderLines].join("\n")}\n};`;
   const union = config.locales.map(quote).join(" | ");
@@ -330,17 +337,54 @@ export function generatedText(root, config) {
 }
 
 const generatedPath = (root, config) => path.join(root, config.src, "i18n/generated.ts");
+const bundlesDir = (root, config) => path.join(root, config.src, "i18n/bundles");
+const bundlePath = (root, config, locale) => path.join(bundlesDir(root, config), `${locale}.bundle.ts`);
+
+function staleBundles(root, config) {
+  const dir = bundlesDir(root, config);
+  if (!fs.existsSync(dir)) return [];
+  const wanted = new Set(config.locales.filter((l) => l !== config.main).map((l) => `${l}.bundle.ts`));
+  return fs.readdirSync(dir).filter((name) => /\.bundle\.ts$/.test(name) && !wanted.has(name)).sort();
+}
+
+function fileState(file, text) {
+  if (!fs.existsSync(file)) return "missing";
+  return fs.readFileSync(file, "utf8") === text ? "ok" : "stale";
+}
 
 export function generatedState(root, config) {
-  const file = generatedPath(root, config);
-  if (!fs.existsSync(file)) return "missing";
-  return fs.readFileSync(file, "utf8") === generatedText(root, config) ? "ok" : "stale";
+  const states = [fileState(generatedPath(root, config), generatedText(root, config))];
+  for (const locale of config.locales.filter((l) => l !== config.main)) {
+    states.push(fileState(bundlePath(root, config, locale), bundleText(root, config, locale)));
+  }
+  if (staleBundles(root, config).length) states.push("stale");
+  if (states[0] === "missing") return "missing";
+  return states.every((state) => state === "ok") ? "ok" : "stale";
+}
+
+export function removeStaleBundles(root, config) {
+  const deleted = [];
+  for (const name of staleBundles(root, config)) {
+    fs.rmSync(path.join(bundlesDir(root, config), name));
+    deleted.push(`${config.src}/i18n/bundles/${name}`);
+  }
+  return deleted;
 }
 
 export function writeGenerated(root, config) {
-  const state = generatedState(root, config);
-  if (state !== "ok") fs.writeFileSync(generatedPath(root, config), generatedText(root, config), "utf8");
-  return state === "ok" ? [] : [`${config.src}/i18n/generated.ts`];
+  const written = [];
+  const files = config.locales
+    .filter((l) => l !== config.main)
+    .map((locale) => ({ file: bundlePath(root, config, locale), text: bundleText(root, config, locale), rel: `${config.src}/i18n/bundles/${locale}.bundle.ts` }));
+  files.push({ file: generatedPath(root, config), text: generatedText(root, config), rel: `${config.src}/i18n/generated.ts` });
+  for (const { file, text, rel } of files) {
+    if (fileState(file, text) === "ok") continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, "utf8");
+    written.push(rel);
+  }
+  removeStaleBundles(root, config);
+  return written;
 }
 
 export function scopeReport(root, config) {
@@ -452,6 +496,7 @@ export function tidy(root, config) {
     fs.rmSync(path.join(root, orphan));
     deleted.push(orphan);
   }
+  deleted.push(...removeStaleBundles(root, config));
   const promoted = [];
   const lock = readLock(root);
   for (const dir of findScopes(root, config)) {

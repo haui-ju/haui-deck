@@ -21,17 +21,17 @@
       "sourceType": "local"
     },
     "deck-front-endpoint": {
-      "computedHash": "6b141c95334b2ca215d48323a6d4e701c59e6aa62a4cf457d0b6f6dc4b221842",
+      "computedHash": "213074fc42416ee068fc1a6299435ed29b40c379df37a4fce506e13dca79e1b8",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "0d78890a4f51189a16103e7140b8c6c7bc2934c27f2d6add0b9c175c3e91bf09",
+      "computedHash": "da5b784e53f8dc4e271d84476d029a26c37ca6fd05a156143bfe9a523a38238e",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "8dc0e0a52ec02c2dcb410b236d0723c08b69b26e36f579ef06526aba83e3ae10",
+      "computedHash": "ea6a649eeb82ee15b64cbf9f4bbaf9fc252ab0ae6d0295e31a20f681d0ad4df6",
       "source": "./suit/front",
       "sourceType": "local"
     },

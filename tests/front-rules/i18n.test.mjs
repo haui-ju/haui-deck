@@ -153,7 +153,7 @@ test("generate escribe generated.ts con prefijos por carpeta dueña y alias", ()
   write(root, "src/views/billing/invoices/i18n/es.locale.ts", MAIN);
   write(root, "src/views/billing/invoices/components/common/Price/i18n/es.locale.ts", "export default { label: 'Precio' } as const;\n");
   write(root, "src/components/app/LocaleSwitch/i18n/es.locale.ts", "export default { label: 'Idioma' } as const;\n");
-  assert.deepEqual(json(run(root, "generate")).written, ["src/i18n/generated.ts"]);
+  assert.deepEqual(json(run(root, "generate")).written, ["src/i18n/bundles/en.bundle.ts", "src/i18n/generated.ts"]);
   const generated = read(root, "src/i18n/generated.ts");
   assert.match(generated, /^\/\/ Generado por \/deck-front-i18n/);
   assert.match(generated, /import es_app from '@i18n-app\/es\.locale';/);
@@ -162,9 +162,23 @@ test("generate escribe generated.ts con prefijos por carpeta dueña y alias", ()
   assert.match(generated, /'billing\.invoices': es_billing_invoices,/);
   assert.match(generated, /price: es_price,/);
   assert.match(generated, /localeSwitch: es_localeSwitch,/);
-  assert.match(generated, /'': \(\) => import\('@i18n-app\/en\.locale'\),/);
+  assert.match(generated, /import \{ loadScopes \} from '@haui-ju\/i18n';/);
+  assert.match(generated, /en: \(\) => import\('\.\/bundles\/en\.bundle'\)\.then\(\(module\) => loadScopes\(module\.default\)\),/);
+  assert.ok(!generated.includes("@i18n-app/en.locale"));
   assert.match(generated, /locale: 'es' \| 'en';/);
+  const bundle = read(root, "src/i18n/bundles/en.bundle.ts");
+  assert.match(bundle, /^\/\/ Generado por \/deck-front-i18n\. No modificar\./);
+  assert.match(bundle, /import en_app from '@i18n-app\/en\.locale';/);
+  assert.match(bundle, /import en_billing_invoices from '@views\/billing\/invoices\/i18n\/en\.locale';/);
+  assert.match(bundle, /export default \{\n {2}'': en_app,\n {2}'billing\.invoices': en_billing_invoices,/);
+  assert.match(bundle, /price: en_price,/);
+  assert.equal(bundle.split("\n").filter((l) => l.includes("//")).length, 1);
   assert.deepEqual(json(run(root, "generate")).written, []);
+  const again = read(root, "src/i18n/generated.ts") + bundle;
+  fs.rmSync(path.join(root, "src/i18n/bundles"), { recursive: true });
+  fs.rmSync(path.join(root, "src/i18n/generated.ts"));
+  run(root, "generate");
+  assert.equal(read(root, "src/i18n/generated.ts") + read(root, "src/i18n/bundles/en.bundle.ts"), again);
   assert.equal(json(run(root, "status")).generated, "ok");
 });
 
@@ -175,6 +189,7 @@ test("un solo idioma: loaders sin loadScopes", () => {
   const generated = read(root, "src/i18n/generated.ts");
   assert.ok(!generated.includes("loadScopes"));
   assert.match(generated, /export const loaders = \{\n {2}es,\n\};/);
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/bundles")));
 });
 
 test("status lista como pendiente todo lo del principal y apply genera el idioma, generated.ts y el lock", () => {
@@ -188,7 +203,8 @@ test("status lista como pendiente todo lo del principal y apply genera el idioma
   assert.match(en, /as const satisfies Translation<typeof es>/);
   assert.match(en, /'=0': 'No products'/);
   assert.match(read(root, "src/i18n/generated.ts"), /products: es_products,/);
-  assert.match(read(root, "src/i18n/generated.ts"), /products: \(\) => import\('@views\/products\/i18n\/en\.locale'\),/);
+  assert.match(read(root, "src/i18n/generated.ts"), /en: \(\) => import\('\.\/bundles\/en\.bundle'\)/);
+  assert.match(read(root, "src/i18n/bundles/en.bundle.ts"), /products: en_products,/);
   assert.equal(run(root, "check").status, 0);
 });
 
@@ -269,7 +285,8 @@ test("un idioma nuevo en el config crea su archivo en cada ámbito y deja genera
   const pt = report.items.find((i) => i.locale === "pt-BR");
   assert.deepEqual(Object.keys(pt.pending), ["title", "welcome", "items"]);
   assert.equal(applyJson(root, { [SCOPE]: { "pt-BR": { title: "Produtos", welcome: "Olá {name}, {name}", items: { "=0": "Sem produtos", "<=10": "{value} produtos" } } } }).status, 0);
-  assert.match(read(root, "src/i18n/generated.ts"), /'pt-BR': \(\) =>/);
+  assert.match(read(root, "src/i18n/generated.ts"), /'pt-BR': \(\) => import\('\.\/bundles\/pt-BR\.bundle'\)/);
+  assert.match(read(root, "src/i18n/bundles/pt-BR.bundle.ts"), /import pt_BR_products from '@views\/products\/i18n\/pt-BR\.locale';/);
   assert.match(read(root, "src/i18n/generated.ts"), /locale: 'es' \| 'en' \| 'pt-BR';/);
   assert.equal(run(root, "check").status, 0);
 });
@@ -289,8 +306,31 @@ test("quitar un idioma del config deja su archivo como huérfano y generated.ts 
   const report = json(run(root, "status"));
   assert.deepEqual(report.orphans, [`${SCOPE}/en.locale.ts`]);
   run(root, "generate");
-  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.locale"));
+  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.bundle"));
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/bundles/en.bundle.ts")));
   assert.ok(fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+});
+
+test("un bundle ausente o desfasado deja generated en stale y check falla", () => {
+  const root = synced();
+  const bundle = path.join(root, "src/i18n/bundles/en.bundle.ts");
+  assert.ok(fs.existsSync(bundle));
+  fs.appendFileSync(bundle, "// a mano\n");
+  assert.equal(json(run(root, "status")).generated, "stale");
+  assert.equal(run(root, "check").status, 1);
+  assert.deepEqual(json(run(root, "generate")).written, ["src/i18n/bundles/en.bundle.ts"]);
+  fs.rmSync(bundle);
+  assert.equal(json(run(root, "status")).generated, "stale");
+  run(root, "generate");
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("una segunda ejecución de generate produce el mismo texto de generated.ts y de cada bundle", () => {
+  const root = synced();
+  const files = ["src/i18n/generated.ts", "src/i18n/bundles/en.bundle.ts"];
+  const before = files.map((file) => read(root, file));
+  assert.deepEqual(json(run(root, "generate")).written, []);
+  assert.deepEqual(files.map((file) => read(root, file)), before);
 });
 
 test("una corrección a mano que pierde un {valor} se reporta como invalid y check falla", () => {
@@ -481,9 +521,10 @@ test("tidy borra los idiomas que ya no están en el config, los quita del lock y
   setConfig(root, { locales: ["es"], main: "es" });
   const result = run(root, "tidy");
   assert.equal(result.status, 0);
-  assert.deepEqual(json(result).deleted, [`${SCOPE}/en.locale.ts`]);
+  assert.deepEqual(json(result).deleted, [`${SCOPE}/en.locale.ts`, "src/i18n/bundles/en.bundle.ts"]);
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/bundles/en.bundle.ts")));
   assert.ok(!fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
-  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.locale"));
+  assert.ok(!read(root, "src/i18n/generated.ts").includes("en.bundle"));
   assert.ok(!fs.existsSync(path.join(root, LOCK)));
   assert.deepEqual(json(run(root, "status")).orphans, []);
   assert.equal(run(root, "check").status, 0);

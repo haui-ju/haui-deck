@@ -12,12 +12,7 @@ const es = {
 
 export const loaders = {
   es,
-  en: () =>
-    loadScopes({
-      '': () => import('@i18n-app/en.locale'),
-      plants: () => import('@views/plants/i18n/en.locale'),
-      products: () => import('@views/products/i18n/en.locale'),
-    }),
+  en: () => import('./bundles/en.bundle').then((module) => loadScopes(module.default)),
 };
 
 declare module '@haui-ju/i18n' {

@@ -14,27 +14,9 @@ const es = {
 
 export const loaders = {
   es,
-  en: () =>
-    loadScopes({
-      '': () => import('@i18n-app/en.locale'),
-      'billing.invoices': () => import('@views/billing/invoices/i18n/en.locale'),
-      products: () => import('@views/products/i18n/en.locale'),
-      users: () => import('@views/users/i18n/en.locale'),
-    }),
-  it: () =>
-    loadScopes({
-      '': () => import('@i18n-app/it.locale'),
-      'billing.invoices': () => import('@views/billing/invoices/i18n/it.locale'),
-      products: () => import('@views/products/i18n/it.locale'),
-      users: () => import('@views/users/i18n/it.locale'),
-    }),
-  ja: () =>
-    loadScopes({
-      '': () => import('@i18n-app/ja.locale'),
-      'billing.invoices': () => import('@views/billing/invoices/i18n/ja.locale'),
-      products: () => import('@views/products/i18n/ja.locale'),
-      users: () => import('@views/users/i18n/ja.locale'),
-    }),
+  en: () => import('./bundles/en.bundle').then((module) => loadScopes(module.default)),
+  it: () => import('./bundles/it.bundle').then((module) => loadScopes(module.default)),
+  ja: () => import('./bundles/ja.bundle').then((module) => loadScopes(module.default)),
 };
 
 declare module '@haui-ju/i18n' {
