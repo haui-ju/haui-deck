@@ -15,7 +15,7 @@ class AppModule {}
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  app.enableCors({ origin: APP_PORTS.map((port) => `http://localhost:${port}`), allowedHeaders: ['content-type', 'x-session'] });
+  app.enableCors({ origin: APP_PORTS.map((port) => `http://localhost:${port}`), allowedHeaders: ['content-type', 'x-session', 'x-request-id', 'authorization'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   const config = new DocumentBuilder().setTitle('Catálogo').setDescription('API de pruebas de haui-deck').setVersion('1.0').build();
   const document = SwaggerModule.createDocument(app, config);

@@ -74,7 +74,7 @@ El backend SHALL mantener el estado en memoria por sesión, identificada por la 
 - **THEN** responde 503
 
 ### Requirement: CORS para las apps
-El backend SHALL permitir los orígenes `http://localhost:5194`, `5195`, `5196`, `5198` y `5199` y la cabecera `x-session`.
+El backend SHALL permitir los orígenes `http://localhost:5194`, `5195`, `5196`, `5198` y `5199` y las cabeceras `content-type`, `x-session`, `x-request-id` y `authorization`.
 
 #### Scenario: Origen permitido
 - **WHEN** una petición llega con origen `http://localhost:5199` y `x-session` en el preflight
@@ -83,6 +83,10 @@ El backend SHALL permitir los orígenes `http://localhost:5194`, `5195`, `5196`,
 #### Scenario: Origen ajeno
 - **WHEN** llega una petición con origen `http://localhost:9`
 - **THEN** la respuesta no incluye `access-control-allow-origin`
+
+#### Scenario: Cabecera de trazado de la librería
+- **WHEN** el preflight de un origen permitido pide la cabecera `x-request-id`
+- **THEN** `access-control-allow-headers` la incluye
 
 ### Requirement: Apps conectadas al backend de i18n
 Las apps `react`, `nextjs`, `nextjs-url` y `turbo` (`web` y `docs`) SHALL identificarse ante el backend con la cabecera `x-session` tomada de la cookie `sid` (la crea la app si no existe). Las apps con idioma en cookie SHALL leerlo con `GET /v1/me` en `resolve` (con `signal`) y guardarlo con `PATCH /v1/me/locale`; las apps con idioma en la URL SHALL guardarlo con `PATCH` y no llamar a `GET /v1/me`.

@@ -24,7 +24,7 @@ test("503: agota los 5 reintentos y muestra el error", async ({ page }) => {
   await expect(page.getByText(/Reintentando \(5 de 5\)/)).toBeVisible({
     timeout: 25_000,
   });
-  await expect(page.getByRole("button", { name: /Reintentar/ })).toBeVisible({
+  await expect(page.getByRole("button", { name: /Reintentar(?! catálogo)/ })).toBeVisible({
     timeout: 25_000,
   });
 });
@@ -32,17 +32,17 @@ test("503: agota los 5 reintentos y muestra el error", async ({ page }) => {
 for (const status of ["500", "404", "401"]) {
   test(`${status}: error al instante, sin reintentos`, async ({ page }) => {
     await open(page, status);
-    await expect(page.getByRole("button", { name: /Reintentar/ })).toBeVisible({
+    await expect(page.getByRole("button", { name: /Reintentar(?! catálogo)/ })).toBeVisible({
       timeout: 3_000,
     });
-    await expect(page.getByText(/Reintentando/)).toHaveCount(0);
+    await expect(page.getByText(/Reintentando \(/)).toHaveCount(0);
   });
 }
 
 test("el botón Reintentar vuelve a pedir los datos", async ({ page }) => {
   await open(page, "500");
-  await page.getByRole("button", { name: /Reintentar/ }).waitFor();
+  await page.getByRole("button", { name: /Reintentar(?! catálogo)/ }).waitFor();
   await page.evaluate(() => history.replaceState(null, "", "/?scenario=ok"));
-  await page.getByRole("button", { name: /Reintentar/ }).click();
+  await page.getByRole("button", { name: /Reintentar(?! catálogo)/ }).click();
   await expect(page.getByText("Planta Norte")).toBeVisible();
 });

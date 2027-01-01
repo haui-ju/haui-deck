@@ -196,7 +196,18 @@ test.describe("cliente: errores sin reintento", () => {
   }) => {
     await setBackend(request, "500");
     await page.goto("/plants");
+    await expect(retryButton(page)).toBeVisible();
+    // servidor + cliente ya pidieron: esperar a que el conteo se estabilice antes de cambiar el escenario
+    await expect
+      .poll(async () => {
+        const a = (await stateOf(request)).hits.GET;
+        await page.waitForTimeout(400);
+        return a === (await stateOf(request)).hits.GET;
+      })
+      .toBe(true);
+    const before = (await stateOf(request)).hits.GET;
     await retryButton(page).click();
+    await expect.poll(async () => (await stateOf(request)).hits.GET).toBeGreaterThan(before);
     await expect(retryButton(page)).toBeVisible();
     await setBackend(request, "ok");
     await retryButton(page).click();
@@ -281,6 +292,13 @@ test.describe("cliente: reintentos", () => {
   }) => {
     await setBackend(request, "hang");
     await page.goto("/plants");
+    // servidor (precarga, se corta a 1 s) + cliente: esperar ambas peticiones antes de salir
+    await expect
+      .poll(async () => {
+        const s = await stateOf(request);
+        return s.hits.GET >= 2 && s.aborted >= 1;
+      })
+      .toBe(true);
     const before = (await stateOf(request)).aborted;
     await page.goto("/");
     await expect
@@ -338,7 +356,7 @@ test.describe("mutación", () => {
     await expect(create(page)).toBeVisible();
     await setBackend(request, "ok", "&delay=600");
     await create(page).dblclick();
-    await expect(page.getByText("Métrica creada")).toBeVisible();
+    await expect(page.getByText("Hecho")).toBeVisible();
     await expect.poll(async () => (await stateOf(request)).hits.GET).toBe(1);
     const { hits } = await stateOf(request);
     expect(hits.POST).toBe(1);
@@ -354,7 +372,7 @@ test.describe("mutación", () => {
       await expect(create(page)).toBeVisible();
       await setBackend(request, status);
       await create(page).click();
-      await expect(page.getByText("Error al crear")).toBeVisible();
+      await expect(page.getByText(new RegExp(`Falló \\(código ${status}\\)`))).toBeVisible();
       await page.waitForTimeout(1_500);
       expect((await stateOf(request)).hits.POST).toBe(1);
     });

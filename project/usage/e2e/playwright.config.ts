@@ -19,7 +19,7 @@ export default defineConfig({
     {
       name: "nextjs",
       testMatch: /nextjs\.spec\.ts/,
-      use: { baseURL: "http://localhost:5198" },
+      use: { baseURL: "http://localhost:5198", locale: "es-ES" },
     },
   ],
   webServer: [
