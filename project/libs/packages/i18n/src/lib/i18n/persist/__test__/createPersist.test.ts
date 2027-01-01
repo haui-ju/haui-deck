@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MAX_AGE } from '../../../defaults';
-import { createPersist } from '../createPersist';
+import { blockCookies } from '../../__test__/blockCookies';
+import { cookieOf, createPersist } from '../createPersist';
 
 const written = () => {
   const writes: string[] = [];
@@ -46,5 +47,17 @@ describe('createPersist: lectura y Secure', () => {
     vi.stubGlobal('location', { protocol: 'https:' });
     createPersist('cookie').write('en');
     expect(writes[1]).toMatch(/; Secure$/);
+  });
+});
+
+describe('createPersist: escritura que no lanza', () => {
+  it('write con las cookies bloqueadas no lanza', () => {
+    const restore = blockCookies();
+    expect(() => createPersist('cookie').write('en')).not.toThrow();
+    restore();
+  });
+
+  it('cookieOf conserva un maxAge de 0 en vez de volverlo un año', () => {
+    expect(cookieOf({ type: 'cookie', maxAge: 0 })?.maxAge).toBe(0);
   });
 });

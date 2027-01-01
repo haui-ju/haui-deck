@@ -22,3 +22,13 @@ export const DEFAULT_COOKIE_NAME = 'locale';
  * Nombre del parámetro de ruta del idioma (la carpeta `app/[lang]`) cuando `routing.param` no se indica.
  */
 export const DEFAULT_ROUTING_PARAM = 'lang';
+
+/**
+ * Milisegundos máximos que se espera a `persist.save` antes de darlo por fallido.
+ */
+export const DEFAULT_SAVE_TIMEOUT = 10_000;
+
+/**
+ * Mayor tiempo en milisegundos que admite `setTimeout` (2^31 - 1); un valor mayor dispara el temporizador de inmediato. Es el límite de `resolveTimeout`, `loadTimeout` y `saveTimeout`.
+ */
+export const MAX_TIMEOUT = 2_147_483_647;

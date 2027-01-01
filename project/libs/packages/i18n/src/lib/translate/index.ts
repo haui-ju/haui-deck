@@ -1,3 +1,4 @@
+import { isPlainObject } from '../isPlainObject';
 import type { Dictionary, Part, PlainTranslator } from '../i18n/i18n.type';
 
 const RULE_PATTERN = /^(<=|>=|=|<|>)(-?\d+(?:\.\d+)?)$/;
@@ -26,7 +27,7 @@ const PARSED = new WeakMap<object, readonly ParsedCase[]>();
 /**
  * Traducción pura de un diccionario: inserción de valores, selección por valor y reglas numéricas.
  *
- * Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave y avisa a `onMissing(key)` cuando se pasa (no cambia el resultado).
+ * Nunca lanza: una entrada que no es texto ni un objeto de casos, un caso que no es texto o una variable que no se puede convertir a texto devuelve la clave y avisa a `onMissing`. Solo se leen claves propias del diccionario. Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave y avisa a `onMissing(key)` cuando se pasa (no cambia el resultado).
  *
  * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
@@ -49,12 +50,15 @@ export class Translate {
     arg?: unknown,
     onMissing?: (key: string) => void
   ): Part[] {
-    const resolved = Translate.resolve(dictionary, key, arg);
-    if (!resolved) {
+    try {
+      const resolved = Translate.resolve(dictionary, key, arg);
+      if (resolved) return Translate.split(resolved.text, resolved.params);
+    } catch {
       onMissing?.(key);
       return [key];
     }
-    return Translate.split(resolved.text, resolved.params);
+    onMissing?.(key);
+    return [key];
   }
 
   private static translate(
@@ -63,22 +67,26 @@ export class Translate {
     arg: unknown,
     onMissing?: (key: string) => void
   ): string {
-    const resolved = Translate.resolve(dictionary, key, arg);
-    if (!resolved) {
+    try {
+      const resolved = Translate.resolve(dictionary, key, arg);
+      if (resolved) return Translate.fill(resolved.text, resolved.params);
+    } catch {
       onMissing?.(key);
       return key;
     }
-    return Translate.fill(resolved.text, resolved.params);
+    onMissing?.(key);
+    return key;
   }
 
   private static resolve(dictionary: Dictionary, key: string, arg: unknown) {
-    const entry = dictionary[key];
-    if (entry === undefined) return undefined;
+    if (!Object.hasOwn(dictionary, key)) return undefined;
+    const entry: unknown = dictionary[key];
     const params = Translate.paramsOf(arg);
     if (typeof entry === 'string') return { text: entry, params };
+    if (!isPlainObject(entry)) return undefined;
     const selector = Translate.selectorOf(arg);
-    const text = Translate.pick(entry, selector);
-    if (text === undefined) return undefined;
+    const text = Translate.pick(entry as { readonly [caseKey: string]: string }, selector);
+    if (typeof text !== 'string') return undefined;
     return { text, params: { ...params, value: selector } };
   }
 
@@ -121,7 +129,8 @@ export class Translate {
     for (const item of Translate.cases(entry)) {
       if (Translate.matches(item, selector)) return item.text;
     }
-    return entry.other;
+    if (Object.hasOwn(entry, 'other')) return entry.other;
+    return undefined;
   }
 
   private static cases(entry: { readonly [caseKey: string]: string }): readonly ParsedCase[] {

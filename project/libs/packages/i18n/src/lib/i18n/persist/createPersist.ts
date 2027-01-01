@@ -1,5 +1,5 @@
 import { DEFAULT_COOKIE_NAME, DEFAULT_MAX_AGE } from '../../defaults';
-import type { Locale, Persist, Save, StorageOption } from '../i18n.type';
+import type { Locale, Persist, Save, StorageOption, StorageSpec } from '../i18n.type';
 
 interface Reader {
   read: () => string | undefined;
@@ -43,10 +43,14 @@ const cookie = (name: string, maxAge: number): Reader => ({
     }
   },
   write: locale => {
-    if (!globalThis.document) return;
-    const attributes = [`path=/`, `max-age=${Math.ceil(maxAge / 1000)}`, 'SameSite=Lax'];
-    if (globalThis.location?.protocol === 'https:') attributes.push('Secure');
-    globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; ${attributes.join('; ')}`;
+    try {
+      if (!globalThis.document) return;
+      const attributes = [`path=/`, `max-age=${Math.ceil(maxAge / 1000)}`, 'SameSite=Lax'];
+      if (globalThis.location?.protocol === 'https:') attributes.push('Secure');
+      globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; ${attributes.join('; ')}`;
+    } catch {
+      return;
+    }
   },
 });
 
@@ -58,19 +62,23 @@ const normalized = (option: StorageOption) => {
   return option;
 };
 
+const maxAgeOf = (spec: StorageSpec): number => {
+  if ('maxAge' in spec && spec.maxAge !== undefined) return spec.maxAge;
+  return DEFAULT_MAX_AGE;
+};
+
 const readerOf = (option: StorageOption | undefined): Reader => {
   if (!option) return nothing;
   const spec = normalized(option);
   const name = ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME;
   if (spec.type === 'cookie') {
-    const maxAge = ('maxAge' in spec && spec.maxAge) || DEFAULT_MAX_AGE;
-    return cookie(name, maxAge);
+    return cookie(name, maxAgeOf(spec));
   }
   return webStorage(spec.type, name);
 };
 
 /**
- * Interpreta la opción `persist` y devuelve cómo leer y escribir la caché local y qué función guarda en el servidor.
+ * Interpreta la opción `persist` y devuelve cómo leer y escribir la caché local y qué función guarda en el servidor. Escribir nunca lanza (cookies bloqueadas, modo privado, iframe sin acceso).
  *
  * @param persist - `Persist | undefined`. `null` o ausente no guarda nada; un texto es un `storage`; una función es `save`; un objeto trae `storage`, `save` o los dos.
  */
@@ -104,6 +112,6 @@ export const cookieOf = (persist: Persist | undefined): CookieSpec | null => {
   if (spec.type !== 'cookie') return null;
   return {
     name: ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME,
-    maxAge: ('maxAge' in spec && spec.maxAge) || DEFAULT_MAX_AGE,
+    maxAge: maxAgeOf(spec),
   };
 };

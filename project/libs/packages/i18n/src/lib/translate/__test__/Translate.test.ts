@@ -208,3 +208,42 @@ describe('Translate: casos límite de equivalencia', () => {
     expect(plain('hi', { constructor: 'X' } as never)).toBe('X');
   });
 });
+
+describe('Translate nunca lanza', () => {
+  const cyclic: Record<string, unknown> = {};
+  cyclic.other = cyclic;
+  const hostile = {
+    numero: 5,
+    nulo: null,
+    otroNulo: { other: null },
+    ciclico: cyclic,
+    lista: ['a'],
+    texto: 'Hola {name}',
+  } as never;
+
+  it.each(['numero', 'nulo', 'otroNulo', 'ciclico', 'lista'])(
+    '%s devuelve la clave y avisa como clave faltante',
+    key => {
+      const missing: string[] = [];
+      const t = Translate.translator(hostile, k => missing.push(k));
+      expect(t(key as never)).toBe(key);
+      expect(Translate.parts(hostile, key)).toEqual([key]);
+      expect(missing).toEqual([key]);
+    }
+  );
+
+  it('una variable que no se puede convertir a texto devuelve la clave', () => {
+    const t = Translate.translator(hostile);
+    const bad = {
+      toString() {
+        throw new Error('boom');
+      },
+    };
+    expect(t('texto' as never, { name: bad } as never)).toBe('texto');
+  });
+
+  it('solo lee claves propias: una clave heredada no existe', () => {
+    const inherited = Object.create({ polluted: 'YES' });
+    expect(Translate.translator(inherited)('polluted' as never)).toBe('polluted');
+  });
+});

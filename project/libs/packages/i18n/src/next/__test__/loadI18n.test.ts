@@ -266,3 +266,28 @@ describe('getT con ámbito', () => {
     expect(scoped('title')).toBe(full('products.title'));
   });
 });
+
+describe('loadI18n valida la config', () => {
+  it.each([
+    ['locales vacío', { locales: [] }, 'locales'],
+    ['locales repetidos', { locales: ['es', 'es'] }, 'repetidos'],
+    ['defaultLocale fuera', { defaultLocale: 'fr' }, 'defaultLocale'],
+    ['falta un cargador', { loaders: { es } as Config['loaders'] }, 'loaders'],
+    ['resolveTimeout 0', { resolveTimeout: 0 }, 'resolveTimeout'],
+    ['resolveTimeout enorme', { resolveTimeout: 1e12 }, 'resolveTimeout'],
+    ['maxAge 0', { persist: { type: 'cookie', maxAge: 0 } as never }, 'maxAge'],
+  ])('%s lanza un error claro', async (_name, extra, message) => {
+    await expect(loadI18n(make(extra as Partial<Config>))).rejects.toThrow(message);
+  });
+
+  it('un cargador que no devuelve un objeto lanza', async () => {
+    jar.cookie = 'en';
+    const loaders = { es, en: async () => null } as unknown as Config['loaders'];
+    await expect(loadI18n(make({ loaders }))).rejects.toThrow('"en"');
+  });
+
+  it('locales queda congelado', async () => {
+    const config = make({ detect: false });
+    expect(Object.isFrozen((await loadI18n(config)).locales)).toBe(true);
+  });
+});

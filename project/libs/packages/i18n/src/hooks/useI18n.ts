@@ -7,6 +7,7 @@ import { I18nContext } from '@store/I18nContext';
  */
 export const useI18n = (): I18nInstance => {
   const i18n = useContext(I18nContext);
-  if (!i18n) throw new Error('useT y useLocale deben usarse dentro de <I18nProvider>');
+  if (!i18n)
+    throw new Error('useT, useLocale, useLocalePath y Link deben usarse dentro de <I18nProvider>');
   return i18n;
 };

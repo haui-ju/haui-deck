@@ -76,4 +76,9 @@ describe('Link', () => {
   it('//host se trata como ruta interna, no como otro sitio', () => {
     expect(hrefOf(<Link href="//evil.com">a</Link>)).toBe('/en/evil.com');
   });
+
+  it('un href que empieza con # o ? no se toca', () => {
+    expect(hrefOf(<Link href="#faq">a</Link>)).toBe('#faq');
+    expect(hrefOf(<Link href="?tab=1">a</Link>)).toBe('?tab=1');
+  });
 });

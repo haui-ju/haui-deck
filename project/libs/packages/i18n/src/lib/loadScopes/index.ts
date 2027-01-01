@@ -1,20 +1,25 @@
+import { isPlainObject } from '../isPlainObject';
 import type { Dictionary, ScopeDictionaries, ScopeLoaders } from '../i18n/i18n.type';
 
-const prefixed = (scope: string, dictionary: Dictionary): Dictionary => {
+const prefixed = (scope: string, dictionary: Dictionary): [string, Dictionary[string]][] => {
   const entries = Object.entries(dictionary);
-  if (scope === '') return Object.fromEntries(entries);
-  return Object.fromEntries(entries.map(([key, entry]) => [`${scope}.${key}`, entry]));
+  if (scope === '') return entries;
+  return entries.map(([key, entry]) => [`${scope}.${key}`, entry]);
 };
 
 const dictionaryOf = async (source: ScopeLoaders[string] | Dictionary): Promise<Dictionary> => {
-  if (typeof source !== 'function') return source;
-  return (await source()).default;
+  let dictionary: unknown = source;
+  if (typeof source === 'function') dictionary = (await source()).default;
+  if (!isPlainObject(dictionary)) {
+    throw new Error('Un ámbito no devolvió un objeto de traducciones');
+  }
+  return dictionary as Dictionary;
 };
 
 /**
  * Junta los diccionarios de un idioma en uno solo con las claves prefijadas por su ámbito (`products.header.title`; el ámbito `''` no lleva prefijo).
  *
- * Con cargadores baja cada ámbito bajo demanda y en paralelo; con diccionarios ya importados solo los junta.
+ * Con cargadores baja cada ámbito bajo demanda y en paralelo; con diccionarios ya importados solo los junta. Las claves se copian como propias, así que una clave `__proto__` no altera el prototipo del resultado. Lanza un error si un ámbito no es un objeto plano.
  *
  * @param scopes - `ScopeLoaders | ScopeDictionaries`. Ámbito → cargador (`() => import(...)`) o diccionario.
  *
@@ -27,5 +32,5 @@ export async function loadScopes(scopes: ScopeLoaders | ScopeDictionaries): Prom
       return prefixed(scope, await dictionaryOf(source));
     })
   );
-  return Object.assign({}, ...loaded);
+  return Object.fromEntries(loaded.flat());
 }

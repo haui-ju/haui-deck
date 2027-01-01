@@ -57,7 +57,7 @@ interface UseT {
 export const useT: UseT = (scope?: string | null) => {
   const i18n = useI18n();
   useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
-  const dictionary = i18n.getDictionary();
+  const dictionary = useSyncExternalStore(i18n.subscribe, i18n.getDictionary, i18n.getDictionary);
 
   return sharedTranslator(dictionary, scope ?? '', i18n.reportMissing ?? NO_REPORT) as never;
 };

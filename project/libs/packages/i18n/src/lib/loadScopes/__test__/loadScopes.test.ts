@@ -31,3 +31,12 @@ describe('loadScopes', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('loadScopes con __proto__', () => {
+  it('una clave __proto__ queda como propia y no altera el prototipo', async () => {
+    const polluted = JSON.parse('{"__proto__":{"polluted":"YES"}}');
+    const result = await loadScopes({ '': polluted });
+    expect((result as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+  });
+});

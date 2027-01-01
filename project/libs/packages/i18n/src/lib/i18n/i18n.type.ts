@@ -102,9 +102,7 @@ export type ScopeLoaders = {
 
 export type LocaleLoader = ScopeDictionaries | (() => Promise<Dictionary>);
 
-export type Loaders = { readonly [L in Locale]?: LocaleLoader } & {
-  readonly [locale: string]: LocaleLoader | undefined;
-};
+export type Loaders = { readonly [L in Locale]: LocaleLoader };
 
 export type StorageKind = 'cookie' | 'localStorage' | 'sessionStorage';
 
@@ -117,7 +115,7 @@ type CookieStorage = {
    */
   name?: string;
   /**
-   * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos).
+   * Duración de la cookie en milisegundos (se escribe como `max-age` en segundos); número finito mayor que 0.
    *
    * @default 31_536_000_000 (un año)
    */
@@ -192,11 +190,17 @@ export interface Config {
    */
   resolveTimeout?: number;
   /**
-   * Milisegundos máximos que se espera la carga del diccionario del idioma inicial; al vencer se pinta `defaultLocale`. Solo React: en Next el diccionario se carga en el servidor.
+   * Milisegundos máximos que se espera la carga de un diccionario, tanto la del idioma inicial (al vencer se pinta `defaultLocale`) como la de `setLocale` (al vencer devuelve `false`). Entero entre 1 y 2_147_483_647. Solo React: en Next el diccionario se carga en el servidor.
    *
    * @default 5_000 (milisegundos)
    */
   loadTimeout?: number;
+  /**
+   * Milisegundos máximos que se espera a `persist.save`; al vencer `setLocale` devuelve `false`, se avisa a `onError` y un `save` colgado no bloquea los siguientes. Entero entre 1 y 2_147_483_647. Solo React.
+   *
+   * @default 10_000 (milisegundos)
+   */
+  saveTimeout?: number;
   /**
    * Cómo se guarda el idioma al cambiarlo; `maxAge` de la cookie va en milisegundos.
    *

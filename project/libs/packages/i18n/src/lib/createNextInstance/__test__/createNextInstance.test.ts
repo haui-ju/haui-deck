@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { blockCookies } from '../../i18n/__test__/blockCookies';
 import { createNextInstance } from '../index';
 
 const make = (save?: (locale: string) => Promise<void>) => {
@@ -113,5 +114,15 @@ describe('createNextInstance', () => {
     expect(refresh).not.toHaveBeenCalled();
     expect(await instance.setLocale('xx')).toBe(false);
     expect(navigate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createNextInstance con cookies bloqueadas', () => {
+  it('setLocale llega a refresh y resuelve true', async () => {
+    const restore = blockCookies();
+    const { instance, refresh } = make();
+    await expect(instance.setLocale('en')).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    restore();
   });
 });

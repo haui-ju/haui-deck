@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import type { ProxyConfig } from '../../next.type';
 import { createI18nProxy } from '../createI18nProxy';
+import { i18nMatcher } from '../i18nMatcher';
+import { STATIC_EXTENSIONS } from '../staticExtensions';
 
 const config = {
   locales: ['es', 'en'],
@@ -83,5 +85,37 @@ describe('createI18nProxy', () => {
 
   it('un idioma en mayúsculas no cuenta como prefijo', () => {
     expect(location('/EN/about')).toBe('http://localhost:5196/es/EN/about');
+  });
+
+  it('una ruta con punto que no es un archivo se prefija', () => {
+    expect(location('/user/john.doe')).toBe('http://localhost:5196/es/user/john.doe');
+    expect(location('/docs/v1.2')).toBe('http://localhost:5196/es/docs/v1.2');
+  });
+
+  it('las extensiones conocidas, sin importar mayúsculas, no se prefijan', () => {
+    for (const path of ['/logo.PNG', '/a/b/app.webmanifest', '/data.json']) {
+      expect(location(path)).toBeNull();
+    }
+  });
+
+  it('/.well-known/ nunca se prefija', () => {
+    expect(location('/.well-known/x')).toBeNull();
+    expect(location('/.well-known/security.txt')).toBeNull();
+  });
+
+  it('valida su config al crearse', () => {
+    expect(() => createI18nProxy({ ...config, locales: [] })).toThrow('locales');
+    expect(() => createI18nProxy({ ...config, defaultLocale: 'fr' })).toThrow('defaultLocale');
+    expect(() => createI18nProxy({ ...config, persist: { type: 'cookie', maxAge: 0 } })).toThrow(
+      'maxAge'
+    );
+  });
+
+  it('el matcher excluye las mismas extensiones y .well-known', () => {
+    const matcher = new RegExp(`^${i18nMatcher.replace(/^\/\(/, '/(')}$`);
+    for (const extension of STATIC_EXTENSIONS) expect(matcher.test(`/a.${extension}`)).toBe(false);
+    expect(matcher.test('/.well-known/x')).toBe(false);
+    expect(matcher.test('/user/john.doe')).toBe(true);
+    expect(matcher.test('/about')).toBe(true);
   });
 });

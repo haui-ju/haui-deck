@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
+import { blockCookies } from '@lib/i18n/__test__/blockCookies';
 import NextI18nProvider from '../index';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -141,5 +142,18 @@ describe('NextI18nProvider', () => {
     });
     expect(replace).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+
+  it('con las cookies bloqueadas monta sin lanzar', () => {
+    const restore = blockCookies();
+    expect(() =>
+      show(
+        <NextI18nProvider {...props} locale="en" dictionary={{ title: 'Products' }}>
+          <Probe />
+        </NextI18nProvider>
+      )
+    ).not.toThrow();
+    expect(button().textContent).toBe('en:Products');
+    restore();
   });
 });
