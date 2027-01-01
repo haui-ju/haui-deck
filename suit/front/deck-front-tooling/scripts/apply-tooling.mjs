@@ -6,18 +6,23 @@
  * registrado) se omite salvo --force. Informa las dependencias de desarrollo
  * que el package.json aún no declara.
  *
- * Usage: node apply-tooling.mjs [projectRoot] [--force]
+ * En un Turborepo (`workspace` en .haui-deck/config.yaml) instala en cada app de `workspace.apps` (o solo en `--app <nombre>`);
+ * el manifiesto único queda en la raíz con las rutas desde ella (`apps/web/tests/…`) y el resultado se agrupa por app.
+ *
+ * Usage: node apply-tooling.mjs [projectRoot] [--force] [--app <nombre>]
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readConfig, resolveApp } from "./haui-config.mjs";
 
 const SOURCE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/files");
 const MANIFEST = path.join(".haui-deck", "tooling.json");
 const REQUIRED_DEV_DEPS = ["oxlint", "prettier", "vitest", "oxc-parser", "typescript", "@types/node"];
 const TEMPLATE_SUFFIX = ".tmpl";
 const ALIASES = ["core", "store", "lib", "hooks", "components", "views"];
+const APP_ALIASES = ALIASES.filter((name) => name !== "core");
 
 const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
@@ -37,20 +42,13 @@ function readJson(file) {
   }
 }
 
-export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR } = {}) {
-  const absRoot = path.resolve(root);
-  if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
-    throw new Error(`project root no existe: ${absRoot}`);
-  }
-  const manifestPath = path.join(absRoot, MANIFEST);
-  const manifest = readJson(manifestPath);
-
+function installInto(appRoot, { manifest, prefix, force, sourceDir }) {
   const results = {};
   for (const rel of listFiles(sourceDir).sort()) {
     const next = fs.readFileSync(path.join(sourceDir, rel), "utf8");
     const target = rel.endsWith(TEMPLATE_SUFFIX) ? rel.slice(0, -TEMPLATE_SUFFIX.length) : rel;
-    const dest = path.join(absRoot, target);
-    const key = target.split(path.sep).join("/");
+    const dest = path.join(appRoot, target);
+    const key = `${prefix}${target.split(path.sep).join("/")}`;
     const nextHash = hash(next);
 
     if (!fs.existsSync(dest)) {
@@ -74,21 +72,50 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR } = {
     manifest[key] = nextHash;
     results[key] = "updated";
   }
+  return results;
+}
 
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-
-  const pkg = readJson(path.join(absRoot, "package.json"));
+function checkApp(appRoot, aliases = ALIASES) {
+  const pkg = readJson(path.join(appRoot, "package.json"));
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = REQUIRED_DEV_DEPS.filter((name) => !(name in declared));
-  const tsconfig = path.join(absRoot, "tsconfig.json");
+  const tsconfig = path.join(appRoot, "tsconfig.json");
   const warnings = [];
   const text = fs.existsSync(tsconfig) ? fs.readFileSync(tsconfig, "utf8") : "";
-  const missingAliases = ALIASES.filter((name) => !text.includes(`"@${name}/*"`));
+  const missingAliases = aliases.filter((name) => !text.includes(`"@${name}/*"`));
   if (missingAliases.length) {
     warnings.push(`tsconfig.json no define los alias ${missingAliases.map((n) => `@${n}/*`).join(", ")} (en compilerOptions.paths, p. ej. "@core/*": ["./src/core/*"], con el "./"). Las reglas de imports los usan; defínelos también en el bundler y en vitest`);
   }
-  return { root: absRoot, results, missing, warnings };
+  return { missing, warnings };
+}
+
+export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app } = {}) {
+  const absRoot = path.resolve(root);
+  if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
+    throw new Error(`project root no existe: ${absRoot}`);
+  }
+  const manifestPath = path.join(absRoot, MANIFEST);
+  const manifest = readJson(manifestPath);
+  const apps = readConfig(absRoot).workspace?.apps;
+  const saveManifest = () => {
+    fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  };
+
+  if (!apps) {
+    const results = installInto(absRoot, { manifest, prefix: "", force, sourceDir });
+    saveManifest();
+    return { root: absRoot, results, ...checkApp(absRoot) };
+  }
+
+  const chosen = app ? [resolveApp(absRoot, { app })] : Object.keys(apps).map((name) => resolveApp(absRoot, { app: name }));
+  const byApp = {};
+  for (const target of chosen) {
+    const prefix = `${target.dir}/`;
+    byApp[target.name] = { root: target.root, results: installInto(target.root, { manifest, prefix, force, sourceDir }), ...checkApp(target.root, APP_ALIASES) };
+  }
+  saveManifest();
+  return { root: absRoot, apps: byApp };
 }
 
 function findUp(start, marker) {
@@ -114,8 +141,11 @@ if (isMain) {
   try {
     const args = process.argv.slice(2);
     const force = args.includes("--force");
-    const root = args.find((a) => !a.startsWith("--")) ?? resolveRoot();
-    console.log(JSON.stringify(applyTooling(root, { force }), null, 2));
+    const at = args.indexOf("--app");
+    const app = at === -1 ? undefined : args[at + 1];
+    const positional = args.filter((a, i) => !a.startsWith("--") && (at === -1 || i !== at + 1));
+    const root = positional[0] ?? resolveRoot();
+    console.log(JSON.stringify(applyTooling(root, { force, app }), null, 2));
   } catch (err) {
     console.error(String(err?.message ?? err));
     process.exit(1);

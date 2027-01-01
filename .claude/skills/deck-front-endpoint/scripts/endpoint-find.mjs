@@ -3,7 +3,7 @@
  * Consulta compacta de la traza sin abrir los yml: node endpoint-find.mjs <texto> | --pending | --uncovered
  * Lee los queries.yml del core y los nombres de los .md de docs/endpoints.
  */
-import { traceIndex, resolveRoot } from "./scan.mjs";
+import { printError, traceIndex, resolveRoot } from "./scan.mjs";
 
 const MAX = 20;
 const root = resolveRoot();
@@ -13,7 +13,7 @@ let trace;
 try {
   trace = traceIndex(root);
 } catch (error) {
-  console.error(String(error?.message ?? error));
+  printError(error);
   process.exit(1);
 }
 if (!trace.items.length && !trace.uncovered.length) {

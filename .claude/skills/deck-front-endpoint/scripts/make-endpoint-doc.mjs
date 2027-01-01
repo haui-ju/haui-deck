@@ -12,7 +12,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { endpointDocs, readConfig, requireApprovedPaths } from "./haui-config.mjs";
+import { endpointDocs, readConfig } from "./haui-config.mjs";
+import { requireApproved } from "./scan.mjs";
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
 const BODY_METHODS = new Set(["post", "put", "patch", "delete"]);
@@ -340,7 +341,7 @@ async function main() {
   if (!args.url || !args.service || !args.endpoint.length) {
     throw new Error("Uso: --service <alias> [--url <spec>] --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
   }
-  if (!args.dryRun) requireApprovedPaths(root);
+  if (!args.dryRun) requireApproved(root);
   const out = path.resolve(root, args.out ?? defaultOut(root));
   const spec = await loadSpec(args.url);
   const written = [];

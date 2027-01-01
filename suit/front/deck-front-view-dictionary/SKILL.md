@@ -7,8 +7,8 @@ description: >-
   user runs /deck-front-view-dictionary, or a view needs icons, tones or labels
   for a core enum.
 disable-model-invocation: true
-argument-hint: "<vista> <dictionary.ts del core>"
-allowed-tools: Read, Edit, Bash(node *view-dictionary.mjs*)
+argument-hint: "<vista> <dictionary.ts del core> [--app <nombre>]"
+allowed-tools: Read, Edit, Bash(node *view-dictionary.mjs*), Bash(node *ensure-haui-deck.mjs*)
 ---
 
 # Deck front view dictionary
@@ -17,13 +17,15 @@ El `dictionary.ts` del core es el vocabulario del backend; el de la vista es lo 
 
 ## Instructions
 
-1. `$ARGUMENTS`: la vista (`plants` o `billing/invoices`, relativa a `paths.views`) y el `dictionary.ts` del core que usa. Si falta alguno, pregunta. La vista debe existir.
-2. Averigua el alias de import del core de ese archivo (`@core/<servicio>/<…>`: la carpeta del endpoint sin `list.get/`; el `index.ts` del padre re-exporta el diccionario).
+1. `$ARGUMENTS`: la vista (`plants` o `billing/invoices`, relativa a `paths.views`, por defecto `src/views`; en un Turborepo, a `src/views` de la app) y el `dictionary.ts` del core que usa. Si falta alguno, pregunta. La vista debe existir. En un Turborepo la app es `--app <nombre>` o la carpeta donde estás; sin ninguna, el script lista las apps: pregunta cuál.
+2. Averigua el alias de import del core de ese archivo (`@core/<servicio>/<…>`: la carpeta del endpoint sin `list.get/`; el `index.ts` del padre re-exporta el diccionario). En un Turborepo el alias es el paquete del core: `@repo/core/<servicio>/<…>`, y `--core` es la ruta desde la raíz (`packages/core/src/<…>/dictionary.ts`).
 3. Ejecuta desde la raíz del proyecto:
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/view-dictionary.mjs" --view <vista> --core <ruta del dictionary.ts> --import <alias>
+node "${CLAUDE_SKILL_DIR}/scripts/view-dictionary.mjs" --view <vista> --core <ruta del dictionary.ts> --import <alias> [--app <nombre>]
 ```
+
+   Si el error es `{ "missing", "suggestion", … }`, falta esa ruta en el config: pregunta al usuario si `suggestion` es correcta y guárdala con `node .claude/skills/deck-core-init/scripts/ensure-haui-deck.mjs set <sección>.<missing> <ruta>` (`paths` en una app normal, `packages` en un Turborepo); luego repite.
 
 4. Responde con `file`, la constante creada (`X_VIEW`) y las claves `i18nKeys`. Los textos iniciales son el nombre del valor: avisa que hay que traducirlos en `views/<vista>/i18n/*.locale.ts` y, si el proyecto usa i18n, corre `/deck-front-i18n` para regenerar `generated.ts`.
 5. Pide al usuario los `icon` y `tone` (están como `// TODO`); no los inventes.

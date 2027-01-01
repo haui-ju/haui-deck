@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readConfig } from "./haui-config.mjs";
+import { MissingPathError, readConfig, resolveApp } from "./haui-config.mjs";
+
+const APP_VIEWS = "src/views";
 
 const camel = (words) => words.map((w, i) => (i === 0 ? w : w[0].toUpperCase() + w.slice(1))).join("");
 const pascal = (text) => text.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join("");
@@ -63,19 +65,25 @@ function addKeys(file, entries) {
   return missing.map(([key]) => key);
 }
 
-function localesOf(root) {
-  const config = path.join(root, "src/i18n/config.ts");
+function localesOf(appRoot) {
+  const config = path.join(appRoot, "src/i18n/config.ts");
   if (!fs.existsSync(config)) return [];
   const match = fs.readFileSync(config, "utf8").match(/locales:\s*\[([^\]]*)\]/);
   return match ? [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
 }
 
-export function run({ root, view, coreFile, importFrom }) {
-  const paths = readConfig(root).paths ?? {};
-  const viewsDir = paths.views ?? "src/views";
+/** Carpeta de las vistas de la app: `paths.views` en una app normal; en un Turborepo la estándar de la app (`src/views`, su alias está en el tsconfig de la app). */
+function viewsDirOf(root, target) {
+  if (target.name) return path.join(target.root, APP_VIEWS);
+  return path.join(root, readConfig(root).paths?.views ?? APP_VIEWS);
+}
+
+export function run({ root, view, coreFile, importFrom, app, cwd = process.cwd() }) {
+  const target = resolveApp(root, { cwd, app });
+  const viewsDir = viewsDirOf(root, target);
   const viewName = path.basename(view);
-  const viewDir = path.join(root, viewsDir, view);
-  if (!fs.existsSync(viewDir)) throw new Error(`la vista no existe: ${path.join(viewsDir, view)}`);
+  const viewDir = path.join(viewsDir, view);
+  if (!fs.existsSync(viewDir)) throw new Error(`la vista no existe: ${path.relative(root, viewDir)}`);
   const parsed = parseCoreDictionary(fs.readFileSync(path.join(root, coreFile), "utf8"));
   const file = path.join(viewDir, "dictionary.tsx");
   const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined;
@@ -83,22 +91,34 @@ export function run({ root, view, coreFile, importFrom }) {
   const changed = next !== existing;
   if (changed) fs.writeFileSync(file, next);
   const entries = i18nEntries({ ...parsed, viewName });
-  const locales = localesOf(root);
+  const locales = localesOf(target.root);
   const i18n = Object.fromEntries(locales.map((l) => [l, addKeys(path.join(viewDir, "i18n", `${l}.locale.ts`), entries)]));
-  return { file: path.relative(root, file), changed, constant: `${parsed.constant}_VIEW`, i18nKeys: entries.map(([k]) => k), i18nAdded: i18n, i18nSkipped: locales.length === 0 };
+  return { app: target.name, file: path.relative(root, file), changed, constant: `${parsed.constant}_VIEW`, i18nKeys: entries.map(([k]) => k), i18nAdded: i18n, i18nSkipped: locales.length === 0 };
+}
+
+function findRoot(start) {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, ".haui-deck"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return path.resolve(start);
+    dir = parent;
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = {};
   for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, "")] = process.argv[i + 1];
   if (!args.view || !args.core || !args.import) {
-    console.error("uso: view-dictionary.mjs --view <carpeta de views> --core <ruta del dictionary.ts del core> --import <alias del core, p. ej. @core/config/company/v2/plants>");
+    console.error("uso: view-dictionary.mjs --view <carpeta de views> --core <ruta del dictionary.ts del core> --import <alias del core, p. ej. @core/config/company/v2/plants> [--app <nombre>]");
     process.exit(2);
   }
   try {
-    console.log(JSON.stringify(run({ root: process.cwd(), view: args.view, coreFile: args.core, importFrom: args.import }), null, 2));
+    const root = process.env.CLAUDE_PROJECT_DIR ? path.resolve(process.env.CLAUDE_PROJECT_DIR) : findRoot(process.cwd());
+    console.log(JSON.stringify(run({ root, view: args.view, coreFile: args.core, importFrom: args.import, app: args.app }), null, 2));
   } catch (error) {
-    console.error(error.message);
+    if (error instanceof MissingPathError) console.error(JSON.stringify({ missing: error.key, suggestion: error.suggestion, message: error.message }));
+    else console.error(error.message);
     process.exit(1);
   }
 }

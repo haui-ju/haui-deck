@@ -8,8 +8,8 @@ description: >-
   demand. Use when the user runs /deck-core-add, asks to add or install a deck
   library, or another skill reports that a library is missing.
 disable-model-invocation: true
-argument-hint: "<lib> | list"
-allowed-tools: Bash(node *add.mjs*), Read
+argument-hint: "<lib> | list [--app <nombre>]"
+allowed-tools: Bash(node *add.mjs*), Bash(node *ensure-haui-deck.mjs*), Read
 ---
 
 # Deck core add
@@ -18,7 +18,7 @@ Mueve una librería del catálogo del deck (paquete `@haui-ju/<lib>` o archivos 
 
 ## Instructions
 
-1. cwd = raíz del proyecto. Las librerías de **copia** exigen que las rutas (`paths` de `.haui-deck/config.yaml`) estén aprobadas (las de paquete no): si el script lo reclama, muestra las rutas al usuario y pide `/deck-core-init approve` (o que las edite); no sigas sin eso. Sin argumento o `list`: `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" list` y muestra las librerías.
+1. cwd = raíz del proyecto (en un Turborepo, la raíz o la carpeta de una app: instala en la app resuelta, `--app <nombre>` gana; ver [references/details.md](references/details.md)). Si el error es `{ "missing", "suggestion", … }`, falta esa ruta en el config: pregunta al usuario si `suggestion` es correcta y guárdala con `node .claude/skills/deck-core-init/scripts/ensure-haui-deck.mjs set <sección>.<missing> <ruta>`; luego repite. Una app inexistente se informa con la lista de apps. Las librerías de **copia** exigen que las rutas (`paths` de `.haui-deck/config.yaml`; en un Turborepo, `packages` si la librería escribe en el core) estén aprobadas (las de paquete no): si el script lo reclama, muestra las rutas al usuario y pide `/deck-core-init approve` (o que las edite); no sigas sin eso. Sin argumento o `list`: `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" list` y muestra las librerías.
 2. **Plan, sin escribir nada:** `node "${CLAUDE_SKILL_DIR}/scripts/add.mjs" plan <lib>`. Muestra al usuario, en tablas cortas:
    - de un **paquete** (`kind: package`): el paquete, su versión exacta y `npmrc.missing`. Si `npmrc.tokenSet` es `false`, dile que exporte `GITHUB_TOKEN`; nunca pidas ni escribas el token;
    - los archivos (`to`) de una **copia** con su estado: `new` (se crea), `same`, `update` (el deck cambió y tú no editaste), `edited` o `exists` (distinto: se **omite**);

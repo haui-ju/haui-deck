@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { configPath, readConfig, requireApprovedPaths, stringifyYaml } from "./haui-config.mjs";
+import { configPath, readConfig, stringifyYaml } from "./haui-config.mjs";
+import { isTurbo, requireApproved, resolveRoot } from "./scan.mjs";
 
 const SECRET = /^(key|token|apikey|api_key|access_token|secret|password|auth)$/i;
 const CANDIDATES = ["/openapi.json", "/api-json", "/swagger.json", "/v3/api-docs"];
@@ -81,10 +82,11 @@ export async function findSpec(link) {
   throw new Error("no se encontró un spec OpenAPI");
 }
 
-/** Carpeta del core: `paths.core`, con respaldo al `core:` de raíz de un config antiguo. `monorepo` avisa de `pnpm-workspace.yaml`. */
+/** Carpeta del core: `packages.core` en un Turborepo; si no `paths.core`, con respaldo al `core:` de raíz de un config antiguo. `monorepo` avisa de `pnpm-workspace.yaml`. */
 export function detectCore(root) {
   const config = readConfig(root);
-  return { monorepo: fs.existsSync(path.join(root, "pnpm-workspace.yaml")), core: config.paths?.core ?? config.core ?? null };
+  const core = isTurbo(root) ? config.packages?.core : config.paths?.core ?? config.core;
+  return { monorepo: fs.existsSync(path.join(root, "pnpm-workspace.yaml")), core: core ?? null };
 }
 
 /** Prepara las filas de la tabla de confirmación; no escribe. */
@@ -124,7 +126,7 @@ export async function plan({ root, pairs, find = findSpec }) {
 
 /** Escribe `services:` conservando el resto del config y elimina el `core:` de raíz (duplicado de `paths.core`). Un alias en conflicto solo se pisa con `overwrite`. */
 export function write({ root, rows, overwrite = false }) {
-  const paths = requireApprovedPaths(root);
+  const approved = requireApproved(root);
   const config = readConfig(root);
   const services = { ...(config.services ?? {}) };
   const saved = [];
@@ -138,14 +140,14 @@ export function write({ root, rows, overwrite = false }) {
   const removed = "core" in config ? ["core"] : [];
   fs.mkdirSync(path.dirname(configPath(root)), { recursive: true });
   fs.writeFileSync(configPath(root), stringifyYaml({ ...rest, services }));
-  return { saved, removed, core: paths.core };
+  return { saved, removed, core: approved.core };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flags = { write: argv.includes("--write"), overwrite: argv.includes("--overwrite") };
   const tokens = argv.filter((a) => !a.startsWith("--"));
-  const root = process.cwd();
+  const root = resolveRoot();
   const pairs = parseTokens(tokens);
   const { rows, core } = await plan({ root, pairs });
   if (flags.write) {
@@ -153,7 +155,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const { saved, removed } = write({ root, rows, overwrite: flags.overwrite });
       console.log(JSON.stringify({ rows, core: core.core, monorepo: core.monorepo, written: saved, removed }, null, 2));
     } catch (error) {
-      const hint = core.monorepo && !core.core ? " En un monorepo define `paths.core` a mano (por ejemplo packages/common/src/core) y vuelve a ejecutar." : "";
+      const hint = core.monorepo && !core.core && !isTurbo(root) ? " En un monorepo define `paths.core` a mano (por ejemplo packages/common/src/core) y vuelve a ejecutar." : "";
       console.error(JSON.stringify({ error: error.message + hint, rows }, null, 2));
       process.exit(1);
     }

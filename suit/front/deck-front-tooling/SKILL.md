@@ -8,7 +8,7 @@ description: >-
   /deck-front-tooling, sets up lint or formatting for a React/TypeScript
   project, or asks to enforce the frontend rules automatically.
 disable-model-invocation: true
-argument-hint: "[--force]"
+argument-hint: "[--force] [--app <nombre>]"
 allowed-tools: Bash(node *apply-tooling.mjs*), Read
 ---
 
@@ -16,7 +16,7 @@ allowed-tools: Bash(node *apply-tooling.mjs*), Read
 
 ## Instructions
 
-1. cwd = raíz del proyecto.
+1. cwd = raíz del proyecto. En un Turborepo (`workspace` en `.haui-deck/config.yaml`) instala en cada app de `workspace.apps`, o solo en la de `--app <nombre>`; el resultado viene agrupado por app (`apps.<nombre>`) y el manifiesto (`.haui-deck/tooling.json`) queda en la raíz. Una app que no existe se informa con la lista de apps: pídela de nuevo. No hay alias `@core` que exigir en las apps (el core es el paquete `@repo/core`).
 2. Ejecuta:
 
 ```bash

@@ -9,6 +9,9 @@
  *
  * Opciones: --source <ruta|url|github:dueño/repo>  --ref <rama o tag>  --force
  * plan y apply exigen que las rutas de .haui-deck/config.yaml (paths) estén aprobadas; src/lib/x del catálogo va a paths.lib, src/hooks a paths.hooks, etc.
+ * En un Turborepo (`workspace` en el config) trabajan sobre la app resuelta (--app <nombre> o la carpeta donde se ejecuta): las dependencias
+ * se instalan con el directorio de esa app, los archivos de copia van a src/<carpeta> de la app y los de core a packages.core/src.
+ * El .npmrc, el candado (.haui-deck/libs.lock.json) y el gestor (lockfile) son de la raíz.
  * El catálogo se trae de GitHub bajo demanda (git, solo project/libs) o de una carpeta local. Un archivo editado a mano
  * (hash distinto al registrado en .haui-deck/libs.lock.json) no se pisa salvo con --force.
  */
@@ -18,7 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readConfig, requireApprovedPaths } from "./haui-config.mjs";
+import { MissingPathError, readConfig, requireApprovedPaths, requirePath, resolveApp } from "./haui-config.mjs";
 
 const DEFAULT_SOURCE = "github:haui-ju/haui-deck";
 const DEFAULT_REF = "main";
@@ -54,7 +57,7 @@ function readJson(file, fallback = {}) {
 
 export function parseArgs(argv) {
   const args = { positional: [], flags: {} };
-  const valued = new Set(["source", "ref", "manager"]);
+  const valued = new Set(["source", "ref", "manager", "app"]);
   for (let i = 0; i < argv.length; i += 1) {
     const item = argv[i];
     if (!item.startsWith("--")) args.positional.push(item);
@@ -199,12 +202,35 @@ function fileState(root, rel, content, lock) {
   return lock?.files?.[rel] ? "edited" : "exists";
 }
 
-export function planLib(root, config, catalogDir, name, seen = new Set()) {
+/**
+ * Rutas de una app de Turborepo: las carpetas estándar bajo `<app>/src` y el core del paquete compartido (`packages.core/src`).
+ * El core se resuelve al usarlo: si falta `packages.core` o no está aprobado, falla entonces (y solo si una librería lo necesita).
+ */
+export function appPaths(root, target) {
+  const src = path.posix.join(target.dir, "src");
+  const paths = { src };
+  for (const folder of SRC_FOLDERS.filter((name) => name !== "core")) paths[folder] = path.posix.join(src, folder);
+  Object.defineProperty(paths, "core", {
+    enumerable: true,
+    get() {
+      const packages = readConfig(root).packages;
+      if (packages?.approved !== true) throw new Error("Las rutas de packages en .haui-deck/config.yaml aún no están aprobadas. Revísalas y cambia \"packages.approved\" a true, o ejecuta /deck-core-init approve");
+      return path.posix.join(path.relative(path.resolve(root), requirePath(root, "core")).split(path.sep).join("/"), "src");
+    },
+  });
+  return paths;
+}
+
+/** Clave de una librería en el candado: su nombre, y en un Turborepo `<app>:<nombre>` porque cada app copia la suya. */
+const lockKey = (name, appName) => (appName ? `${appName}:${name}` : name);
+
+export function planLib(root, config, catalogDir, name, seen = new Set(), app = { name: null, root }) {
+  const appRoot = app.root;
   if (seen.has(name)) return [];
   seen.add(name);
   const { manifest, dir } = readManifest(catalogDir, name);
-  const lock = readJson(path.join(root, LOCK))[name];
-  const pkg = readJson(path.join(root, "package.json"));
+  const lock = readJson(path.join(root, LOCK))[lockKey(name, app.name)];
+  const pkg = readJson(path.join(appRoot, "package.json"));
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([dep]) => !(dep in declared)));
   const paths = manifest.files.length && typeof config === "function" ? config() : config;
@@ -213,7 +239,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set()) {
     const content = fs.readFileSync(path.join(dir, file), "utf8");
     return { to, content, state: fileState(root, to, content, lock) };
   });
-  const required = (manifest.requires ?? []).flatMap((other) => planLib(root, config, catalogDir, other, seen));
+  const required = (manifest.requires ?? []).flatMap((other) => planLib(root, config, catalogDir, other, seen, app));
   const own = {
     name,
     version: manifest.version,
@@ -221,7 +247,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set()) {
     files,
     dependencies: missing(manifest.dependencies),
     devDependencies: missing(manifest.devDependencies),
-    needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(root, need))),
+    needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(appRoot, need))),
     notes: manifest.notes ?? [],
   };
   if (manifest.kind === "package") {
@@ -248,7 +274,8 @@ function writeNpmrc(root, lines) {
   return lines;
 }
 
-export function applyPlan(root, plan, { install, force, manager, dryRun }) {
+export function applyPlan(root, plan, { install, force, manager, dryRun, app = { name: null, root } }) {
+  const appRoot = app.root;
   const missingDeps = plan.some((lib) => Object.keys(lib.dependencies).length || Object.keys(lib.devDependencies).length);
   if (missingDeps && install === undefined) {
     throw new Error("Faltan dependencias: pide la aprobación del usuario y ejecuta con --install (instalar y copiar) o --no-install (solo copiar)");
@@ -258,9 +285,10 @@ export function applyPlan(root, plan, { install, force, manager, dryRun }) {
   for (const lib of plan) {
     const npmrcWritten = install && lib.kind === "package" ? writeNpmrc(root, lib.npmrc.missing) : [];
     const commands = install ? installCommands(manager, lib.dependencies, lib.devDependencies, lib.kind === "package") : [];
-    for (const command of commands) if (!dryRun) execFileSync(command[0], command.slice(1), { cwd: root, stdio: "inherit" });
+    for (const command of commands) if (!dryRun) execFileSync(command[0], command.slice(1), { cwd: appRoot, stdio: "inherit" });
     const states = {};
-    const entry = (lock[lib.name] = { version: lib.version, ...(lib.kind === "package" ? { package: lib.package } : {}), files: lock[lib.name]?.files ?? {} });
+    const key = lockKey(lib.name, app.name);
+    const entry = (lock[key] = { version: lib.version, ...(lib.kind === "package" ? { package: lib.package } : {}), files: lock[key]?.files ?? {} });
     for (const file of lib.files) {
       const dest = path.join(root, file.to);
       const writable = ["new", "update"].includes(file.state) || (force && file.state !== "same");
@@ -298,7 +326,8 @@ function main(argv) {
   if (!["list", "plan", "apply"].includes(command) || (command !== "list" && !name)) {
     throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …]");
   }
-  const config = () => requireApprovedPaths(root);
+  const app = command === "list" ? { name: null, dir: ".", root } : resolveApp(root, { app: flags.app });
+  const config = () => (app.name ? appPaths(root, app) : requireApprovedPaths(root));
   const catalog = fetchCatalog(source, ref);
   try {
     if (command === "list") {
@@ -306,13 +335,13 @@ function main(argv) {
       const message = libs.length ? undefined : "No hay librerías en el catálogo";
       return console.log(JSON.stringify({ origin: catalog.origin, libs, ...(message && { message }) }, null, 2));
     }
-    const plan = planLib(root, config, catalog.dir, name);
+    const plan = planLib(root, config, catalog.dir, name, new Set(), app);
     const manager = detectManager(root, flags.manager);
-    if (command === "plan") return console.log(JSON.stringify({ origin: catalog.origin, manager, libs: describePlan(plan) }, null, 2));
+    if (command === "plan") return console.log(JSON.stringify({ origin: catalog.origin, ...(app.name && { app: app.name }), manager, libs: describePlan(plan) }, null, 2));
     if (flags.install && flags["no-install"]) throw new Error("Usa --install o --no-install, no ambos");
     const install = flags.install ? true : flags["no-install"] ? false : undefined;
-    const results = applyPlan(root, plan, { install, force: Boolean(flags.force), manager, dryRun: process.env.DECK_ADD_DRY_RUN === "1" });
-    console.log(JSON.stringify({ origin: catalog.origin, manager, libs: results }, null, 2));
+    const results = applyPlan(root, plan, { install, force: Boolean(flags.force), manager, dryRun: process.env.DECK_ADD_DRY_RUN === "1", app });
+    console.log(JSON.stringify({ origin: catalog.origin, ...(app.name && { app: app.name }), manager, libs: results }, null, 2));
   } finally {
     catalog.cleanup();
   }
@@ -323,7 +352,8 @@ if (isMain) {
   try {
     main(process.argv.slice(2));
   } catch (err) {
-    console.error(String(err?.message ?? err));
+    if (err instanceof MissingPathError) console.error(JSON.stringify({ missing: err.key, suggestion: err.suggestion, message: err.message }));
+    else console.error(String(err?.message ?? err));
     process.exit(1);
   }
 }

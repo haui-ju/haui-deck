@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readConfig } from "./haui-config.mjs";
+import { CORE_ALIAS, CORE_PACKAGE, checkApp, coreDirOf, isTurbo, printError, resolveRoot } from "./scan.mjs";
 
 const VERSION = /^(v\d+(\.\d+)?|\d{4}-\d{2}-\d{2})$/;
 const FORMATS = {
@@ -125,16 +125,25 @@ function parseArgs(argv) {
   return args;
 }
 
+/** Desde dónde importan las vistas el core: `@repo/core` en un Turborepo y `@core` en una app normal. */
+export const importPrefix = (root) => (isTurbo(root) ? CORE_PACKAGE : CORE_ALIAS);
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
-  const root = process.cwd();
-  const config = readConfig(root);
-  const coreDir = args.core ?? config.paths?.core ?? config.core ?? "src/core";
   if (!args.service || !args.method || !args.endpoint) {
-    console.error("uso: plan-folder.mjs --service <alias> --method <GET|…> --endpoint '/v2/…' [--returns array|object|file|arrow|…] [--core src/core]");
+    console.error("uso: plan-folder.mjs --service <alias> --method <GET|…> --endpoint '/v2/…' [--returns array|object|file|arrow|…] [--core <carpeta>] [--app <nombre>]");
     process.exit(2);
   }
-  const result = decide({ root, coreDir, service: args.service, method: args.method, endpoint: args.endpoint, returns: args.returns });
-  console.log(JSON.stringify(result, null, 2));
-  process.exit(result.error ? 1 : 0);
+  try {
+    const root = resolveRoot();
+    checkApp(root, args.app);
+    const coreDir = args.core ?? coreDirOf(root);
+    const result = decide({ root, coreDir, service: args.service, method: args.method, endpoint: args.endpoint, returns: args.returns });
+    if (!result.error) result.import = path.posix.join(importPrefix(root), ...result.base);
+    console.log(JSON.stringify(result, null, 2));
+    process.exit(result.error ? 1 : 0);
+  } catch (error) {
+    printError(error);
+    process.exit(1);
+  }
 }

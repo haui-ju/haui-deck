@@ -7,14 +7,13 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { requireApprovedPaths } from "./haui-config.mjs";
-import { buildQueries, dumpQueries, loadConfig, resolveRoot, scanCore, scanDocs, traceOf } from "./scan.mjs";
+import { buildQueries, dumpQueries, loadConfig, printError, requireApproved, resolveRoot, scanCore, scanDocs, traceOf } from "./scan.mjs";
 
 const root = resolveRoot();
 const check = process.argv.includes("--check");
 
 try {
-  if (!check) requireApprovedPaths(root);
+  if (!check) requireApproved(root);
   const groups = buildQueries(root);
   const { core, endpointDocs } = loadConfig(root);
   const { unrecognized } = scanCore(path.resolve(root, core), root);
@@ -31,6 +30,6 @@ try {
   console.log(JSON.stringify(summary, null, 2));
   if (check && stale.length) process.exit(1);
 } catch (err) {
-  console.error(String(err?.message ?? err));
+  printError(err);
   process.exit(1);
 }

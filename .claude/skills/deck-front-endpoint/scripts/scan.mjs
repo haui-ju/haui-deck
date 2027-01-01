@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, endpointDocs, readConfig } from "./haui-config.mjs";
+import { CONFIG_FILE, MissingPathError, endpointDocs, readConfig, requireApprovedPaths, requirePath, resolveApp } from "./haui-config.mjs";
 
 export const METHODS = ["get", "post", "put", "patch", "delete"];
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".turbo"]);
@@ -30,9 +30,51 @@ export function resolveRoot(start = process.cwd()) {
   return findUp(start, ".haui-deck") ?? findUp(start, ".git") ?? path.resolve(start);
 }
 
+/** Prefijo con el que las vistas importan el core: el paquete `@repo/core` en un Turborepo y el alias `@core` en una app normal. */
+export const CORE_PACKAGE = "@repo/core";
+export const CORE_ALIAS = "@core";
+
+export const isTurbo = (root) => Boolean(readConfig(root).workspace);
+
+/** Apps del Turborepo (`workspace.apps`); una app normal no tiene. */
+export function appsOf(root) {
+  const apps = readConfig(root).workspace?.apps ?? {};
+  return Object.entries(apps).map(([name, dir]) => ({ name, dir, root: path.resolve(root, dir) }));
+}
+
+/**
+ * Carpeta del core relativa a la raíz: `packages.core/src` en un Turborepo y `paths.core` (por defecto `src/core`) en una app normal.
+ * @throws {MissingPathError} si es un Turborepo y el config no tiene `packages.core`.
+ */
+export function coreDirOf(root) {
+  if (!isTurbo(root)) return readConfig(root).paths?.core ?? "src/core";
+  const base = requirePath(root, "core");
+  return path.posix.join(path.relative(path.resolve(root), base).split(path.sep).join("/"), "src");
+}
+
+/** Aprobación de rutas: `packages.approved` en un Turborepo y `paths.approved` en una app normal. */
+export function requireApproved(root) {
+  if (!isTurbo(root)) return requireApprovedPaths(root);
+  const packages = readConfig(root).packages;
+  if (packages?.approved !== true) {
+    throw new Error(`Las rutas de packages en ${CONFIG_FILE} aún no están aprobadas. Revísalas y cambia "packages.approved" a true, o ejecuta /deck-core-init approve`);
+  }
+  return packages;
+}
+
+/** Imprime el error de una skill: una ruta que falta sale como JSON `{ missing, suggestion }` para que Claude pregunte y guarde con `set`. */
+export function printError(error) {
+  if (error instanceof MissingPathError) console.error(JSON.stringify({ missing: error.key, suggestion: error.suggestion, message: error.message }));
+  else console.error(String(error?.message ?? error));
+}
+
+/** Confirma que `app` existe en `workspace.apps` (no hace nada en una app normal). */
+export function checkApp(root, app) {
+  if (app) resolveApp(root, { app });
+}
+
 export function loadConfig(root) {
-  const paths = readConfig(root).paths ?? {};
-  return { core: paths.core ?? "src/core", endpointDocs: endpointDocs(root) };
+  return { core: coreDirOf(root), endpointDocs: endpointDocs(root) };
 }
 
 export const shape = (apiPath) =>
@@ -88,10 +130,10 @@ export function hooksIn(dir) {
     .flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(HOOK)].map((m) => m[1]));
 }
 
-export function viewsUsing(root, coreDir, hookNames) {
+export function viewsUsing(root, coreDir, hookNames, roots = [root]) {
   if (!hookNames.length) return {};
   const used = Object.fromEntries(hookNames.map((h) => [h, new Set()]));
-  const files = walk(root, (f) => SOURCE.test(f) && !f.startsWith(`${coreDir}${path.sep}`));
+  const files = roots.flatMap((dir) => walk(dir, (f) => SOURCE.test(f) && !f.startsWith(`${coreDir}${path.sep}`)));
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
     for (const hook of hookNames) {
@@ -123,7 +165,7 @@ function namesExportedBy(parentDir, folder) {
 export function buildQueries(root) {
   const { core } = loadConfig(root);
   const coreDir = path.resolve(root, core);
-  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
+  if (!fs.existsSync(coreDir)) throw new Error(`${isTurbo(root) ? "packages.core" : "paths.core"} no existe: ${core}. Créala, o corrige ${isTurbo(root) ? "packages.core" : "paths.core"} en ${CONFIG_FILE}`);
   const files = walk(coreDir, (f) => SOURCE.test(f) && !/\.(test|spec)\./.test(f));
   const byDir = new Map();
   for (const file of files) {
@@ -144,7 +186,7 @@ export function buildQueries(root) {
   const entries = [...byDir.values()].filter((e) => e.calls.length);
   const namesByDir = new Map(entries.map((e) => [e.dir, [...hooksIn(e.dir), ...namesExportedBy(path.dirname(e.dir), path.basename(e.dir))]]));
   const allNames = [...new Set([...namesByDir.values()].flat())];
-  const used = viewsUsing(root, coreDir, allNames);
+  const used = viewsUsing(root, coreDir, allNames, isTurbo(root) ? appsOf(root).map((app) => app.root) : [root]);
   const unique = (list) => [...new Set(list)].sort();
   const groups = new Map();
   for (const e of entries) {
@@ -203,7 +245,7 @@ export function parseQueries(text) {
 export function readAllQueries(root) {
   const { core } = loadConfig(root);
   const coreDir = path.resolve(root, core);
-  if (!fs.existsSync(coreDir)) throw new Error(`paths.core no existe: ${core}. Créala, o corrige paths.core en ${CONFIG_FILE}`);
+  if (!fs.existsSync(coreDir)) throw new Error(`${isTurbo(root) ? "packages.core" : "paths.core"} no existe: ${core}. Créala, o corrige ${isTurbo(root) ? "packages.core" : "paths.core"} en ${CONFIG_FILE}`);
   return walk(coreDir, (f) => path.basename(f) === "queries.yml").flatMap((file) => parseQueries(fs.readFileSync(file, "utf8")));
 }
 

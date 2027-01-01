@@ -20,3 +20,12 @@ La skill no lleva archivos de librerías: los trae de GitHub al momento (solo `p
 - `--source <carpeta | url | github:dueño/repo>` y `--ref <rama o tag>`: por defecto `github:haui-ju/haui-deck` en `main`. También se pueden fijar en `.haui-deck/config.yaml` (`catalog:` con `source` y `ref`); para un repositorio privado usa su URL SSH.
 - Los destinos salen de `paths`: `src/lib/x` del catálogo va a `paths.lib`, `src/hooks` a `paths.hooks`, y así `components`, `core`, `views` y `store`; lo demás (`tests/…`) conserva su ruta. Para otra carpeta se edita el config, no hay opción.
 - Lo copiado se registra en `.haui-deck/libs.lock.json` (hash por archivo) para no pisar ediciones.
+
+## Turborepo
+
+Con `workspace` en el config, `plan` y `apply` trabajan sobre **una app**: `--app <nombre>` o la carpeta donde se ejecuta (sin ninguna, el script falla listando las apps).
+
+- Las dependencias se instalan con el directorio de la app (`pnpm add …` dentro de `apps/<app>`, que en un workspace equivale a `--filter <app>`); `npmrc`, el gestor (lockfile) y `.haui-deck/libs.lock.json` son de la raíz. El candado guarda cada librería por app (`<app>:<lib>`).
+- Los archivos de copia van a `<app>/src/lib`, `src/hooks`, `src/components`, `src/views` y `src/store` (las carpetas estándar de la app); los de `core` van a `packages.core/src` (requiere `packages.approved: true`; si falta `packages.core`, el script imprime `{ missing, suggestion }`).
+- `needs` (p. ej. los tests de `/deck-front-tooling`) se comprueba en la app.
+- La salida incluye `app`.

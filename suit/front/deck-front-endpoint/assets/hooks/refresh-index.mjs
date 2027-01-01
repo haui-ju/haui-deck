@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Hook PostToolUse (Edit|Write|MultiEdit): al editar un .ts/.tsx dentro de paths.core regenera los índices de endpoints.
+ * Hook PostToolUse (Edit|Write|MultiEdit): al editar un .ts/.tsx dentro del core (`packages.core/src` en un Turborepo, `paths.core` en una app normal) regenera los índices de endpoints.
  * Si deck-front-endpoint no está instalada o el archivo es otro, no hace nada. Un fallo del indexador se informa por stderr sin bloquear.
  */
 import { execFileSync } from "node:child_process";
@@ -19,9 +19,12 @@ if (!existsSync(script)) process.exit(0);
 let core = "src/core";
 try {
   const { readConfig } = await import(pathToFileURL(join(scripts, "haui-config.mjs")).href);
-  const paths = readConfig(root).paths ?? {};
-  if (paths.approved !== true) process.exit(0);
-  core = paths.core ?? core;
+  const config = readConfig(root);
+  const turbo = Boolean(config.workspace);
+  const section = (turbo ? config.packages : config.paths) ?? {};
+  if (section.approved !== true) process.exit(0);
+  core = section.core ?? core;
+  if (turbo) core = section.core ? join(section.core, "src") : "";
 } catch {
   core = "src/core";
 }

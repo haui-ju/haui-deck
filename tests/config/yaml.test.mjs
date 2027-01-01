@@ -11,6 +11,9 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const CANONICAL = "suit/core/deck-core-init/scripts/haui-config.mjs";
 const COPIES = [
   "suit/core/deck-core-add/scripts/haui-config.mjs",
+  "suit/core/deck-core-rules/scripts/haui-config.mjs",
+  "suit/front/deck-front-rules/scripts/haui-config.mjs",
+  "suit/front/deck-front-tooling/scripts/haui-config.mjs",
   "suit/front/deck-front-i18n/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint/scripts/haui-config.mjs",
   "suit/front/deck-front-view-dictionary/scripts/haui-config.mjs",

@@ -1,8 +1,10 @@
 # Plantillas de core
 
-Código de partida para `/deck-front-endpoint core`. La estructura, las acciones y los nombres están en la regla `core.md` y en `core-design.md` (ejemplo completo de un recurso); aquí solo hay plantillas. Los services usan la instancia de su servicio (`@core/instances`, hecha con `@haui-ju/api`) y los hooks usan `@haui-ju/query/react`; si el proyecto no los tiene, se instalan con el gestor de paquetes. Un símbolo principal por archivo con `export default`; tipos y diccionarios exportan por nombre. Comentarios solo `// TODO:` y JSDoc en español (`@param`, `@returns`, `@example`).
+Código de partida para `/deck-front-endpoint core`. La estructura, las acciones y los nombres están en la regla `core.md` y en `core-design.md` (ejemplo completo de un recurso); aquí solo hay plantillas. Los services usan la instancia de su servicio (`core/instances`, hecha con `@haui-ju/api`; dentro del core se importa con rutas relativas) y los hooks usan `@haui-ju/query/react`; si el proyecto no los tiene, se instalan con el gestor de paquetes. Un símbolo principal por archivo con `export default`; tipos y diccionarios exportan por nombre. Comentarios solo `// TODO:` y JSDoc en español (`@param`, `@returns`, `@example`).
 
 TOC: [Ejemplo](#ejemplo) · [input.type / output.type](#types) · [input.mapper / output.mapper](#mappers) · [dictionary](#dictionary) · [service](#service) · [options](#options) · [query](#query-get) · [mutation](#mutación) · [invalidate](#invalidate) · [keys](#keys) · [index](#index)
+
+En un Turborepo el core es `packages/core/src/` (paquete `@repo/core`, `exports: { "./*": "./src/*/index.ts" }`): la estructura es la misma y las vistas de las apps importan `@repo/core/config/company/v2/plants` donde una app normal usa `@core/config/company/v2/plants`.
 
 ## Ejemplo
 
