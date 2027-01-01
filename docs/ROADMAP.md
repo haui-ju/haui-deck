@@ -158,7 +158,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.54 | i18n en Turborepo y modo URL en `init` | `/deck-front-i18n` trabaja sobre la app resuelta (`--app` o directorio actual); en apps Next, `init` pregunta cookie o URL y genera `routing`, `proxy.ts` e instrucciones de `app/[lang]`; `sync` mantiene iguales los idiomas de `config.ts` y `proxy.ts` | ✅ |
 | F4.55 | Backend de i18n en NestJS | `GET /v1/me`, `PATCH /v1/me/locale` (valida el idioma), `POST /v1/control` (escenarios `ok`, `slow`, `fail`, `bad-locale`, `region`) por sesión (`x-session`), `/v1/slow` y `/v1/fail`; Swagger al día | ✅ |
 | F4.56 | `usage/turbo` | Monorepo de create-turbo con `apps/web` (Next, idioma por cookie, 5194) y `apps/docs` (Next, idioma en la URL, 5193) usando `@haui-ju/i18n`; config del deck en la raíz | ✅ |
-| F4.57 | Las cuatro apps contra el backend y su e2e | `react`, `nextjs`, `nextjs-url` y `turbo` leen y guardan el idioma en `/v1/me`; Playwright sin ventana con el mismo guion en las cuatro (backend lento, roto, idioma inválido, región, cookie corrupta, doble cambio) | ⬜ |
+| F4.57 | Las cuatro apps contra el backend y su e2e | `react`, `nextjs`, `nextjs-url` y `turbo` leen y guardan el idioma en `/v1/me`; Playwright sin ventana con el mismo guion en las cuatro (backend lento, roto, idioma inválido, región, cookie corrupta, doble cambio) | ✅ |
 | F4.58 | Arquitectura de Turborepo | Sección de `architecture.md` para monorepos (qué va en `apps/*` y qué en `packages/*`); la define Fer | ⬜ |
 
 **Criterio de salida:** `/deck-core-add api` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.

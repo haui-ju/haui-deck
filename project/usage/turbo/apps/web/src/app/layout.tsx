@@ -1,7 +1,8 @@
-import { loadI18n } from '@haui-ju/i18n/next';
-import { I18nProvider } from '@haui-ju/i18n/next/client';
-import type { ReactNode } from 'react';
-import { i18nConfig } from '@i18n/config';
+import { loadI18n } from "@haui-ju/i18n/next";
+import { I18nProvider } from "@haui-ju/i18n/next/client";
+import type { ReactNode } from "react";
+import SessionId from "@components/app/SessionId";
+import { i18nConfig } from "@i18n/config";
 
 interface Props {
   children: ReactNode;
@@ -13,7 +14,10 @@ const RootLayout = async ({ children }: Props) => {
   return (
     <html lang={i18n.locale} dir={i18n.dir} suppressHydrationWarning>
       <body>
-        <I18nProvider {...i18n}>{children}</I18nProvider>
+        <I18nProvider {...i18n}>
+          <SessionId />
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

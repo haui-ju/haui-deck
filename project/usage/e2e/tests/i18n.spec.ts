@@ -1,4 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser } from "@playwright/test";
+import { newSid, setScenario, useSid } from "./backend";
+
+const NEXT = "http://localhost:5198";
+
+/** Crea un contexto de Next con una sesión propia cuyo backend tarda 10 s (escenario `slow`). */
+const slowSession = async (browser: Browser, locale: string) => {
+  const context = await browser.newContext({ locale, baseURL: NEXT });
+  const sid = newSid();
+  await useSid(context, NEXT, sid);
+  await setScenario(context.request, sid, "slow", 10_000);
+  return { context, sid };
+};
 
 const BUNDLES = /\/i18n\/bundles\/(en|it|ja)\.bundle/;
 
@@ -60,9 +72,9 @@ test.describe("i18n en React", () => {
   });
 });
 
-test.describe("i18n en Next con un backend que tarda 10 s", () => {
+test.describe("i18n en Next con un backend que tarda 10 s (escenario slow)", () => {
   test("[next] vence el timeout y usa Accept-Language sin esperar al backend", async ({ browser }) => {
-    const context = await browser.newContext({ locale: "es-ES", baseURL: "http://localhost:5198" });
+    const { context } = await slowSession(browser, "es-ES");
     const page = await context.newPage();
     const started = Date.now();
     await page.goto("/");
@@ -72,7 +84,7 @@ test.describe("i18n en Next con un backend que tarda 10 s", () => {
   });
 
   test("[next] Accept-Language en inglés sin cookie", async ({ browser }) => {
-    const context = await browser.newContext({ locale: "en-US", baseURL: "http://localhost:5198" });
+    const { context } = await slowSession(browser, "en-US");
     const page = await context.newPage();
     await page.goto("/");
     await expect(page.getByTestId("server-text")).toHaveText("Language");
@@ -80,7 +92,7 @@ test.describe("i18n en Next con un backend que tarda 10 s", () => {
   });
 
   test("[next] cambiar a inglés se queda en inglés tras el refresh aunque el backend venza", async ({ browser }) => {
-    const context = await browser.newContext({ locale: "es-ES", baseURL: "http://localhost:5198" });
+    const { context } = await slowSession(browser, "es-ES");
     const page = await context.newPage();
     await page.goto("/");
     await expect(page.getByTestId("server-text")).toHaveText("Idioma");
@@ -92,7 +104,7 @@ test.describe("i18n en Next con un backend que tarda 10 s", () => {
   });
 
   test("[next] la cookie del idioma dura maxAge en milisegundos (20_000 ms = 20 s)", async ({ browser }) => {
-    const context = await browser.newContext({ locale: "es-ES", baseURL: "http://localhost:5198" });
+    const { context } = await slowSession(browser, "es-ES");
     const page = await context.newPage();
     await page.goto("/");
     await page.locator("nav select").selectOption("en");
