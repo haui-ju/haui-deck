@@ -1,0 +1,10 @@
+version: 1
+workspace:
+  tool: turborepo
+  apps:
+    web: apps/web
+    docs: apps/docs
+packages:
+  approved: true
+docs:
+  endpoints: docs/endpoints

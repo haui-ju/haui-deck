@@ -45,4 +45,4 @@ Lo usan las apps de `project/usage` para probar `resolve` y `save` del idioma. E
 | `bad-locale` | `locale: 'xx'` |
 | `region` | `locale: 'pt-BR'` |
 
-CORS permite `http://localhost:5194`, `5195`, `5196`, `5198` y `5199` con la cabecera `x-session`. Humo: `pnpm build && pnpm smoke` (levanta `dist/main.js`, usa `PORT` si se define) verifica cada endpoint y escenario, el 400 y el corte de `slow`.
+CORS permite `http://localhost:5194`, `5193`, `5196`, `5198` y `5199` con la cabecera `x-session`. Humo: `pnpm build && pnpm smoke` (levanta `dist/main.js`, usa `PORT` si se define) verifica cada endpoint y escenario, el 400 y el corte de `slow`.
