@@ -146,6 +146,7 @@ Orden recomendado: 1 → 2 → 3 → 4 → 5 → 6. El 5 y el 6 solo dependen de
 | F4.42 | `i18n`: unidades y valores por defecto visibles | Todo tiempo en milisegundos (`maxAge` deja de ir en segundos); `@default` en cada campo de `Config`/`NextConfig` y una sola constante de cada valor; `init` escribe `resolveTimeout` y `loadTimeout` explícitos en `config.ts` | ✅ |
 | F4.43 | `i18n`: un archivo por idioma | `sync` genera `i18n/bundles/<idioma>.bundle.ts` que junta todos los ámbitos de ese idioma; `generated.ts` solo tiene una entrada por idioma y cambiar de idioma es una sola petición | ✅ |
 | F4.44 | Config sin `core` duplicado | `/deck-front-endpoint init` deja de escribir `core:` en la raíz de `config.yaml` (la carpeta del core es `paths.core`); los `config.yaml` de `usage` se migran | ✅ |
+| F4.45 | e2e de `i18n` | `project/usage/e2e/tests/i18n.spec.ts` (con `playwright.i18n.config.ts`, sin ventana, contra los servidores ya levantados de `usage/react` y `usage/nextjs`): cambio de idioma con un solo bundle, persistencia, carga lenta que no bloquea ni pisa la elección del usuario, y en Next el backend que vence, Accept-Language, cookie, su vigencia en ms y cookie inválida | ✅ |
 
 **Criterio de salida:** `/deck-core-add api` instala sus dependencias con aprobación y deja la librería lista tras su clase estática en un proyecto limpio, con su prueba.
 
