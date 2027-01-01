@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('configuración', () => {
@@ -454,11 +455,77 @@ describe('cambio de idioma', () => {
     expect(document.documentElement.lang).toBe('');
   });
 
+  it('<html dir> sigue al idioma activo y no se toca con htmlLang false', async () => {
+    document.documentElement.dir = '';
+    const rtl = createI18n({
+      locales: ['es', 'ar'],
+      defaultLocale: 'es',
+      loaders: { es: { '': es }, ar: { '': { title: 'منتجات' } } },
+      detect: false,
+    });
+    await rtl.ready();
+    expect(document.documentElement.dir).toBe('ltr');
+    await rtl.setLocale('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
+    document.documentElement.dir = '';
+    const off = make({ htmlLang: false });
+    await off.ready();
+    await off.setLocale('en');
+    expect(document.documentElement.dir).toBe('');
+  });
+
   it('translator y parts usan el diccionario del idioma activo', async () => {
     const i18n = make();
     await i18n.ready();
     await i18n.setLocale('en');
     expect(i18n.translator<typeof en>()('title')).toBe('Products');
     expect(i18n.parts('title')).toEqual(['Products']);
+  });
+});
+
+describe('claves faltantes', () => {
+  it('translator avisa una vez aunque se llame cinco veces, devuelve la clave y otro idioma vuelve a avisar', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const i18n = make();
+    await i18n.ready();
+    const t = i18n.translator() as unknown as (key: string) => string;
+    for (let i = 0; i < 5; i += 1) expect(t('nope')).toBe('nope');
+    expect(warn).toHaveBeenCalledTimes(1);
+    await i18n.setLocale('en');
+    (i18n.translator() as unknown as (key: string) => string)('nope');
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('una clave existente no avisa', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const i18n = make();
+    await i18n.ready();
+    (i18n.translator() as unknown as (key: string) => string)('title');
+    i18n.parts('title');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('parts también avisa', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const i18n = make();
+    await i18n.ready();
+    expect(i18n.parts('nope')).toEqual(['nope']);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('onMissingKey recibe (key, locale) en producción, sin console.warn', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onMissingKey = vi.fn();
+    const i18n = make({ onMissingKey });
+    await i18n.ready();
+    await i18n.setLocale('en');
+    const t = i18n.translator() as unknown as (key: string) => string;
+    t('nope');
+    t('nope');
+    expect(onMissingKey).toHaveBeenCalledTimes(1);
+    expect(onMissingKey).toHaveBeenCalledWith('nope', 'en');
+    expect(warn).not.toHaveBeenCalled();
   });
 });

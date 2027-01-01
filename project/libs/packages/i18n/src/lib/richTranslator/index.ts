@@ -16,13 +16,17 @@ const renderPart = (part: Part, index: number, renderers: Renderers): ReactNode 
  * Función de traducción de un diccionario con `t.rich` (muestra cada `{variable}` con su renderer).
  *
  * @param dictionary - `Dictionary`. El diccionario ya unido del idioma activo.
+ * @param onMissing - `(key: string) => void`. Opcional: se llama con la clave que no existe en el diccionario.
  */
-export const richTranslator = <D extends Dictionary>(dictionary: D): Translator<D> => {
-  const plain = Translate.translator<D>(dictionary);
+export const richTranslator = <D extends Dictionary>(
+  dictionary: D,
+  onMissing?: (key: string) => void
+): Translator<D> => {
+  const plain = Translate.translator<D>(dictionary, onMissing);
   const rich = (key: string, ...args: unknown[]) => {
     const renderers = (args.at(-1) ?? {}) as Renderers;
     const [arg] = args.slice(0, -1);
-    const nodes = Translate.parts(dictionary, key, arg).map((part, index) =>
+    const nodes = Translate.parts(dictionary, key, arg, onMissing).map((part, index) =>
       renderPart(part, index, renderers)
     );
     return createElement(Fragment, null, ...nodes);

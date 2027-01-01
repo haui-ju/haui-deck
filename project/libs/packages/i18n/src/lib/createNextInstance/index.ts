@@ -1,10 +1,12 @@
 import type { I18nInstance } from '../i18n/i18n.type';
 import { createPersist } from '../i18n/persist/createPersist';
+import { MissingKey } from '../missingKey';
 import type { LoadedI18n } from '../../next/next.type';
 
-interface Options extends LoadedI18n {
+interface Options extends Omit<LoadedI18n, 'dir'> {
   refresh: () => void;
   onError?: (error: unknown, locale: string) => void;
+  onMissingKey?: (key: string, locale: string) => void;
 }
 
 /**
@@ -15,7 +17,18 @@ interface Options extends LoadedI18n {
  * @param options - `Options`. Lo que devuelve `loadI18n` más `refresh` (`router.refresh`) y `onError`.
  */
 export const createNextInstance = (options: Options): I18nInstance => {
-  const { locale, locales, defaultLocale, dictionary, cookie, save, refresh, onError } = options;
+  const {
+    locale,
+    locales,
+    defaultLocale,
+    dictionary,
+    cookie,
+    save,
+    refresh,
+    onError,
+    onMissingKey,
+  } = options;
+  const missing = new MissingKey(onMissingKey);
   const persistence = createPersist({ type: 'cookie', name: cookie.name, maxAge: cookie.maxAge });
 
   const change = async (next: string, saving: boolean): Promise<boolean> => {
@@ -37,6 +50,7 @@ export const createNextInstance = (options: Options): I18nInstance => {
     defaultLocale,
     getLocale: () => locale,
     getDictionary: () => dictionary,
+    reportMissing: key => missing.report(key, locale),
     subscribe: () => () => undefined,
     setLocale: next => change(next, true),
     applyLocale: next => change(next, false),

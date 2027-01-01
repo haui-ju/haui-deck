@@ -221,6 +221,12 @@ export interface Config {
    * @default undefined (solo `console.error`)
    */
   onError?: (error: unknown, locale: Locale) => void;
+  /**
+   * Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra; la traducción sigue devolviendo la clave. Además, en desarrollo (`NODE_ENV` distinto de `production`) se avisa con `console.warn`; en producción solo se llama esta función.
+   *
+   * @default undefined (solo el `console.warn` de desarrollo)
+   */
+  onMissingKey?: (key: string, locale: Locale) => void;
 }
 
 export interface I18nInstance {
@@ -231,4 +237,5 @@ export interface I18nInstance {
   subscribe: (listener: () => void) => () => void;
   setLocale: (locale: Locale) => Promise<boolean>;
   applyLocale: (locale: Locale) => Promise<boolean>;
+  reportMissing?: (key: string) => void;
 }

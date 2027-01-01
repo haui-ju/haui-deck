@@ -1,8 +1,19 @@
 import type { Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
+import { MissingKey } from '@lib/missingKey';
 import { richTranslator } from '@lib/richTranslator';
 import { scopedTranslator } from '@lib/scopedTranslator';
 import { loadI18n } from './loadI18n';
 import type { NextConfig } from './next.type';
+
+const REPORTERS = new WeakMap<NextConfig, MissingKey>();
+
+const reporterOf = (config: NextConfig): MissingKey => {
+  const cached = REPORTERS.get(config);
+  if (cached) return cached;
+  const created = new MissingKey(config.onMissingKey);
+  REPORTERS.set(config, created);
+  return created;
+};
 
 interface GetT {
   <P extends ScopeName>(config: NextConfig, scope: P): Promise<Translator<ScopeMessages<P>>>;
@@ -13,7 +24,7 @@ interface GetT {
 /**
  * Función de traducción para server components: mismas claves y tipos que `useT`, pero `async` porque un server component no puede usar hooks.
  *
- * Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
+ * Una clave que falta avisa una vez por clave e idioma (`onMissingKey` de `NextConfig`, y `console.warn` en desarrollo). Comparte el resultado de `loadI18n` de la misma petición. Las claves son relativas al ámbito; sin ámbito (vacío, `null` o `undefined`), las del raíz.
  *
  * @param config - `NextConfig`. La misma que se pasa a `loadI18n`.
  * @param scope - `ScopeName | null`. Opcional: el ámbito (la ruta de la vista con puntos). Vacío, `null` o `undefined`: el raíz.
@@ -24,8 +35,9 @@ interface GetT {
  * <h1>{t('header.title')}</h1>
  */
 export const getT: GetT = async (config: NextConfig, scope?: string | null) => {
-  const { dictionary } = await loadI18n(config);
-  const full = richTranslator(dictionary);
+  const { dictionary, locale } = await loadI18n(config);
+  const reporter = reporterOf(config);
+  const full = richTranslator(dictionary, key => reporter.report(key, locale));
   if (!scope) return full as never;
   return scopedTranslator(full, scope) as never;
 };

@@ -1,6 +1,8 @@
 import { DEFAULT_LOAD_TIMEOUT, DEFAULT_RESOLVE_TIMEOUT } from '../defaults';
+import { directionOf } from '../direction';
 import { loadLocale } from '../loadLocale';
 import { matchLocale } from '../matchLocale';
+import { MissingKey } from '../missingKey';
 import { Translate } from '../translate';
 import { withTimeout } from '../withTimeout';
 import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
@@ -28,6 +30,8 @@ export class I18n {
 
   private readonly persistence;
 
+  private readonly missing;
+
   private readonly dictionaries = new Map<Locale, Dictionary>();
 
   private requests = 0;
@@ -44,6 +48,7 @@ export class I18n {
     this.locales = config.locales;
     this.defaultLocale = config.defaultLocale;
     this.persistence = createPersist(config.persist);
+    this.missing = new MissingKey(config.onMissingKey);
     this.store = createLocaleStore(config.defaultLocale);
     this.store.subscribe(state => this.syncHtmlLang(state.locale));
   }
@@ -59,12 +64,14 @@ export class I18n {
 
   subscribe = (listener: () => void) => this.store.subscribe(listener);
 
+  reportMissing = (key: string): void => this.missing.report(key, this.getLocale());
+
   translator<D extends Dictionary>(): PlainTranslator<D> {
-    return Translate.translator<D>(this.getDictionary());
+    return Translate.translator<D>(this.getDictionary(), this.reportMissing);
   }
 
   parts(key: string, arg?: unknown): Part[] {
-    return Translate.parts(this.getDictionary(), key, arg);
+    return Translate.parts(this.getDictionary(), key, arg, this.reportMissing);
   }
 
   setLocale = async (locale: Locale): Promise<boolean> => {
@@ -204,6 +211,7 @@ export class I18n {
     const root = globalThis.document?.documentElement;
     if (this.config.htmlLang === false || !root) return;
     root.lang = locale;
+    root.dir = directionOf(locale);
   }
 
   private report(error: unknown, locale: Locale) {

@@ -14,7 +14,7 @@ const RootLayout = async ({ children }: Props) => {
   console.log('i18n load', i18n.locale);
 
   return (
-    <html lang={i18n.locale} suppressHydrationWarning>
+    <html lang={i18n.locale} dir={i18n.dir} suppressHydrationWarning>
       <body>
         <I18nProvider {...i18n}>
           <QueryProvider>{children}</QueryProvider>

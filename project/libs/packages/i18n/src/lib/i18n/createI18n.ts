@@ -12,8 +12,9 @@ import type { Config } from './i18n.type';
  * @param loadTimeout - `number`. Milisegundos máximos que se espera la carga del diccionario del idioma inicial antes de pintar; al vencer se pinta `defaultLocale`, se avisa a `onError` y, al terminar la carga, se aplica ese idioma salvo que el usuario ya haya elegido otro. por defecto 5_000. Solo React: en Next el diccionario se carga en el servidor.
  * @param persist - `Persist`. Cómo se guarda el idioma al cambiarlo: `'cookie'`, `'localStorage'` o `'sessionStorage'`; `{ type, name?, maxAge? }` (`name` es el nombre con el que se guarda, por defecto `locale`; `maxAge` solo con `cookie`, en milisegundos, por defecto un año: 31_536_000_000); una función `save` que llama a tu backend; o `{ storage?, save? }`, donde `storage` es cualquiera de las formas anteriores y `maxAge` va dentro de él. No se pueden mezclar: `{ storage: 'cookie', maxAge: 60 }` no compila. Sin valor o `null` no guarda nada; en Next `storage` debe ser una cookie.
  * @param detect - `boolean`. Con `true` (o sin valor), si `resolve` no devuelve nada y no hay idioma guardado se usa el del navegador cuando está en `locales` (`pt-BR` exacto o solo `pt`; en Next, `Accept-Language`); con `false` se usa `defaultLocale`.
- * @param htmlLang - `boolean`. Con `true` (o sin valor), `<html lang>` sigue al idioma activo (WCAG 3.1.1); con `false` no se toca.
+ * @param htmlLang - `boolean`. Con `true` (o sin valor), `<html lang>` y `<html dir>` siguen al idioma activo (WCAG 3.1.1); con `false` no se tocan.
  * @param onError - `(error: unknown, locale: Locale) => void`. Se llama cuando falla `save`, `resolve` o la carga de un diccionario, además de `console.error`.
+ * @param onMissingKey - `(key: string, locale: Locale) => void`. Se llama una vez por clave e idioma cuando `t('clave')` no la encuentra (la traducción sigue devolviendo la clave); en desarrollo, además, se avisa con `console.warn`.
  * @returns `I18n`. La instancia: `await i18n.ready()` antes del primer render.
  *
  * @example
@@ -36,6 +37,7 @@ export const createI18n = ({
   detect,
   htmlLang,
   onError,
+  onMissingKey,
 }: Config) =>
   new I18n({
     locales,
@@ -48,4 +50,5 @@ export const createI18n = ({
     detect,
     htmlLang,
     onError,
+    onMissingKey,
   });

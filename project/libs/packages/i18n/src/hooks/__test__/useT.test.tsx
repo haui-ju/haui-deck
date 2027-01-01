@@ -179,3 +179,80 @@ describe('traductor compartido', () => {
     expect(seen[0]).not.toBe(seen[1]);
   });
 });
+
+describe('dirección y claves faltantes en React', () => {
+  it('useLocale().dir cambia con el idioma', async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const i18n = createI18n({
+      locales: ['es', 'ar'],
+      defaultLocale: 'es',
+      loaders: { es: { '': es }, ar: { '': { title: 'منتجات' } } },
+      detect: false,
+    });
+    await i18n.ready();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const Screen = () => {
+      const { dir, setLocale } = useLocale();
+      return createElement('button', { onClick: () => void setLocale('ar') }, dir);
+    };
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <I18nProvider i18n={i18n}>
+          <Screen />
+        </I18nProvider>
+      );
+    });
+    const button = container.querySelector('button') as HTMLButtonElement;
+    expect(button.textContent).toBe('ltr');
+    await act(async () => {
+      button.click();
+    });
+    expect(button.textContent).toBe('rtl');
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('useT avisa una vez por clave aunque haya varios componentes y conserva el t compartido', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const i18n = await make();
+    const seen: unknown[] = [];
+    const Probe = () => {
+      const t = useT();
+      seen.push(t);
+      return <span>{(t as unknown as (key: string) => string)('nope')}</span>;
+    };
+    const markup = renderToStaticMarkup(
+      <I18nProvider i18n={i18n}>
+        <Probe />
+        <Probe />
+      </I18nProvider>
+    );
+    expect(markup).toBe('<span>nope</span><span>nope</span>');
+    expect(new Set(seen).size).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('useT llama a onMissingKey de su instancia en producción', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const onMissingKey = vi.fn();
+    const i18n = createI18n({
+      locales: ['es', 'en'],
+      defaultLocale: 'es',
+      loaders,
+      detect: false,
+      onMissingKey,
+    });
+    await i18n.ready();
+    const Probe = () => <span>{(useT() as unknown as (key: string) => string)('nope')}</span>;
+    renderToStaticMarkup(
+      <I18nProvider i18n={i18n}>
+        <Probe />
+      </I18nProvider>
+    );
+    expect(onMissingKey).toHaveBeenCalledWith('nope', 'es');
+    vi.unstubAllEnvs();
+  });
+});

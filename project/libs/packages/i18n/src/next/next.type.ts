@@ -1,8 +1,10 @@
+import type { Direction } from '@lib/direction';
 import type { Config, Dictionary, Locale, Save } from '@lib/i18n';
 import type { CookieSpec } from '@lib/i18n/persist/createPersist';
 
 export interface LoadedI18n {
   locale: Locale;
+  dir: Direction;
   locales: readonly Locale[];
   defaultLocale: Locale;
   dictionary: Dictionary;

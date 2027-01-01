@@ -26,7 +26,7 @@ const PARSED = new WeakMap<object, readonly ParsedCase[]>();
 /**
  * Traducción pura de un diccionario: inserción de valores, selección por valor y reglas numéricas.
  *
- * Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave.
+ * Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave y avisa a `onMissing(key)` cuando se pasa (no cambia el resultado).
  *
  * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
@@ -35,20 +35,39 @@ const PARSED = new WeakMap<object, readonly ParsedCase[]>();
  * t('welcome', { name: 'Ana' });
  */
 export class Translate {
-  static translator<D extends Dictionary>(dictionary: Dictionary): PlainTranslator<D> {
+  static translator<D extends Dictionary>(
+    dictionary: Dictionary,
+    onMissing?: (key: string) => void
+  ): PlainTranslator<D> {
     return ((key: string, arg?: unknown) =>
-      Translate.translate(dictionary, key, arg)) as unknown as PlainTranslator<D>;
+      Translate.translate(dictionary, key, arg, onMissing)) as unknown as PlainTranslator<D>;
   }
 
-  static parts(dictionary: Dictionary, key: string, arg?: unknown): Part[] {
+  static parts(
+    dictionary: Dictionary,
+    key: string,
+    arg?: unknown,
+    onMissing?: (key: string) => void
+  ): Part[] {
     const resolved = Translate.resolve(dictionary, key, arg);
-    if (!resolved) return [key];
+    if (!resolved) {
+      onMissing?.(key);
+      return [key];
+    }
     return Translate.split(resolved.text, resolved.params);
   }
 
-  private static translate(dictionary: Dictionary, key: string, arg: unknown): string {
+  private static translate(
+    dictionary: Dictionary,
+    key: string,
+    arg: unknown,
+    onMissing?: (key: string) => void
+  ): string {
     const resolved = Translate.resolve(dictionary, key, arg);
-    if (!resolved) return key;
+    if (!resolved) {
+      onMissing?.(key);
+      return key;
+    }
     return Translate.fill(resolved.text, resolved.params);
   }
 

@@ -75,4 +75,24 @@ describe('createNextInstance', () => {
     expect(await instance.setLocale('xx')).toBe(false);
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it('reportMissing llama a onMissingKey una vez por clave con el idioma de la instancia', () => {
+    const onMissingKey = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const instance = createNextInstance({
+      locale: 'es',
+      locales: ['es', 'en'],
+      defaultLocale: 'es',
+      dictionary: {},
+      cookie: { name: 'locale', maxAge: 60_000 },
+      refresh: vi.fn(),
+      onMissingKey,
+    });
+    instance.reportMissing?.('nope');
+    instance.reportMissing?.('nope');
+    expect(onMissingKey).toHaveBeenCalledTimes(1);
+    expect(onMissingKey).toHaveBeenCalledWith('nope', 'es');
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
 });

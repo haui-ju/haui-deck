@@ -215,6 +215,47 @@ describe('getT', () => {
   });
 });
 
+describe('dir en loadI18n', () => {
+  it('devuelve ltr para es y rtl para un idioma de derecha a izquierda', async () => {
+    jar.cookie = 'es';
+    expect((await loadI18n(make())).dir).toBe('ltr');
+    jar.cookie = 'ar';
+    const config = make({
+      locales: ['es', 'ar'],
+      loaders: { es, ar: async () => ({}) } as Config['loaders'],
+    });
+    expect((await loadI18n(config)).dir).toBe('rtl');
+  });
+});
+
+describe('getT con claves faltantes', () => {
+  it('avisa una vez por clave e idioma y llama a onMissingKey con (key, locale)', async () => {
+    jar.cookie = 'en';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onMissingKey = vi.fn();
+    const config = make({ onMissingKey });
+    const t = (await getT(config)) as unknown as (key: string) => string;
+    for (let i = 0; i < 5; i += 1) expect(t('nope')).toBe('nope');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(onMissingKey).toHaveBeenCalledTimes(1);
+    expect(onMissingKey).toHaveBeenCalledWith('nope', 'en');
+    ((await getT(config)) as unknown as (key: string) => string)('products.title');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('en producción solo llama a onMissingKey', async () => {
+    jar.cookie = 'es';
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onMissingKey = vi.fn();
+    const t = (await getT(make({ onMissingKey }))) as unknown as (key: string) => string;
+    t('nope');
+    expect(warn).not.toHaveBeenCalled();
+    expect(onMissingKey).toHaveBeenCalledWith('nope', 'es');
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('getT con ámbito', () => {
   it('resuelve la clave relativa al ámbito y sin ámbito la completa', async () => {
     jar.cookie = undefined;
