@@ -1,12 +1,12 @@
 {
   "skills": {
     "deck-core-add": {
-      "computedHash": "e4119234e74990dbbe0734f122c6bf5dc01bc56e4598889f6db2b4814e3958d9",
+      "computedHash": "3c7a2246919abf0285afb9b8fd42777e51dfefd49eca3a6441f8d413ee6d9fb4",
       "source": "./suit/core",
       "sourceType": "local"
     },
     "deck-core-init": {
-      "computedHash": "b9ac7f2c241595748371334de524c669a90c1a1a66b51d52bb91571a6ef1343a",
+      "computedHash": "5d3fcd855bd2ab532e19b661afdbeebe730c92138a6c194b4c3702dbff851ab1",
       "source": "./suit/core",
       "sourceType": "local"
     },
@@ -21,12 +21,12 @@
       "sourceType": "local"
     },
     "deck-front-endpoint": {
-      "computedHash": "213074fc42416ee068fc1a6299435ed29b40c379df37a4fce506e13dca79e1b8",
+      "computedHash": "b5b76897487e5ec5583d1e5e6aa8914f540d22a123226e5d8c3c441e0f53dc7c",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "19e83fad00dc73c0eed82c4244e5f724474ffe84bfa1c01a6740d9640fab8934",
+      "computedHash": "ecb8cc2803a831c84b02babcaede457ffc7a18ae737ec9a7f3a9d5cd8f4a41b3",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -41,7 +41,7 @@
       "sourceType": "local"
     },
     "deck-front-view-dictionary": {
-      "computedHash": "982f7b06eeaee35094c85946b427fbdcbad3dc661c047730a358dbd48e433945",
+      "computedHash": "d9313ed258aeb9eb200d97a7305afbdbd89043297ace7ff267f2faa53b4b2acc",
       "source": "./suit/front",
       "sourceType": "local"
     },

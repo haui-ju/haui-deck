@@ -15,7 +15,7 @@ const scriptPath = path.resolve(
   "../../suit/core/deck-core-init/scripts/ensure-haui-deck.mjs",
 );
 const mod = await import(pathToFileURL(scriptPath).href);
-const { detectContext, buildConfig, ensureHauiDeck, approvePaths, detectPaths } = mod;
+const { detectContext, buildConfig, ensureHauiDeck, approvePaths, detectPaths, setPath, migrateEndpointDocs } = mod;
 const { parseYaml, readConfig } = await import(pathToFileURL(path.resolve(__dirname, "../../suit/core/deck-core-init/scripts/haui-config.mjs")).href);
 const cfgFile = (root) => path.join(root, ".haui-deck", "config.yaml");
 const readCfg = (root) => parseYaml(fs.readFileSync(cfgFile(root), "utf8"));
@@ -133,8 +133,8 @@ test("al crear detecta paths y los deja sin aprobar", () => {
     components: "src/components",
     views: "src/views",
     store: "src/stores",
-    endpointDocs: "docs/endpoints",
   });
+  assert.deepEqual(config.docs, { endpoints: "docs/endpoints" });
   assert.match(fs.readFileSync(cfgFile(root), "utf8"), /# Dónde se guarda cada cosa/);
 });
 
@@ -183,6 +183,100 @@ test("avisa si queda un config.json antiguo y no lo lee", () => {
 test("detectPaths usa los valores dados como base", () => {
   const root = tmpProject({});
   assert.equal(detectPaths(root, { src: "app/src" }).core, "app/src/core");
+});
+
+function turboProject() {
+  const root = tmpProject({ "turbo.json": "{}\n" });
+  const app = (name, pkg) => {
+    fs.mkdirSync(path.join(root, "apps", name), { recursive: true });
+    if (pkg) fs.writeFileSync(path.join(root, "apps", name, "package.json"), JSON.stringify(pkg));
+  };
+  app("web", { dependencies: { next: "15" } });
+  app("admin", { dependencies: { react: "19" }, devDependencies: { vite: "7" } });
+  app("blog", { dependencies: { vue: "3" } });
+  app("vacia");
+  return root;
+}
+
+test("Turborepo: escribe workspace, packages y docs en vez de paths; omite las apps no soportadas", () => {
+  const root = turboProject();
+  const r = ensureHauiDeck(root);
+  assert.deepEqual(r.config.workspace, { tool: "turborepo", apps: { admin: "apps/admin", web: "apps/web" } });
+  assert.deepEqual(r.config.packages, { approved: false, core: "packages/core" });
+  assert.deepEqual(r.config.docs, { endpoints: "docs/endpoints" });
+  assert.equal(r.config.paths, undefined);
+  assert.deepEqual(r.workspace.skipped.map((s) => s.dir), ["apps/blog", "apps/vacia"]);
+  assert.ok(r.workspace.skipped.every((s) => s.reason));
+  assert.match(fs.readFileSync(cfgFile(root), "utf8"), /# Paquetes compartidos/);
+  assert.equal(ensureHauiDeck(root).wroteConfig, false);
+});
+
+test("Turborepo: approve aprueba packages y conserva los comentarios", () => {
+  const root = turboProject();
+  ensureHauiDeck(root);
+  const before = fs.readFileSync(cfgFile(root), "utf8");
+  assert.equal(approvePaths(root).status, "approved");
+  assert.equal(fs.readFileSync(cfgFile(root), "utf8"), before.replace("approved: false", "approved: true"));
+  assert.equal(ensureHauiDeck(root).config.packages.approved, true);
+});
+
+test("Turborepo: conserva la ruta de core editada y la aprobación", () => {
+  const root = turboProject();
+  ensureHauiDeck(root);
+  setPath(root, "packages.core", "packages/nucleo");
+  const r = ensureHauiDeck(root);
+  assert.equal(r.wroteConfig, false);
+  assert.deepEqual(r.config.packages, { approved: true, core: "packages/nucleo" });
+});
+
+test("migra paths.endpointDocs a docs.endpoints conservando los comentarios", () => {
+  const root = tmpProject({});
+  fs.mkdirSync(path.join(root, ".haui-deck"));
+  fs.writeFileSync(cfgFile(root), "# mi nota\nversion: 1\ndesign: null\nproduct: null\npaths:\n  approved: true\n  src: src\n  core: src/core\n  lib: src/lib\n  hooks: src/hooks\n  components: src/components\n  views: src/views\n  store: src/store\n  endpointDocs: docs/api # fichas\ncatalog:\n  ref: dev\n");
+  const r = ensureHauiDeck(root);
+  const text = fs.readFileSync(cfgFile(root), "utf8");
+  assert.equal(r.wroteConfig, false);
+  assert.match(text, /# mi nota/);
+  assert.doesNotMatch(text, /endpointDocs/);
+  assert.match(text, /docs:\n {2}endpoints: docs\/api # fichas/);
+  assert.equal(readCfg(root).docs.endpoints, "docs/api");
+  assert.equal(readCfg(root).paths.approved, true);
+  assert.equal(readCfg(root).catalog.ref, "dev");
+});
+
+test("migrateEndpointDocs no pisa un docs.endpoints existente ni toca un config sin la clave antigua", () => {
+  const both = "paths:\n  endpointDocs: a\ndocs:\n  endpoints: b\n";
+  assert.equal(migrateEndpointDocs(both), "paths:\ndocs:\n  endpoints: b\n");
+  assert.equal(migrateEndpointDocs("paths:\n  core: src/core\n"), "paths:\n  core: src/core\n");
+  assert.equal(migrateEndpointDocs("paths:\n  endpointDocs: a\ndocs:\n"), "paths:\ndocs:\n  endpoints: a\n");
+});
+
+test("set guarda una ruta conservando los comentarios y agrega la clave si falta", () => {
+  const root = tmpProject({});
+  ensureHauiDeck(root);
+  fs.appendFileSync(cfgFile(root), "# mi nota\ncatalog:\n  ref: dev\n");
+  const before = fs.readFileSync(cfgFile(root), "utf8");
+  assert.equal(setPath(root, "paths.core", "lib/core/").path, "lib/core");
+  assert.equal(fs.readFileSync(cfgFile(root), "utf8"), before.replace("core: src/core", "core: lib/core"));
+  setPath(root, "docs.endpoints", "docs/api");
+  assert.equal(readCfg(root).docs.endpoints, "docs/api");
+  assert.equal(readCfg(root).catalog.ref, "dev");
+  fs.writeFileSync(cfgFile(root), "paths:\n  approved: false\n");
+  setPath(root, "paths.lib", "src/lib");
+  assert.deepEqual(readCfg(root).paths, { approved: false, lib: "src/lib" });
+});
+
+test("set rechaza claves desconocidas, rutas absolutas o con .. y falta de config", () => {
+  const root = tmpProject({});
+  assert.throws(() => setPath(root, "paths.core", "src/core"), /deck-core-init/);
+  ensureHauiDeck(root);
+  assert.throws(() => setPath(root, "paths.nada", "x"), /desconocida/);
+  assert.throws(() => setPath(root, "libs.i18n", "x"), /desconocida/);
+  assert.throws(() => setPath(root, "paths.core", "/abs/core"), /relativa/);
+  assert.throws(() => setPath(root, "paths.core", "C:\\x"), /relativa/);
+  assert.throws(() => setPath(root, "paths.core", "../core"), /\.\./);
+  assert.throws(() => setPath(root, "paths.core", "a/../../b"), /\.\./);
+  assert.throws(() => setPath(root, "paths.core", ""), /falta la ruta/);
 });
 
 test("readConfig sin archivo da un objeto vacío", () => {

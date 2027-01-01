@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, readConfig } from "./haui-config.mjs";
+import { CONFIG_FILE, endpointDocs, readConfig } from "./haui-config.mjs";
 
 export const METHODS = ["get", "post", "put", "patch", "delete"];
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".turbo"]);
@@ -32,7 +32,7 @@ export function resolveRoot(start = process.cwd()) {
 
 export function loadConfig(root) {
   const paths = readConfig(root).paths ?? {};
-  return { core: paths.core ?? "src/core", endpointDocs: paths.endpointDocs ?? "docs/endpoints" };
+  return { core: paths.core ?? "src/core", endpointDocs: endpointDocs(root) };
 }
 
 export const shape = (apiPath) =>

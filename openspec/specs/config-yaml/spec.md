@@ -25,12 +25,65 @@ Cada skill que lee el config SHALL llevar una copia de `haui-config.mjs` idénti
 - **THEN** `tests/config/yaml.test.mjs` falla y nombra la copia
 
 ### Requirement: Compuerta de rutas aprobadas
-`requireApprovedPaths` SHALL fallar, con el mensaje que indica `/deck-core-init`, cuando falte el config o su bloque `paths`; SHALL fallar mostrando las rutas cuando `paths.approved` no sea `true`; y SHALL fallar nombrando las rutas que falten.
+`requireApprovedPaths` SHALL fallar, con el mensaje que indica `/deck-core-init`, cuando falte el config o su bloque `paths`; SHALL fallar mostrando las rutas cuando `paths.approved` no sea `true`; y SHALL fallar nombrando las rutas que falten (`src`, `core`, `lib`, `hooks`, `components`, `views`, `store`).
 
 #### Scenario: Sin aprobar
 - **WHEN** `paths.approved` es `false`
 - **THEN** el error lista las rutas y sugiere `paths.approved` o `/deck-core-init approve`
 
 #### Scenario: Aprobadas
-- **WHEN** `paths.approved` es `true` y las ocho rutas existen en el config
+- **WHEN** `paths.approved` es `true` y las siete rutas existen en el config
 - **THEN** devuelve las rutas
+
+### Requirement: Resolución de la app
+`resolveApp(root, { cwd, app })` SHALL devolver la raíz como app cuando el config no tiene `workspace`. Con `workspace`, SHALL elegir `app` si viene; si no, la app cuyo directorio contiene `cwd`; y si no puede decidir o la app no existe, SHALL fallar listando las apps.
+
+#### Scenario: Con --app
+- **WHEN** hay `workspace` con `web` y `comercial` y se pasa `app: comercial`
+- **THEN** devuelve `comercial` con su directorio
+
+#### Scenario: Desde la carpeta de una app
+- **WHEN** `cwd` es `apps/web/src/views` y no se pasa `app`
+- **THEN** devuelve `web`
+
+#### Scenario: Desde la raíz sin --app
+- **WHEN** `cwd` es la raíz del Turborepo y no se pasa `app`
+- **THEN** falla listando las apps e indicando `--app`
+
+#### Scenario: App inexistente
+- **WHEN** se pasa `app: nada`
+- **THEN** falla nombrando `nada` y listando las apps
+
+#### Scenario: App normal
+- **WHEN** el config no tiene `workspace`
+- **THEN** devuelve la raíz sin nombre de app
+
+### Requirement: Ruta requerida
+`requirePath(root, key, { app })` SHALL devolver la ruta absoluta de `key` desde `packages` si el config tiene `workspace` o desde `paths` si no. Si la clave no está, SHALL lanzar `MissingPathError` con `key` y `suggestion`, cuyo mensaje indica preguntar al usuario y guardar con `set`.
+
+#### Scenario: Ruta en Turborepo
+- **WHEN** hay `workspace` y `packages.core` es `packages/core`
+- **THEN** `requirePath(root, "core")` devuelve la ruta absoluta de `packages/core`
+
+#### Scenario: Ruta en app normal
+- **WHEN** no hay `workspace` y `paths.core` es `src/core`
+- **THEN** devuelve la ruta absoluta de `src/core`
+
+#### Scenario: Ruta que falta
+- **WHEN** el config no tiene `packages.ui`
+- **THEN** lanza `MissingPathError` con `key` `ui` y `suggestion` `packages/ui`
+
+### Requirement: Carpeta de fichas de endpoints
+`endpointDocs(root)` SHALL devolver `docs.endpoints`; si no existe, el `paths.endpointDocs` de un config antiguo; y si tampoco, `docs/endpoints`.
+
+#### Scenario: Config nueva
+- **WHEN** el config tiene `docs.endpoints: docs/api`
+- **THEN** devuelve `docs/api`
+
+#### Scenario: Config antigua
+- **WHEN** solo existe `paths.endpointDocs: viejo`
+- **THEN** devuelve `viejo`
+
+#### Scenario: Config vacía
+- **WHEN** no hay config o no define ninguna de las dos
+- **THEN** devuelve `docs/endpoints`

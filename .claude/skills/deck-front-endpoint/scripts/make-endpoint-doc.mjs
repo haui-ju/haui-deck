@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readConfig, requireApprovedPaths } from "./haui-config.mjs";
+import { endpointDocs, readConfig, requireApprovedPaths } from "./haui-config.mjs";
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
 const BODY_METHODS = new Set(["post", "put", "patch", "delete"]);
@@ -327,7 +327,7 @@ function parseArgs(argv) {
 }
 
 function defaultOut(root) {
-  return readConfig(root).paths?.endpointDocs ?? "docs/endpoints";
+  return endpointDocs(root);
 }
 
 async function main() {
