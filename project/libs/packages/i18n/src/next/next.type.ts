@@ -20,4 +20,4 @@ type NextPersist =
 /**
  * `Config` para Next: igual que la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (el servidor no puede leer `localStorage` ni `sessionStorage`).
  */
-export type NextConfig = Omit<Config, 'persist'> & { persist: NextPersist };
+export type NextConfig = Omit<Config, 'persist' | 'loadTimeout'> & { persist: NextPersist };

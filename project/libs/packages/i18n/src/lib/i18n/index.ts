@@ -8,10 +8,12 @@ import { createLocaleStore } from './store/createLocaleStore';
 
 const DEFAULT_TIMEOUT = 1500;
 
+const DEFAULT_LOAD_TIMEOUT = 5000;
+
 /**
  * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma y lo guarda según `persist`.
  *
- * El idioma inicial (`await i18n.ready()`, antes del primer render) sale de `resolve` (tu backend), luego de la caché local, del navegador y de `defaultLocale`; si `resolve` falla, tarda más de `resolveTimeout` o devuelve un idioma que no existe, se usa `defaultLocale`. `setLocale` es la elección del usuario (guarda con `persist.save` y `persist.storage`, y devuelve `false` sin cambiar nada si falla); `applyLocale` aplica un idioma que viene de la fuente de verdad y no llama a `save`.
+ * El idioma inicial (`await i18n.ready()`, antes del primer render) sale de `resolve` (tu backend), luego de la caché local, del navegador y de `defaultLocale`; si `resolve` falla o tarda más de `resolveTimeout` (se avisa a `onError`) se sigue el mismo orden sin `resolve` y, si responde tarde, su idioma se aplica después; si devuelve un idioma que no existe, se usa `defaultLocale`. Si cargar el diccionario del idioma inicial tarda más de `loadTimeout`, se pinta `defaultLocale` y el idioma se aplica cuando termina la carga, salvo que el usuario ya haya elegido otro. `setLocale` es la elección del usuario (guarda con `persist.save` y `persist.storage`, y devuelve `false` sin cambiar nada si falla); `applyLocale` aplica un idioma que viene de la fuente de verdad y no llama a `save`.
  *
  * @param config - `Config`. Idiomas, cargadores y las opciones de lectura y guardado.
  *
@@ -93,9 +95,29 @@ export class I18n {
 
   private async start() {
     const locale = await this.decide();
-    await this.load(locale).catch(error => this.report(error, locale));
+    const loading = this.load(locale);
+    const limit = this.config.loadTimeout ?? DEFAULT_LOAD_TIMEOUT;
+    const outcome = await withTimeout(loading, limit);
+    if (outcome.kind === 'timeout') return this.paintDefault(locale, loading, limit);
+    if (outcome.kind === 'error') this.report(outcome.error, locale);
     this.store.setState({ locale });
     this.syncHtmlLang(locale);
+  }
+
+  private async paintDefault(locale: Locale, loading: Promise<void>, limit: number) {
+    await this.load(this.defaultLocale);
+    this.report(new Error(`La carga de "${locale}" superó loadTimeout (${limit} ms)`), locale);
+    this.store.setState({ locale: this.defaultLocale });
+    this.syncHtmlLang(this.defaultLocale);
+    const request = this.requests;
+    void loading.then(
+      () => {
+        if (request === this.requests) return this.applyLocale(locale);
+      },
+      error => {
+        if (request === this.requests) this.report(error, locale);
+      }
+    );
   }
 
   private async decide(): Promise<Locale> {
@@ -105,15 +127,24 @@ export class I18n {
     const outcome = await this.race(pending);
     if (outcome.kind === 'timeout') {
       void this.applyLate(pending);
-      return this.defaultLocale;
+      const locale = this.fallback();
+      this.report(this.timeoutError(), locale);
+      return locale;
     }
     if (outcome.kind === 'error') {
-      this.report(outcome.error, this.defaultLocale);
-      return this.defaultLocale;
+      const locale = this.fallback();
+      this.report(outcome.error, locale);
+      return locale;
     }
     if (outcome.value === undefined || outcome.value === null) return this.fallback();
     if (this.isLocale(outcome.value)) return outcome.value;
     return this.defaultLocale;
+  }
+
+  private timeoutError(): Error {
+    return new Error(
+      `resolve superó resolveTimeout (${this.config.resolveTimeout ?? DEFAULT_TIMEOUT} ms)`
+    );
   }
 
   private race(pending: Promise<unknown>) {

@@ -36,15 +36,31 @@ const fromRequest = async (config: NextConfig, cookieName: string): Promise<Loca
   return config.defaultLocale;
 };
 
+const fallbackAfter = async (
+  config: NextConfig,
+  cookieName: string,
+  error: unknown
+): Promise<Locale> => {
+  const locale = await fromRequest(config, cookieName);
+  console.error(error);
+  config.onError?.(error, locale);
+  return locale;
+};
+
 const decide = async (config: NextConfig, cookieName: string): Promise<Locale> => {
   if (!config.resolve) return fromRequest(config, cookieName);
   const outcome = await fromBackend(config);
-  if (outcome.kind === 'timeout') return config.defaultLocale;
+  if (outcome.kind === 'timeout') {
+    const limit = config.resolveTimeout ?? DEFAULT_TIMEOUT;
+    return fallbackAfter(
+      config,
+      cookieName,
+      new Error(`resolve superó resolveTimeout (${limit} ms)`)
+    );
+  }
   if (outcome.kind === 'error') {
     rethrow(outcome.error);
-    console.error(outcome.error);
-    config.onError?.(outcome.error, config.defaultLocale);
-    return config.defaultLocale;
+    return fallbackAfter(config, cookieName, outcome.error);
   }
   if (outcome.value === undefined || outcome.value === null) {
     return fromRequest(config, cookieName);
@@ -57,7 +73,7 @@ const decide = async (config: NextConfig, cookieName: string): Promise<Locale> =
 /**
  * Decide el idioma de la petición en el servidor y carga su diccionario.
  *
- * Orden: `resolve()` (tu backend, con `resolveTimeout`), la cookie de `persist.storage`, `Accept-Language` y `defaultLocale`; si `resolve` falla (menos las señales internas de Next, como `cookies()` en una ruta estática, que se relanzan), tarda o devuelve un idioma que no existe, se usa `defaultLocale`. El resultado se comparte durante la petición (lo usan el layout y `getT`) y se pasa tal cual al `I18nProvider` de `@haui-ju/i18n/next/client`.
+ * Orden: `resolve()` (tu backend, con `resolveTimeout`), la cookie de `persist.storage`, `Accept-Language` y `defaultLocale`; si `resolve` devuelve un idioma que no existe se usa `defaultLocale`; si falla (menos las señales internas de Next, como `cookies()` en una ruta estática, que se relanzan) o tarda más de `resolveTimeout`, se avisa a `onError` y se sigue el mismo orden que cuando no devuelve nada (cookie, `Accept-Language`, `defaultLocale`). La respuesta tardía se descarta. `loadTimeout` no aplica: el diccionario se carga en el servidor. El resultado se comparte durante la petición (lo usan el layout y `getT`) y se pasa tal cual al `I18nProvider` de `@haui-ju/i18n/next/client`.
  *
  * @param config - `NextConfig`. Como la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (`persist: { storage: 'cookie', save }`).
  *

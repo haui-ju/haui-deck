@@ -70,7 +70,7 @@ describe('loadI18n', () => {
     expect((await loadI18n(make({ resolve: async () => 'xx' }))).locale).toBe('es');
   });
 
-  it('un error del backend da defaultLocale, se registra y llama a onError', async () => {
+  it('un error del backend usa la cookie, se registra y llama a onError', async () => {
     jar.cookie = 'en';
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onError = vi.fn();
@@ -82,9 +82,19 @@ describe('loadI18n', () => {
         },
       })
     );
-    expect(result.locale).toBe('es');
+    expect(result.locale).toBe('en');
     expect(spy).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }), 'en');
+  });
+
+  it('un error del backend sin cookie usa Accept-Language y con detect en false defaultLocale', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    jar.language = 'en-US';
+    const resolve = async () => {
+      throw new Error('boom');
+    };
+    expect((await loadI18n(make({ resolve }))).locale).toBe('en');
+    expect((await loadI18n(make({ resolve, detect: false }))).locale).toBe('es');
   });
 
   it('relanza las señales internas de Next (ruta dinámica) en vez de tratarlas como un fallo del backend', async () => {
@@ -97,10 +107,38 @@ describe('loadI18n', () => {
     await expect(loadI18n(make({ resolve }))).rejects.toBe(signal);
   });
 
-  it('un backend lento da defaultLocale sin mirar la cookie', async () => {
-    jar.cookie = 'en';
-    const slow = () => new Promise<string>(resolve => setTimeout(() => resolve('en'), 200));
-    expect((await loadI18n(make({ resolve: slow, resolveTimeout: 10 }))).locale).toBe('es');
+  describe('backend lento', () => {
+    const slow = () => new Promise<string>(resolve => setTimeout(() => resolve('es'), 200));
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    it('usa el idioma de la cookie', async () => {
+      jar.cookie = 'en';
+      expect((await loadI18n(make({ resolve: slow, resolveTimeout: 10 }))).locale).toBe('en');
+    });
+
+    it('sin cookie usa Accept-Language', async () => {
+      jar.language = 'en-US,en;q=0.9';
+      expect((await loadI18n(make({ resolve: slow, resolveTimeout: 10 }))).locale).toBe('en');
+    });
+
+    it('con detect en false usa defaultLocale', async () => {
+      jar.language = 'en-US';
+      const config = make({ resolve: slow, resolveTimeout: 10, detect: false });
+      expect((await loadI18n(config)).locale).toBe('es');
+    });
+
+    it('avisa a onError con el timeout', async () => {
+      jar.cookie = 'en';
+      const onError = vi.fn();
+      await loadI18n(make({ resolve: slow, resolveTimeout: 10, onError }));
+      expect(onError).toHaveBeenCalledTimes(1);
+      const [error, locale] = onError.mock.calls[0];
+      expect((error as Error).message).toBe('resolve superó resolveTimeout (10 ms)');
+      expect(locale).toBe('en');
+    });
   });
 
   it('devuelve los datos para el provider: cookie y save', async () => {

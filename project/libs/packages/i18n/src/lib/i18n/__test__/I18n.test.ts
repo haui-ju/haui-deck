@@ -71,15 +71,28 @@ describe('idioma inicial', () => {
     expect(i18n.getLocale()).toBe('es');
   });
 
-  it('un backend con error usa el por defecto y ready no lanza', async () => {
+  it('un backend con error usa el idioma guardado, avisa y ready no lanza', async () => {
     localStorage.setItem('locale', 'en');
+    const onError = vi.fn();
     const i18n = make({
       persist: 'localStorage',
+      onError,
       resolve: async () => {
         throw new Error('caído');
       },
     });
     await expect(i18n.ready()).resolves.toBeUndefined();
+    expect(i18n.getLocale()).toBe('en');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'caído' }), 'en');
+  });
+
+  it('un backend con error sin nada guardado usa el por defecto', async () => {
+    const i18n = make({
+      resolve: async () => {
+        throw new Error('caído');
+      },
+    });
+    await i18n.ready();
     expect(i18n.getLocale()).toBe('es');
   });
 
@@ -116,6 +129,95 @@ describe('idioma inicial', () => {
   it('ignora los idiomas del navegador que no están en locales', async () => {
     vi.stubGlobal('navigator', { languages: ['xx-YY'] });
     expect(await ready(make({ detect: true }))).toBe('es');
+  });
+});
+
+describe('tiempos de espera', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const later = (ms: number, value: string) =>
+    new Promise<string>(resolve => setTimeout(() => resolve(value), ms));
+
+  it('un resolve que vence usa el idioma guardado, avisa a onError y aplica la respuesta tardía', async () => {
+    localStorage.setItem('locale', 'en');
+    const onError = vi.fn();
+    const save = vi.fn();
+    const i18n = make({
+      resolveTimeout: 100,
+      persist: { storage: 'localStorage', save },
+      onError,
+      resolve: () => later(300, 'es'),
+    });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(100);
+    await starting;
+    expect(i18n.getLocale()).toBe('en');
+    const [error] = onError.mock.calls[0];
+    expect((error as Error).message).toBe('resolve superó resolveTimeout (100 ms)');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(i18n.getLocale()).toBe('es');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('una carga lenta pinta el por defecto al vencer loadTimeout y luego aplica el idioma', async () => {
+    localStorage.setItem('locale', 'en');
+    const onError = vi.fn();
+    const slowLoaders = {
+      es: { '': es },
+      en: () =>
+        loadScopes({
+          '': () => new Promise(resolve => setTimeout(() => resolve({ default: en }), 500)),
+        }),
+    };
+    const i18n = make({
+      loaders: slowLoaders,
+      loadTimeout: 100,
+      persist: 'localStorage',
+      onError,
+    });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(100);
+    await starting;
+    expect(i18n.getLocale()).toBe('es');
+    expect(i18n.getDictionary().title).toBe('Productos');
+    const [error] = onError.mock.calls[0];
+    expect((error as Error).message).toBe('La carga de "en" superó loadTimeout (100 ms)');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(i18n.getLocale()).toBe('en');
+    expect(i18n.getDictionary().title).toBe('Products');
+  });
+
+  it('un setLocale del usuario durante la espera no se pisa', async () => {
+    localStorage.setItem('locale', 'en');
+    const slowLoaders = {
+      es: { '': es },
+      en: () =>
+        loadScopes({
+          '': () => new Promise(resolve => setTimeout(() => resolve({ default: en }), 500)),
+        }),
+    };
+    const i18n = make({ loaders: slowLoaders, loadTimeout: 100, persist: 'localStorage' });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(100);
+    await starting;
+    const choice = i18n.setLocale('es');
+    await vi.advanceTimersByTimeAsync(600);
+    await choice;
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('un idioma inicial que es el por defecto no espera ni avisa', async () => {
+    const onError = vi.fn();
+    const i18n = make({ onError });
+    await i18n.ready();
+    expect(i18n.getLocale()).toBe('es');
+    expect(onError).not.toHaveBeenCalled();
   });
 });
 

@@ -134,6 +134,7 @@ export interface Config {
   loaders: Loaders;
   resolve?: () => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
   resolveTimeout?: number;
+  loadTimeout?: number;
   persist?: Persist;
   detect?: boolean;
   htmlLang?: boolean;
