@@ -178,9 +178,13 @@ export interface Config {
   /**
    * Lee el idioma del usuario en tu backend (la fuente de verdad); `undefined` o `null` si no hay sesión.
    *
+   * Recibe `{ signal }`, que se aborta al vencer `resolveTimeout`: pásalo a `fetch` para cancelar la petición. Sin parámetros también es válido. Un rechazo causado por el aborto no se informa a `onError` (el timeout ya se informó).
+   *
    * @default undefined (se usa la caché de `persist`, el navegador y `defaultLocale`)
    */
-  resolve?: () => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
+  resolve?: (options: {
+    signal: AbortSignal;
+  }) => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
   /**
    * Milisegundos máximos que se espera a `resolve` antes de pintar; retrasa el primer pintado.
    *

@@ -185,4 +185,26 @@ describe('Translate: casos límite de equivalencia', () => {
       { name: 'b', value: '' },
     ]);
   });
+
+  it('solo usa parámetros propios: constructor, toString y __proto__ quedan vacíos', () => {
+    const dict = { hi: 'a {constructor}|{toString}|{__proto__}|{name}' };
+    const plain = Translate.translator(dict);
+    expect(plain('hi', { name: 'Ana' } as never)).toBe('a |||Ana');
+    const parts = Translate.parts(dict, 'hi', { name: 'Ana' });
+    expect(parts).toEqual([
+      'a ',
+      { name: 'constructor', value: '' },
+      '|',
+      { name: 'toString', value: '' },
+      '|',
+      { name: '__proto__', value: '' },
+      '|',
+      { name: 'name', value: 'Ana' },
+    ]);
+  });
+
+  it('un parámetro propio con ese nombre sí se usa', () => {
+    const plain = Translate.translator({ hi: '{constructor}' });
+    expect(plain('hi', { constructor: 'X' } as never)).toBe('X');
+  });
 });

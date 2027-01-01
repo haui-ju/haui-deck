@@ -32,8 +32,9 @@ const matched = (config: NextConfig, value: unknown): Locale | undefined => {
 };
 
 const fromBackend = async (config: NextConfig) => {
-  const pending = Promise.resolve().then(config.resolve);
-  return withTimeout(pending, config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT);
+  const controller = new AbortController();
+  const pending = Promise.resolve().then(() => config.resolve?.({ signal: controller.signal }));
+  return withTimeout(pending, config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT, controller);
 };
 
 const fromRequest = async (config: NextConfig, cookieName: string): Promise<Locale> => {

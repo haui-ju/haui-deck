@@ -26,7 +26,7 @@ const PARSED = new WeakMap<object, readonly ParsedCase[]>();
 /**
  * Traducción pura de un diccionario: inserción de valores, selección por valor y reglas numéricas.
  *
- * Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave.
+ * Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave.
  *
  * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
@@ -66,7 +66,7 @@ export class Translate {
   private static split(text: string, params: Record<string, unknown>): Part[] {
     return Translate.compile(text).map(segment => {
       if (typeof segment === 'string') return segment;
-      return { name: segment.name, value: String(params[segment.name] ?? '') };
+      return { name: segment.name, value: Translate.valueOf(params, segment.name) };
     });
   }
 
@@ -124,6 +124,11 @@ export class Translate {
     return typeof selector === 'number' && RULES[item.operator](selector, item.limit);
   }
 
+  private static valueOf(params: Record<string, unknown>, name: string): string {
+    if (!Object.hasOwn(params, name)) return '';
+    return String(params[name] ?? '');
+  }
+
   private static fill(text: string, params: Record<string, unknown>): string {
     let out = '';
     for (const segment of Translate.compile(text)) {
@@ -131,7 +136,7 @@ export class Translate {
         out += segment;
         continue;
       }
-      out += String(params[segment.name] ?? '');
+      out += Translate.valueOf(params, segment.name);
     }
     return out;
   }

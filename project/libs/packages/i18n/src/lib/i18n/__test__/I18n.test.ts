@@ -200,6 +200,40 @@ describe('tiempos de espera', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('al vencer resolveTimeout el signal de resolve se aborta y el aborto no llega a onError', async () => {
+    const onError = vi.fn();
+    let received: AbortSignal | undefined;
+    const i18n = make({
+      resolveTimeout: 100,
+      onError,
+      resolve: ({ signal }) => {
+        received = signal;
+        return new Promise<string>((_, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('abort', 'AbortError')));
+        });
+      },
+    });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(99);
+    expect(received?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await starting;
+    expect(received?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((onError.mock.calls[0][0] as Error).message).toBe(
+      'resolve superó resolveTimeout (100 ms)'
+    );
+  });
+
+  it('un resolve sin parámetros sigue funcionando', async () => {
+    const i18n = make({ resolve: async () => 'en' });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    await starting;
+    expect(i18n.getLocale()).toBe('en');
+  });
+
   it('una carga lenta pinta el por defecto al vencer loadTimeout y luego aplica el idioma', async () => {
     localStorage.setItem('locale', 'en');
     const onError = vi.fn();

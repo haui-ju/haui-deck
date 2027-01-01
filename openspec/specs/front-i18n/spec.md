@@ -249,3 +249,10 @@ La skill SHALL escribir, por cada idioma de `locales` que no es `defaultLocale`,
 #### Scenario: Salida determinista
 - **WHEN** se ejecuta `generate` dos veces con el mismo estado
 - **THEN** `generated.ts` y cada bundle quedan idénticos byte a byte y la segunda ejecución no escribe nada
+
+### Requirement: Escape de saltos de línea en el generador
+El generador de `sync` SHALL escapar `\r`, `\u2028` y `\u2029` además de `\`, `'` y `\n` al escribir los archivos de idioma.
+
+#### Scenario: Traducción con CRLF
+- **WHEN** una traducción contiene `\r\n`
+- **THEN** el archivo generado no contiene un retorno de carro literal y `node --check` lo acepta

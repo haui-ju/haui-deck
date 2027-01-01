@@ -6,8 +6,13 @@ export type Outcome =
  *
  * @param pending - `Promise<unknown>`. Lo que se espera.
  * @param ms - `number`. Tiempo máximo en milisegundos.
+ * @param controller - `AbortController`. Opcional; se aborta al vencer `ms` para que quien espera cancele su trabajo.
  */
-export const withTimeout = async (pending: Promise<unknown>, ms: number): Promise<Outcome> => {
+export const withTimeout = async (
+  pending: Promise<unknown>,
+  ms: number,
+  controller?: AbortController
+): Promise<Outcome> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<Outcome>(resolve => {
     timer = setTimeout(() => resolve({ kind: 'timeout' }), ms);
@@ -18,5 +23,6 @@ export const withTimeout = async (pending: Promise<unknown>, ms: number): Promis
   );
   const outcome = await Promise.race([answer, timeout]);
   clearTimeout(timer);
+  if (outcome.kind === 'timeout') controller?.abort();
   return outcome;
 };

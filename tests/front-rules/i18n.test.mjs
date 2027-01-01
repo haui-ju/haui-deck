@@ -227,6 +227,21 @@ test("apply rechaza una traducción que pierde un {valor} o una regla y no escri
   assert.match(json(noRule).errors.join(" "), /mismas reglas/);
 });
 
+test("una traducción con CRLF y separadores Unicode genera un archivo válido", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  const tricky = { ...EN, title: "Line1\r\nLine2 \u2028 \u2029 it's" };
+  assert.equal(applyJson(root, { [SCOPE]: { en: tricky } }).status, 0);
+  const en = read(root, `${SCOPE}/en.locale.ts`);
+  assert.match(en, /title: 'Line1\\r\\nLine2 \\u2028 \\u2029 it\\'s'/);
+  assert.ok(!en.includes("\r"));
+  const check = path.join(root, "check.mjs");
+  fs.writeFileSync(check, en.replace(/^import .*$/gm, "").replace(/ as const satisfies.*;/, ";").replace("export default", "globalThis.out ="));
+  const syntax = spawnSync("node", ["--check", check], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+  assert.equal(run(root, "check").status, 0);
+});
+
 test("apply exige traducir todas las claves pendientes", () => {
   const root = project();
   write(root, `${SCOPE}/es.locale.ts`, MAIN);

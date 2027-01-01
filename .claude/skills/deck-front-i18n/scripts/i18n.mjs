@@ -291,7 +291,8 @@ export function status(root, config) {
   return report;
 }
 
-const quote = (text) => `'${String(text).replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\n", "\\n")}'`;
+const ESCAPES = [["\\", "\\\\"], ["'", "\\'"], ["\n", "\\n"], ["\r", "\\r"], ["\u2028", "\\u2028"], ["\u2029", "\\u2029"]];
+const quote = (text) => `'${ESCAPES.reduce((out, [raw, escaped]) => out.replaceAll(raw, escaped), String(text))}'`;
 const propName = (key) => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : quote(key));
 
 function serialize(dict) {

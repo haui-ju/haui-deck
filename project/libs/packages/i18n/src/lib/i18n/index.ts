@@ -132,8 +132,9 @@ export class I18n {
   private async decide(): Promise<Locale> {
     const { resolve } = this.config;
     if (!resolve) return this.fallback();
-    const pending = Promise.resolve().then(resolve);
-    const outcome = await this.race(pending);
+    const controller = new AbortController();
+    const pending = Promise.resolve().then(() => resolve({ signal: controller.signal }));
+    const outcome = await this.race(pending, controller);
     if (outcome.kind === 'timeout') {
       void this.applyLate(pending);
       const locale = this.fallback();
@@ -155,8 +156,12 @@ export class I18n {
     );
   }
 
-  private race(pending: Promise<unknown>) {
-    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT);
+  private race(pending: Promise<unknown>, controller: AbortController) {
+    return withTimeout(
+      pending,
+      this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT,
+      controller
+    );
   }
 
   private async applyLate(pending: Promise<unknown>) {

@@ -149,6 +149,29 @@ describe('loadI18n', () => {
       expect((await loadI18n(config)).locale).toBe('es');
     });
 
+    it('aborta el signal de resolve al vencer y el aborto no llega a onError', async () => {
+      jar.cookie = 'en';
+      const onError = vi.fn();
+      let received: AbortSignal | undefined;
+      const resolve = ({ signal }: { signal: AbortSignal }) => {
+        received = signal;
+        return new Promise<string>((_, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('abort', 'AbortError')));
+        });
+      };
+      await loadI18n(make({ resolve, resolveTimeout: 10, onError }));
+      await new Promise(done => setTimeout(done, 20));
+      expect(received?.aborted).toBe(true);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect((onError.mock.calls[0][0] as Error).message).toBe(
+        'resolve superó resolveTimeout (10 ms)'
+      );
+    });
+
+    it('un resolve sin parámetros sigue funcionando', async () => {
+      expect((await loadI18n(make({ resolve: async () => 'en' }))).locale).toBe('en');
+    });
+
     it('avisa a onError con el timeout', async () => {
       jar.cookie = 'en';
       const onError = vi.fn();
