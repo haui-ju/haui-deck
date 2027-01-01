@@ -22,4 +22,21 @@ describe('validateConfig', () => {
   it('un cargador que no es función ni objeto lanza', () => {
     expect(() => validateConfig({ ...base, loaders: { es: {}, en: 'x' } })).toThrow('"en"');
   });
+
+  it('valida revalidate y sameSite', () => {
+    expect(() => validateConfig({ ...base, revalidate: false })).not.toThrow();
+    expect(() => validateConfig({ ...base, revalidate: { minInterval: 5_000 } })).not.toThrow();
+    expect(() => validateConfig({ ...base, revalidate: { minInterval: 0 } })).toThrow(
+      'revalidate.minInterval'
+    );
+    expect(() =>
+      validateConfig({ ...base, persist: { type: 'cookie', sameSite: 'lax' } })
+    ).not.toThrow();
+    expect(() =>
+      validateConfig({
+        ...base,
+        persist: { type: 'cookie', sameSite: 'weird' as unknown as 'lax' },
+      })
+    ).toThrow('sameSite');
+  });
 });

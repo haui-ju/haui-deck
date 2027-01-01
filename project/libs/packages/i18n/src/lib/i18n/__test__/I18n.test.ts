@@ -201,12 +201,34 @@ describe('tiempos de espera', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('al vencer resolveTimeout el signal de resolve se aborta y el aborto no llega a onError', async () => {
+  it('en el navegador vencer resolveTimeout no aborta el signal: la respuesta tardía se aplica', async () => {
     const onError = vi.fn();
     let received: AbortSignal | undefined;
     const i18n = make({
       resolveTimeout: 100,
       onError,
+      resolve: ({ signal }) => {
+        received = signal;
+        return later(300, 'en');
+      },
+    });
+    const starting = i18n.ready();
+    await vi.advanceTimersByTimeAsync(100);
+    await starting;
+    expect(received?.aborted).toBe(false);
+    expect(i18n.getLocale()).toBe('es');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(i18n.getLocale()).toBe('en');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((onError.mock.calls[0][0] as Error).message).toBe(
+      'resolve superó resolveTimeout (100 ms)'
+    );
+  });
+
+  it('un resolve que nunca responde se aborta a los 10 000 ms', async () => {
+    let received: AbortSignal | undefined;
+    const i18n = make({
+      resolveTimeout: 100,
       resolve: ({ signal }) => {
         received = signal;
         return new Promise<string>((_, reject) => {
@@ -215,16 +237,12 @@ describe('tiempos de espera', () => {
       },
     });
     const starting = i18n.ready();
-    await vi.advanceTimersByTimeAsync(99);
+    await vi.advanceTimersByTimeAsync(100);
+    await starting;
+    await vi.advanceTimersByTimeAsync(9_899);
     expect(received?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await starting;
     expect(received?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(50);
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect((onError.mock.calls[0][0] as Error).message).toBe(
-      'resolve superó resolveTimeout (100 ms)'
-    );
   });
 
   it('un resolve sin parámetros sigue funcionando', async () => {
@@ -330,7 +348,7 @@ describe('guardado', () => {
     expect(localStorage.getItem('locale')).toBe('en');
   });
 
-  it('si save falla mantiene el idioma, no escribe el storage, devuelve false y avisa', async () => {
+  it('si save falla aplica el idioma igual, lo deja pendiente, devuelve true y avisa', async () => {
     const onError = vi.fn();
     const error = new Error('servidor caído');
     const i18n = make({
@@ -343,9 +361,11 @@ describe('guardado', () => {
       },
     });
     await i18n.ready();
-    expect(await i18n.setLocale('en')).toBe(false);
-    expect(i18n.getLocale()).toBe('es');
-    expect(localStorage.length).toBe(0);
+    expect(await i18n.setLocale('en')).toBe(true);
+    expect(i18n.getLocale()).toBe('en');
+    expect(localStorage.getItem('locale')).toBe('en');
+    expect(localStorage.getItem('locale-pending')).toBe('en');
+    expect(i18n.isPending()).toBe(true);
     expect(onError).toHaveBeenCalledWith(error, 'en');
     expect(console.error).toHaveBeenCalledWith(error);
   });
@@ -390,8 +410,10 @@ describe('guardado', () => {
     };
     const i18n = make({ persist: { save } });
     await i18n.ready();
-    expect(await i18n.setLocale('en')).toBe(false);
     expect(await i18n.setLocale('en')).toBe(true);
+    expect(i18n.isPending()).toBe(true);
+    expect(await i18n.setLocale('en')).toBe(true);
+    expect(i18n.isPending()).toBe(false);
   });
 
   it('un idioma que no existe no cambia nada', async () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./session";
 
 const open = (page: import("@playwright/test").Page, scenario: string) =>
   page.goto(`/?scenario=${scenario}`);

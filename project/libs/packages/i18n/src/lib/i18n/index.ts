@@ -1,11 +1,24 @@
-import { DEFAULT_LOAD_TIMEOUT, DEFAULT_RESOLVE_TIMEOUT, DEFAULT_SAVE_TIMEOUT } from '../defaults';
+import {
+  DEFAULT_LOAD_TIMEOUT,
+  DEFAULT_RESOLVE_TIMEOUT,
+  DEFAULT_REVALIDATE_INTERVAL,
+  DEFAULT_SAVE_TIMEOUT,
+  RESOLVE_RETRY_DELAYS,
+} from '../defaults';
 import { directionOf } from '../direction';
 import { loadLocale } from '../loadLocale';
+import { openLocaleChannel } from '../localeChannel';
+import type { LocaleChannel } from '../localeChannel';
 import { matchLocale } from '../matchLocale';
 import { MissingKey } from '../missingKey';
+import { PendingSave } from '../pendingSave';
+import { queryResolve } from '../queryResolve';
+import { retryResolve } from '../retryResolve';
 import { Translate } from '../translate';
 import { validateConfig } from '../validateConfig';
+import { watchVisibility } from '../watchVisibility';
 import { withTimeout } from '../withTimeout';
+import type { Outcome } from '../withTimeout';
 import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
 import { createPersist } from './persist/createPersist';
 import { createLocaleStore } from './store/createLocaleStore';
@@ -13,9 +26,9 @@ import { createLocaleStore } from './store/createLocaleStore';
 const EMPTY_DICTIONARY: Dictionary = Object.freeze({});
 
 /**
- * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma y lo guarda según `persist`.
+ * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma, lo guarda según `persist` y lo mantiene sincronizado.
  *
- * El idioma inicial (`await i18n.ready()`, antes del primer render) sale de `resolve` (tu backend), luego de la caché local, del navegador y de `defaultLocale`; si `resolve` falla o tarda más de `resolveTimeout` (se avisa a `onError`) se sigue el mismo orden sin `resolve` y, si responde tarde, su idioma se aplica después; si devuelve un idioma que no existe, se usa `defaultLocale`. `ready()` nunca cuelga ni rechaza: si cargar el diccionario del idioma inicial falla se usa `defaultLocale`, y si tarda más de `loadTimeout` (incluido el de `defaultLocale`) se pinta `defaultLocale` y el idioma, o el diccionario, se aplica cuando termina la carga. La elección del usuario siempre gana: un `setLocale` o `applyLocale` hecho antes de que `ready()` termine, o mientras espera una respuesta tardía, no se pisa. `setLocale` es la elección del usuario (normaliza el idioma como `matchLocale`: `'EN'` o `'en-US'` dan `en`; guarda con `persist.save` y `persist.storage`, y devuelve `false` sin cambiar nada si falla, si la carga supera `loadTimeout` o si `save` supera `saveTimeout`); `applyLocale` aplica un idioma que viene de la fuente de verdad y no llama a `save`. Una carga se comparte: el cargador de cada idioma se llama una vez mientras no falle. Escribir la cookie nunca lanza y un `onError` que lanza no rompe nada.
+ * El idioma inicial (`await i18n.ready()`, antes del primer render) sale, por orden, de un guardado pendiente, de `resolve` (tu backend, la fuente de la verdad, como mucho `resolveTimeout`; su respuesta se escribe en la caché local), de la caché local, del navegador y de `defaultLocale`. Si `resolve` falla o vence se pinta con la caché (se avisa a `onError`) y el cliente reintenta a 1 s y a 3 s; cualquier respuesta tardía se aplica mientras el usuario no haya elegido otro idioma ni haya un guardado pendiente. `ready()` nunca cuelga ni rechaza: si cargar el diccionario del idioma inicial falla se usa `defaultLocale`, y si tarda más de `loadTimeout` se pinta `defaultLocale` y el idioma se aplica al terminar la carga. La elección del usuario siempre gana: un `setLocale` o `applyLocale` hecho antes de que `ready()` termine, o mientras espera una respuesta tardía, no se pisa. `setLocale` normaliza el idioma como `matchLocale`, lo aplica, lo escribe en la caché y llama a `persist.save`; devuelve `false` solo si no se pudo cargar el idioma; si `save` falla o supera `saveTimeout` el idioma se aplica igual, se avisa a `onError` y queda pendiente (`isPending()`, `retrySave()`). `applyLocale` aplica un idioma que viene de la fuente de verdad: no llama a `save` y borra el pendiente. Sincronía: al volver a la pestaña se vuelve a consultar `resolve` (ver `revalidate`) y las pestañas del mismo navegador se avisan por `BroadcastChannel`. Una carga se comparte: el cargador de cada idioma se llama una vez mientras no falle. Escribir la cookie nunca lanza y un `onError` que lanza no rompe nada.
  *
  * @param config - `Config`. Idiomas, cargadores y las opciones de lectura y guardado.
  *
@@ -32,6 +45,10 @@ export class I18n {
   private readonly store;
 
   private readonly persistence;
+
+  private readonly pendingSave: PendingSave;
+
+  private channel?: LocaleChannel;
 
   private readonly missing;
 
@@ -53,13 +70,19 @@ export class I18n {
     this.locales = Object.freeze([...config.locales]);
     this.defaultLocale = config.defaultLocale;
     this.persistence = createPersist(config.persist);
+    this.pendingSave = new PendingSave({
+      persistence: this.persistence,
+      locales: this.locales,
+      save: this.persistence.save && (locale => this.save(locale)),
+      onError: (error, locale) => this.report(error, locale),
+    });
     this.missing = new MissingKey(config.onMissingKey);
     this.store = createLocaleStore(config.defaultLocale);
     this.store.subscribe(state => this.syncHtmlLang(state.locale));
   }
 
   ready(): Promise<void> {
-    this.starting ??= this.start();
+    this.starting ??= this.start().then(() => this.watch());
     return this.starting;
   }
 
@@ -67,7 +90,18 @@ export class I18n {
 
   getDictionary = (): Dictionary => this.dictionaries.get(this.getLocale()) ?? EMPTY_DICTIONARY;
 
-  subscribe = (listener: () => void) => this.store.subscribe(listener);
+  subscribe = (listener: () => void) => {
+    const stopStore = this.store.subscribe(listener);
+    const stopPending = this.pendingSave.subscribe(listener);
+    return () => {
+      stopStore();
+      stopPending();
+    };
+  };
+
+  isPending = (): boolean => this.pendingSave.isPending();
+
+  retrySave = (): Promise<boolean> => this.pendingSave.retry();
 
   reportMissing = (key: string): void => this.missing.report(key, this.getLocale());
 
@@ -90,7 +124,9 @@ export class I18n {
     const locale = this.matched(input);
     if (!locale) return false;
     this.chosen += 1;
-    return this.change(locale, false);
+    const applied = await this.change(locale, false);
+    if (applied) this.pendingSave.clear();
+    return applied;
   };
 
   private async change(locale: Locale, save: boolean): Promise<boolean> {
@@ -98,16 +134,34 @@ export class I18n {
     const request = this.requests;
     try {
       await this.guarded(this.load(locale), this.loadLimit(), this.loadTimeoutMessage(locale));
-      if (request !== this.requests) return false;
-      if (save) await this.enqueue(locale, request);
     } catch (error) {
       this.report(error, locale);
       return false;
     }
     if (request !== this.requests) return false;
+    const saved = await this.persisted(locale, request, save);
+    if (request !== this.requests) return false;
     this.persistence.write(locale);
     this.store.setState({ locale });
+    if (save) this.afterSave(locale, saved);
     return true;
+  }
+
+  private async persisted(locale: Locale, request: number, save: boolean): Promise<boolean> {
+    if (!save) return true;
+    try {
+      await this.enqueue(locale, request);
+      return true;
+    } catch (error) {
+      this.report(error, locale);
+      return false;
+    }
+  }
+
+  private afterSave(locale: Locale, saved: boolean) {
+    if (saved) this.pendingSave.clear();
+    else this.pendingSave.mark(locale);
+    this.channel?.post(locale);
   }
 
   private async guarded(pending: Promise<unknown>, limit: number, message: string) {
@@ -195,42 +249,89 @@ export class I18n {
   }
 
   private async decide(mark: number): Promise<Locale> {
+    const pending = this.pendingSave.getLocale();
+    if (pending) return pending;
     const { resolve } = this.config;
     if (!resolve) return this.fallback();
-    const controller = new AbortController();
-    const pending = Promise.resolve().then(() => resolve({ signal: controller.signal }));
-    const outcome = await this.race(pending, controller);
-    if (outcome.kind === 'timeout') {
-      void this.applyLate(pending, mark);
-      const locale = this.fallback();
-      this.report(this.timeoutError(), locale);
-      return locale;
-    }
-    if (outcome.kind === 'error') {
-      const locale = this.fallback();
-      this.report(outcome.error, locale);
-      return locale;
-    }
-    if (outcome.value === undefined || outcome.value === null) return this.fallback();
-    return this.matched(outcome.value) ?? this.defaultLocale;
+    const first = this.query();
+    const limit = this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT;
+    const outcome = this.unwrapped(await withTimeout(first, limit));
+    if (outcome.kind === 'value') return this.answered(outcome.value);
+    void this.recover(first, mark);
+    const locale = this.fallback();
+    this.report(this.resolveFailure(outcome), locale);
+    return locale;
   }
 
-  private timeoutError(): Error {
-    return new Error(
-      `resolve superó resolveTimeout (${this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT} ms)`
-    );
-  }
-
-  private race(pending: Promise<unknown>, controller: AbortController) {
-    return withTimeout(pending, this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT, controller);
-  }
-
-  private async applyLate(pending: Promise<unknown>, mark: number) {
-    const value = await pending.catch(() => undefined);
-    await this.starting;
-    if (this.chosen !== mark) return;
+  private answered(value: unknown): Locale {
+    if (value === undefined || value === null) return this.fallback();
     const locale = this.matched(value);
-    if (locale) await this.change(locale, false);
+    if (!locale) return this.defaultLocale;
+    this.persistence.write(locale);
+    return locale;
+  }
+
+  private unwrapped(outcome: Outcome): Outcome {
+    if (outcome.kind === 'value') return outcome.value as Outcome;
+    return outcome;
+  }
+
+  private resolveFailure(outcome: Outcome): unknown {
+    if (outcome.kind === 'error') return outcome.error;
+    const limit = this.config.resolveTimeout ?? DEFAULT_RESOLVE_TIMEOUT;
+    return new Error(`resolve superó resolveTimeout (${limit} ms)`);
+  }
+
+  private query(): Promise<Outcome> {
+    const { resolve } = this.config;
+    return queryResolve(signal => resolve?.({ signal }));
+  }
+
+  private recover(first: Promise<Outcome>, mark: number): Promise<void> {
+    return retryResolve({
+      first,
+      query: () => this.query(),
+      delays: RESOLVE_RETRY_DELAYS,
+      alive: () => this.chosen === mark && !this.pendingSave.isPending(),
+      onAnswer: value => this.adopt(value, mark),
+      onFailure: error => this.report(error, this.getLocale()),
+    });
+  }
+
+  private async adopt(value: unknown, mark: number) {
+    await this.starting;
+    if (this.chosen !== mark || this.pendingSave.isPending()) return;
+    const locale = this.matched(value);
+    if (!locale) return;
+    this.persistence.write(locale);
+    if (locale !== this.getLocale()) await this.change(locale, false);
+  }
+
+  private watch() {
+    this.pendingSave.start();
+    this.channel = openLocaleChannel(this.persistence.name, locale => this.receive(locale));
+    const { revalidate } = this.config;
+    if (!this.config.resolve || revalidate === false) return;
+    const interval = revalidate?.minInterval ?? DEFAULT_REVALIDATE_INTERVAL;
+    watchVisibility(interval, () => void this.revalidate());
+  }
+
+  private async revalidate() {
+    if (this.pendingSave.isPending()) return;
+    const mark = this.chosen;
+    const outcome = await this.query();
+    if (outcome.kind === 'value') return this.adopt(outcome.value, mark);
+    if (outcome.kind === 'error') this.report(outcome.error, this.getLocale());
+  }
+
+  private receive(input: string) {
+    const locale = this.matched(input);
+    if (!locale || locale === this.getLocale()) {
+      this.pendingSave.sync();
+      return;
+    }
+    this.chosen += 1;
+    void this.change(locale, false).then(() => this.pendingSave.sync());
   }
 
   private fallback(): Locale {
@@ -309,6 +410,7 @@ export type {
   Persist,
   PlainTranslator,
   Register,
+  SameSite,
   Save,
   ScopeMessages,
   ScopeName,

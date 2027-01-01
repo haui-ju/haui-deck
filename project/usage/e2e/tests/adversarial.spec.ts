@@ -2,23 +2,25 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { controlOf, newSid, saveLocaleInBackend, setScenario, useSid } from "./backend";
+import { blockBackend, controlOf, newSid, saveLocaleInBackend, setScenario, useSid } from "./backend";
 
 interface App {
   name: string;
   origin: string;
   kind: "cookie" | "url";
+  /** La app lee y guarda el idioma en el backend (nextjs funciona solo con la cookie). */
+  backend: boolean;
   marker: (page: Page) => ReturnType<Page["locator"]>;
   es: string;
   en: string;
 }
 const SRV = { es: "Idioma", en: "Language" };
 const APPS: App[] = [
-  { name: "react", origin: "http://localhost:5199", kind: "cookie", marker: (p) => p.locator("nav button"), es: "Cerrar sesión", en: "Log out" },
-  { name: "nextjs", origin: "http://localhost:5198", kind: "cookie", marker: (p) => p.getByTestId("server-text"), ...SRV },
-  { name: "turbo-web", origin: "http://localhost:5194", kind: "cookie", marker: (p) => p.getByTestId("server-text"), ...SRV },
-  { name: "nextjs-url", origin: "http://localhost:5196", kind: "url", marker: (p) => p.getByTestId("server-text"), ...SRV },
-  { name: "turbo-docs", origin: "http://localhost:5193", kind: "url", marker: (p) => p.getByTestId("server-text"), ...SRV },
+  { name: "react", origin: "http://localhost:5199", kind: "cookie", backend: true, marker: (p) => p.locator('nav button:not([data-testid="pending"])'), es: "Cerrar sesión", en: "Log out" },
+  { name: "nextjs", origin: "http://localhost:5198", kind: "cookie", backend: false, marker: (p) => p.getByTestId("server-text"), ...SRV },
+  { name: "turbo-web", origin: "http://localhost:5194", kind: "cookie", backend: true, marker: (p) => p.getByTestId("server-text"), ...SRV },
+  { name: "nextjs-url", origin: "http://localhost:5196", kind: "url", backend: true, marker: (p) => p.getByTestId("server-text"), ...SRV },
+  { name: "turbo-docs", origin: "http://localhost:5193", kind: "url", backend: true, marker: (p) => p.getByTestId("server-text"), ...SRV },
 ];
 const COOKIE = APPS.filter((a) => a.kind === "cookie");
 const URLS = APPS.filter((a) => a.kind === "url");
@@ -121,23 +123,17 @@ for (const app of APPS) {
       await context.close();
     });
 
-    test("backend caído (abort a 5197): la app carga y cambiar de idioma funciona localmente", async ({ browser }) => {
+    test("backend caído: la app carga, el idioma cambia igual y queda pendiente de guardar", async ({ browser }) => {
       const { context, page } = await fresh(browser, app);
       const errs = watch(page, NETWORK_NOISE);
-      await page.route("http://localhost:5197/**", (r) => r.abort("connectionrefused"));
+      await blockBackend(page, app.name === "react");
       const res = await page.goto(goTo(app));
       expect(res?.status()).toBe(200);
       await expect(app.marker(page)).toHaveText(app.es);
       await select(page).selectOption("en");
-      if (app.name === "react") {
-        // documentado: si save falla, setLocale devuelve false y no cambia nada (el select vuelve a es)
-        await page.waitForTimeout(1500);
-        await expect(app.marker(page)).toHaveText(app.es);
-        await context.close();
-        return;
-      }
       await expect(app.marker(page)).toHaveText(app.en);
       expect(await lang(page)).toBe("en");
+      if (app.backend) await expect(page.getByTestId("pending")).toBeVisible();
       await page.waitForTimeout(1000);
       expect(errs().filter((e) => /pageerror|Unhandled/i.test(e))).toEqual([]);
       await context.close();
@@ -154,7 +150,7 @@ for (const app of APPS) {
       await expect(app.marker(page)).toHaveText(app.en);
       expect(await lang(page)).toBe("en");
       await page.waitForLoadState("networkidle");
-      await expect.poll(async () => (await controlOf(context.request, sid)).locale).toBe("en");
+      if (app.backend) await expect.poll(async () => (await controlOf(context.request, sid)).locale).toBe("en");
       await page.reload();
       await expect(app.marker(page)).toHaveText(app.en);
       expect(await lang(page)).toBe("en");
@@ -217,7 +213,7 @@ for (const app of APPS) {
       await page.waitForLoadState("networkidle");
       await b.reload();
       if (app.kind === "cookie") await expect(app.marker(b)).toHaveText(app.es);
-      expect((await controlOf(context.request, sid)).locale).toBe("es");
+      if (app.backend) expect((await controlOf(context.request, sid)).locale).toBe("es");
       await context.close();
     });
 
@@ -239,6 +235,7 @@ for (const app of COOKIE) {
   test.describe(`[${app.name}] backend y cookie`, () => {
     for (const [sc, saved] of [["bad-locale", null], ["region", null], ["fail", "en"]] as const) {
       test(`escenario ${sc}: cae al idioma por defecto sin errores no capturados`, async ({ browser }) => {
+        test.skip(!app.backend, "la app no tiene backend");
         const { context, page, sid } = await fresh(browser, app);
         const errs = watch(page, NETWORK_NOISE);
         if (saved) await saveLocaleInBackend(context.request, sid, saved);
@@ -251,7 +248,7 @@ for (const app of COOKIE) {
       });
     }
 
-    test("idioma cambiado en otro contexto (misma sesión) y recarga: manda el del backend o la cookie, no mezcla", async ({ browser }) => {
+    test("idioma cambiado en otro contexto (misma sesión) y recarga: manda el backend y no se mezcla", async ({ browser }) => {
       const a = await fresh(browser, app);
       await a.page.goto("/");
       const b = await fresh(browser, app, { sid: a.sid });
@@ -261,8 +258,8 @@ for (const app of COOKIE) {
       await a.page.reload();
       const txt = ((await app.marker(a.page).textContent()) ?? "").trim();
       expect(await lang(a.page)).toBe(txt === app.en ? "en" : "es");
-      // A tiene cookie propia (o no): no debe ver nada inconsistente
-      expect([app.es, app.en]).toContain(txt);
+      if (app.backend) expect(txt, "el backend (otro dispositivo) manda sobre la cookie de A").toBe(app.en);
+      else expect(txt, "sin backend cada navegador tiene su cookie").toBe(app.es);
       await a.context.close();
       await b.context.close();
     });
@@ -295,7 +292,7 @@ for (const app of COOKIE) {
     });
 
     test("sin cookies ni Accept-Language (crawler): idioma por defecto, html lang y SEO", async ({ request }) => {
-      const res = await request.get(app.origin + "/", { headers: { "accept-language": "", cookie: "" } });
+      const res = await request.get(app.origin + "/", { headers: { "accept-language": "", cookie: `sid=${newSid()}` } });
       expect(res.status()).toBe(200);
       const html = await res.text();
       expect(html).toMatch(/<html[^>]*lang="es"/);
@@ -461,6 +458,76 @@ for (const app of URLS) {
   });
 }
 
+/* ---------------- sincronía, pendiente y canal entre pestañas ---------------- */
+for (const app of APPS) {
+  test.describe(`[${app.name}] sincronía hostil`, () => {
+    test("cookie locale-pending xx / vacía / gigante / con código: se ignora y no rompe la carga", async ({ browser }) => {
+      for (const value of ["xx", "", "A".repeat(3000), "%00", "<script>alert(1)</script>", "EN", "en-US"]) {
+        const { context, page } = await fresh(browser, app);
+        const errs = watch(page, NETWORK_NOISE);
+        await context.addCookies([{ name: "locale-pending", value, url: app.origin }]).catch(() => undefined);
+        const res = await page.goto(goTo(app));
+        expect(res?.status(), `pending=${value.slice(0, 20)}`).toBe(200);
+        await expect(select(page)).toBeVisible();
+        expect(["es", "en"], `lang con pending=${value.slice(0, 20)}`).toContain(await lang(page));
+        expect(errs().filter((e) => /pageerror|hydrat/i.test(e)), `pending=${value.slice(0, 20)}`).toEqual([]);
+        await context.close();
+      }
+    });
+
+    test("mensajes hostiles por el BroadcastChannel no rompen ni cambian el idioma", async ({ browser }) => {
+      test.skip(app.kind !== "cookie", "con el idioma en la URL no hay canal entre pestañas");
+      const { context, page } = await fresh(browser, app);
+      const errs = watch(page, NETWORK_NOISE);
+      await page.goto("/");
+      await expect(select(page)).toBeVisible();
+      await page.evaluate(() => {
+        const channel = new BroadcastChannel("haui-i18n:locale");
+        for (const message of ["xx", "", "<script>alert(1)</script>", 42, null, { locale: "en" }, ["en"], "A".repeat(10_000), "__proto__"]) {
+          channel.postMessage(message);
+        }
+        channel.close();
+      });
+      await page.waitForTimeout(1_500);
+      await expect(app.marker(page)).toHaveText(app.es);
+      expect(await lang(page)).toBe("es");
+      expect(errs().filter((e) => /pageerror|Unhandled/i.test(e))).toEqual([]);
+      await context.close();
+    });
+
+    test("una ráfaga de visibilitychange y online no dispara ráfagas de peticiones ni errores", async ({ browser }) => {
+      test.skip(!app.backend || app.kind !== "cookie", "solo cookie con backend");
+      const { context, page, sid } = await fresh(browser, app);
+      const errs = watch(page, NETWORK_NOISE);
+      await page.goto("/");
+      await expect(select(page)).toBeVisible();
+      const before = (await controlOf(context.request, sid)).calls.me;
+      await page.evaluate(() => {
+        for (let i = 0; i < 100; i += 1) {
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("online"));
+        }
+      });
+      await page.waitForTimeout(1_500);
+      const after = (await controlOf(context.request, sid)).calls.me;
+      expect(after - before, "consultas al backend por la ráfaga").toBe(0);
+      expect(errs().filter((e) => /pageerror|Unhandled/i.test(e))).toEqual([]);
+      await context.close();
+    });
+
+    test("backend con respuestas de idioma raras (xx, pt-BR) y luego sano: no hay ráfaga de reintentos", async ({ browser }) => {
+      test.skip(!app.backend || app.kind !== "cookie", "solo cookie con backend");
+      const { context, page, sid } = await fresh(browser, app);
+      await setScenario(context.request, sid, "fail");
+      await page.goto("/");
+      await page.waitForTimeout(6_000);
+      const calls = (await controlOf(context.request, sid)).calls.me;
+      expect(calls, "1 carga + 2 reintentos de cliente (+1 del servidor en Next)").toBeLessThanOrEqual(4);
+      await context.close();
+    });
+  });
+}
+
 /* ---------------- iframe desde otro origen ---------------- */
 test.describe("iframe cross-origin", () => {
   let server: Server;
@@ -481,14 +548,13 @@ test.describe("iframe cross-origin", () => {
   for (const host of ["127.0.0.1", "localhost"]) {
     for (const app of APPS) {
       test(`[${app.name}] embebida desde ${host}:${PORT} (${host === "localhost" ? "same-site" : "cross-site"})`, async ({ browser }) => {
-        test.fixme(host === "127.0.0.1", "la cookie de idioma es SameSite=Lax y no viaja en un iframe de otro sitio: lo arregla la opción sameSite de la cookie (change de i18n)");
         const context: BrowserContext = await browser.newContext({ locale: "es-ES" });
         const page = await context.newPage();
         const errs = watch(page, NETWORK_NOISE);
         const frameErrs: string[] = [];
         page.on("console", (m) => frameErrs.push(`${m.type()}: ${m.text()}`));
         const sidBefore = newSid();
-        await context.addCookies([{ name: "sid", value: sidBefore, url: app.origin }]);
+        await context.addCookies([{ name: "sid", value: sidBefore, url: app.origin, sameSite: "None", secure: true }]);
         const start = app.kind === "url" ? app.origin + "/es" : app.origin + "/";
         await page.goto(`http://${host}:${PORT}/?src=${encodeURIComponent(start)}`);
         const fl = page.frameLocator("#f");

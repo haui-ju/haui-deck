@@ -2,7 +2,8 @@
 name: deck-front-i18n
 description: >-
   Sets up and maintains optional i18n on top of @haui-ju/i18n. With init it
-  scaffolds config.ts, locale.map.ts and the default-locale dictionary; with
+  scaffolds config.ts, the actions (resolveLocale, saveLocale), locale.map.ts
+  and the default-locale dictionary; with
   sync (default) it makes the other locales match the default one without
   questions (manual edits in them do not survive) and generates the typed
   loaders file. Use when the user runs /deck-front-i18n, enables i18n, adds a
@@ -36,13 +37,13 @@ La regla (formas del diccionario, `useT()`, `createI18n`, carga) es `i18n.md`. E
 
 1. Pregunta los idiomas y el idioma por defecto, salvo que el usuario ya los dio. El tipo de app lo detecta el script de su `package.json` (`next`, o `react` con `vite`). Solo si la app es **Next**, pregunta el modo: **cookie** (idioma por cookie y `Accept-Language`, páginas dinámicas) o **URL** (`/es`, `/en`: una dirección por idioma, páginas estáticas y SEO). No lo asumas. En React no preguntes el modo.
 2. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/i18n.mjs" init --locales es,en --default es [--routing cookie|url]`. Si devuelve errores (idioma inexistente o repetido, tipo de app no detectado…), muéstralos, vuelve a preguntar y no escribas nada. Si devuelve `conflicts` (ya hay `config.ts` con otro modo o idiomas de los pedidos), muéstralos tal cual: `init` no escribió nada; cambiar de modo o de idiomas es editar `config.ts` (y `/deck-front-i18n` sincroniza el resto), o borrarlo y repetir `init`.
-3. Muestra `files` (`created` o `exists`) y `next` tal cual (en modo URL incluye los pasos para mover `app/*` a `app/[lang]/*`, `generateStaticParams` y `<html lang dir>`: los hace el usuario, `init` no mueve archivos): instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*`, `@i18n-app/*` y el de cada carpeta con diccionarios (`@views/*`…). En modo cookie, `next` trae también cómo cablear `app/layout.tsx` (`loadI18n`, `<html lang dir>` e `<I18nProvider>`). Los `// TODO` de `resolve` y `save` son del usuario: dependen de su backend.
-   `config.ts` ya trae `resolveTimeout: 1_500` (y `loadTimeout: 5_000` en React) explícitos: todos los tiempos del paquete, incluido `maxAge` de la cookie, van en **milisegundos**. `resolveTimeout` retrasa el primer pintado; ajústalo a tu backend.
+3. Muestra `files` (`created` o `exists`) y `next` tal cual (en modo URL incluye los pasos para mover `app/*` a `app/[lang]/*`, `generateStaticParams` y `<html lang dir>`: los hace el usuario, `init` no mueve archivos): instalar `@haui-ju/i18n` con el gestor del proyecto (pide aprobación) y declarar los alias `@i18n/*`, `@i18n-app/*` y el de cada carpeta con diccionarios (`@views/*`…). En modo cookie, `next` trae también cómo cablear `app/layout.tsx` (`loadI18n`, `<html lang dir>` e `<I18nProvider>`). `init` crea siempre `<src>/i18n/actions/resolveLocale.ts` y `saveLocale.ts` (funciones async en React; server actions con `'use server'` en Next) y `config.ts` los importa (`resolve: resolveLocale`, `persist: { storage: 'cookie', save: saveLocale }`); en modo URL solo `saveLocale` (el idioma sale de la URL). Sin backend quedan como vienen (`resolveLocale` devuelve `undefined`, `saveLocale` no hace nada) y el idioma vive en la cookie; los `// TODO` son del usuario: dependen de su backend.
+   `config.ts` ya trae `resolveTimeout: 500` (y `loadTimeout: 5_000` en React) explícitos: todos los tiempos del paquete, incluido `maxAge` de la cookie, van en **milisegundos**. `resolveTimeout` retrasa el primer pintado solo cuando hay que esperar al backend; ajústalo a tu backend.
 4. Termina indicando `/deck-front-i18n` para generar `generated.ts` y traducir.
 
 ## No hace
 
-- `init` no pisa archivos existentes ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`. Una app sin `src/` (create-turbo) usa su raíz; `proxy.ts` va donde Next lo carga (`src/proxy.ts` si existe `src/app`, si no `proxy.ts`) y `check` falla (`proxy: misplaced`) si está en otro sitio.
+- `init` no pisa archivos existentes (tampoco las actions) ni escribe `generated.ts`, ni mueve `app/` a `app/[lang]`. Una app sin `src/` (create-turbo) usa su raíz; `proxy.ts` va donde Next lo carga (`src/proxy.ts` si existe `src/app`, si no `proxy.ts`) y `check` falla (`proxy: misplaced`) si está en otro sitio.
 - En modo URL `proxy.ts` repite los idiomas de `config.ts` (no puede importarlo): `sync` los mantiene iguales y `check` avisa si se desfasan.
-- No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa `resolve` ni `save`, ni cambia texto en el JSX.
+- No escribe el diccionario del idioma por defecto (lo escribe el usuario), no implementa el backend de `resolveLocale` ni `saveLocale`, ni cambia texto en el JSX.
 - No instala el paquete sin aprobación del usuario.

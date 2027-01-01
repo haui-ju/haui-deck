@@ -190,12 +190,15 @@ describe('M2, M3, M4: cargas, guardados y onError que fallan', () => {
     const i18n = make({ persist: save, saveTimeout: 50, onError });
     const first = i18n.setLocale('en');
     await vi.advanceTimersByTimeAsync(50);
-    await expect(first).resolves.toBe(false);
+    await expect(first).resolves.toBe(true);
+    expect(i18n.getLocale()).toBe('en');
+    expect(i18n.isPending()).toBe(true);
     expect(onError).toHaveBeenCalledTimes(1);
     const second = i18n.setLocale('fr');
     await vi.advanceTimersByTimeAsync(0);
     await expect(second).resolves.toBe(true);
     expect(i18n.getLocale()).toBe('fr');
+    expect(i18n.isPending()).toBe(false);
   });
 
   it('setLocale con un cargador colgado devuelve false al vencer loadTimeout', async () => {
@@ -221,7 +224,7 @@ describe('M2, M3, M4: cargas, guardados y onError que fallan', () => {
         throw new Error('onError');
       },
     });
-    await expect(i18n.setLocale('en')).resolves.toBe(false);
+    await expect(i18n.setLocale('en')).resolves.toBe(true);
   });
 });
 

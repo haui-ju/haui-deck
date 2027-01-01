@@ -1,20 +1,14 @@
 const BACKEND = 'http://localhost:5197';
 
-const readSid = (): string | undefined => {
-  const pair = document.cookie.split('; ').find(item => item.startsWith('sid='));
-  return pair?.slice('sid='.length);
-};
+const SIMULATED_USER = 'usr_1';
 
-const ensureSid = (): string => {
-  const current = readSid();
-  if (current) return current;
-  const sid = crypto.randomUUID();
-  document.cookie = `sid=${sid}; path=/; max-age=31536000; SameSite=Lax`;
-  return sid;
+const readSid = (): string => {
+  const pair = document.cookie.split('; ').find(item => item.startsWith('sid='));
+  return pair?.slice('sid='.length) ?? SIMULATED_USER;
 };
 
 /**
- * Llama al backend de pruebas (`usage/nestjs`) con la sesión de la cookie `sid`; si no existe, la crea.
+ * Llama al backend de pruebas (`usage/nestjs`) como el usuario simulado: la sesión es la de la cookie `sid` y, si no existe, `usr_1` (la misma sesión en dos navegadores son dos dispositivos del mismo usuario).
  *
  * @param path - `string`. La ruta del backend (`/v1/me`).
  * @param init - `RequestInit`. Opciones de `fetch` (método, cuerpo, `signal`).
@@ -26,5 +20,5 @@ const ensureSid = (): string => {
 export const meFetch = (path: string, init: RequestInit = {}): Promise<Response> =>
   fetch(`${BACKEND}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init.headers, 'x-session': ensureSid() },
+    headers: { 'content-type': 'application/json', ...init.headers, 'x-session': readSid() },
   });

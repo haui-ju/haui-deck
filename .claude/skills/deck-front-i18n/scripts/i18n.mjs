@@ -7,7 +7,8 @@
  *                      crea config.ts, locale.map.ts y <src>/i18n-app/<default>.locale.ts sin pisar nada; corre antes de
  *                      validar el config. El tipo de app sale de package.json (next, o react con vite); en Next pide
  *                      --routing (cookie: como siempre; url: /es, /en, con proxy.ts y los pasos para app/[lang]) y
- *                      crea también actions/saveLocale.ts. --next se conserva como sinónimo de --routing cookie.
+ *                      crea también actions/resolveLocale.ts y actions/saveLocale.ts (en modo url solo saveLocale:
+ *                      el idioma sale de la URL y resolve no se usa). --next se conserva como sinónimo de --routing cookie.
  *                      Si ya hay config.ts y el modo o los idiomas pedidos difieren, devuelve `conflicts` y no escribe nada.
  *                      En una app sin src/ (create-turbo) todo va a la raíz de la app y proxy.ts donde Next lo carga.
  *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
@@ -588,23 +589,23 @@ export function adopt(root, config) {
 }
 
 const viteTemplate = (config) => `import { createI18n } from '@haui-ju/i18n';
+import { resolveLocale } from './actions/resolveLocale';
+import { saveLocale } from './actions/saveLocale';
 import { loaders } from './generated';
 
 export const i18n = createI18n({
   locales: [${config.locales.map(quote).join(", ")}] as const,
   defaultLocale: ${quote(config.main)},
   loaders,
-  resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
-  resolveTimeout: 1_500,
+  resolve: resolveLocale,
+  resolveTimeout: 500,
   loadTimeout: 5_000,
-  persist: {
-    storage: 'cookie',
-    save: async () => {}, // TODO: guardar el idioma en tu backend
-  },
+  persist: { storage: 'cookie', save: saveLocale },
 });
 `;
 
 const nextTemplate = (config) => `import type { NextConfig } from '@haui-ju/i18n/next';
+import { resolveLocale } from './actions/resolveLocale';
 import { saveLocale } from './actions/saveLocale';
 import { loaders } from './generated';
 
@@ -612,8 +613,8 @@ export const i18nConfig = {
   locales: [${config.locales.map(quote).join(", ")}] as const,
   defaultLocale: ${quote(config.main)},
   loaders,
-  resolve: async () => undefined, // TODO: leer el idioma del usuario en tu backend
-  resolveTimeout: 1_500,
+  resolve: resolveLocale,
+  resolveTimeout: 500,
   persist: { storage: 'cookie', save: saveLocale },
 } as const satisfies NextConfig;
 `;
@@ -632,6 +633,9 @@ export const i18nConfig = {
 } as const satisfies NextConfig;
 `;
 
+/** Mismo valor que `i18nMatcher` de `@haui-ju/i18n/next/proxy`: el `matcher` de Next debe ser un literal, no se puede importar. */
+export const PROXY_MATCHER = "/((?!_next|api|\\.well-known|.*\\.(?:ico|png|jpg|jpeg|gif|svg|webp|avif|bmp|css|js|mjs|map|json|txt|xml|webmanifest|woff|woff2|ttf|otf|eot|mp3|mp4|webm|ogg|wav|pdf|zip|gz|wasm|html|htm|csv|rss|atom)$).*)";
+
 const proxyTemplate = (config) => `import { createI18nProxy } from '@haui-ju/i18n/next/proxy';
 
 export const proxy = createI18nProxy({
@@ -641,21 +645,47 @@ export const proxy = createI18nProxy({
 });
 
 export const config = {
-  matcher: ['/((?!_next|api|.*\\..*).*)'],
+  matcher: ['${PROXY_MATCHER.replaceAll("\\", "\\\\")}'],
 };
 `;
 
 const CONFIG_TEMPLATES = { vite: viteTemplate, cookie: nextTemplate, url: urlTemplate };
 
-const ACTION_TEMPLATE = `'use server';
+const RESOLVE_VITE = `export async function resolveLocale(): Promise<string | undefined> {
+  // TODO: leer el idioma del usuario en tu backend (la fuente de la verdad); recibe { signal } y pásalo a fetch
+  return undefined;
+}
+`;
+
+const SAVE_VITE = `export async function saveLocale(locale: string): Promise<void> {
+  // TODO: guardar el idioma \`locale\` del usuario en tu backend
+}
+`;
+
+const RESOLVE_NEXT = `'use server';
+
+export async function resolveLocale(): Promise<string | undefined> {
+  // TODO: autenticar al usuario y leer su idioma en tu backend (la fuente de la verdad); el servidor la llama con { signal }
+  return undefined;
+}
+`;
+
+const SAVE_NEXT = `'use server';
 
 import { loaders } from '../generated';
 
-export async function saveLocale(locale: string) {
+export async function saveLocale(locale: string): Promise<void> {
   if (!Object.hasOwn(loaders, locale)) throw new Error(\`Idioma no válido: \${locale}\`);
   // TODO: autenticar al usuario y guardar el idioma en tu backend
 }
 `;
+
+/** Archivos de `<src>/i18n/actions/` por modo: React son funciones async; Next, server actions (`'use server'`). */
+const ACTION_TEMPLATES = {
+  vite: { resolveLocale: RESOLVE_VITE, saveLocale: SAVE_VITE },
+  cookie: { resolveLocale: RESOLVE_NEXT, saveLocale: SAVE_NEXT },
+  url: { saveLocale: SAVE_NEXT },
+};
 
 const label = (code) => {
   const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
@@ -717,7 +747,7 @@ export function init(root, config, mode, explicit = {}) {
     [inSrc(config.src, "i18n/locale.map.ts")]: mapTemplate(config),
     [inSrc(config.src, APP_DIR, `${config.main}.locale.ts`)]: "export default {} as const;\n",
   };
-  if (mode !== "vite") files[inSrc(config.src, "i18n/actions/saveLocale.ts")] = ACTION_TEMPLATE;
+  for (const [name, text] of Object.entries(ACTION_TEMPLATES[mode])) files[inSrc(config.src, `i18n/actions/${name}.ts`)] = text;
   if (mode === "url") files[proxyRel(root)] = proxyTemplate(config);
   const conflicts = initConflicts(root, config, mode, explicit);
   const result = {};
@@ -741,10 +771,20 @@ export function init(root, config, mode, explicit = {}) {
     `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
   ];
   steps.push(`Declara también el alias de cada carpeta con diccionarios, p. ej. @views/* → ${inSrc(config.src, "views/*")} (los imports de generated.ts lo usan)`);
+  steps.push(...actionSteps(mode));
   if (mode === "cookie") steps.push(...cookieSteps(root, config));
   if (mode === "url") steps.push(...urlSteps(root, config));
   steps.push("Ejecuta /deck-front-i18n (sync) para escribir generated.ts y traducir");
   return { files: result, conflicts, next: steps };
+}
+
+function actionSteps(mode) {
+  if (mode === "url") {
+    return ["Implementa los // TODO de i18n/actions/saveLocale.ts (server action): guarda el idioma en tu backend. El idioma sale de la URL, así que no hay resolveLocale; sin backend, deja el TODO y la cookie basta"];
+  }
+  return [
+    "Implementa los // TODO de i18n/actions/resolveLocale.ts (lee el idioma del usuario en tu backend, la fuente de la verdad) y de i18n/actions/saveLocale.ts (lo guarda). Sin backend, déjalos como están: resolveLocale devuelve undefined, saveLocale no hace nada y el idioma vive en la cookie",
+  ];
 }
 
 function cookieSteps(root, config) {

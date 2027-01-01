@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
+import { createPersist } from '../../i18n/persist/createPersist';
+import { NextSync } from '../index';
+
+const setVisibility = (state: 'visible' | 'hidden') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+};
+
+const comeBack = async () => {
+  setVisibility('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(0);
+};
+
+const setup = (locale = 'es') => {
+  const adopt = vi.fn();
+  const onError = vi.fn();
+  const save = vi.fn<(locale: string) => Promise<void>>().mockResolvedValue(undefined);
+  const sync = new NextSync({
+    persistence: createPersist({ type: 'cookie', sameSite: 'lax' }),
+    locales: ['es', 'en'],
+  });
+  const instance = { adopt } as never;
+  sync.update({ locale, locales: ['es', 'en'], save, onError, instance });
+  return { sync, adopt, onError, save };
+};
+
+describe('NextSync', () => {
+  let restore: () => void;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    document.cookie = 'locale-pending=; max-age=0; path=/';
+    restore = installFakeChannel();
+  });
+
+  afterEach(() => {
+    restore();
+    Reflect.deleteProperty(document, 'visibilityState');
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('el guardado pendiente usa el save del último snapshot y avisa a onError del navegador', async () => {
+    const { sync, save, onError } = setup();
+    save.mockRejectedValueOnce(new Error('caído'));
+    sync.pending.mark('en');
+    expect(await sync.pending.retry()).toBe(false);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(await sync.pending.retry()).toBe(true);
+    expect(save).toHaveBeenLastCalledWith('en');
+  });
+
+  it('un save que nunca responde vence a los 10 000 ms', async () => {
+    const { sync, save } = setup();
+    save.mockImplementation(() => new Promise<void>(() => undefined));
+    sync.pending.mark('en');
+    const retrying = sync.pending.retry();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await retrying).toBe(false);
+  });
+
+  it('un mensaje de otra pestaña adopta el idioma y cuenta como elección', async () => {
+    const { sync, adopt } = setup();
+    const stop = sync.start({ cookieName: 'locale' });
+    new FakeBroadcastChannel('haui-i18n:locale').postMessage('en');
+    expect(adopt).toHaveBeenCalledWith('en');
+    stop();
+  });
+
+  it('ignora mensajes con un idioma que no existe o el actual, y broadcast llega a las demás', () => {
+    const { sync, adopt } = setup();
+    const stop = sync.start({ cookieName: 'locale' });
+    const other = new FakeBroadcastChannel('haui-i18n:locale');
+    const received = vi.fn();
+    other.onmessage = event => received(event.data);
+    other.postMessage('xx');
+    other.postMessage('es');
+    sync.broadcast('en');
+    expect(adopt).not.toHaveBeenCalled();
+    expect(received).toHaveBeenCalledWith('en');
+    stop();
+  });
+
+  it('con el idioma en la URL no abre el canal ni consulta resolve', async () => {
+    const { sync, adopt } = setup();
+    const resolve = vi.fn(async () => 'en');
+    const stop = sync.start({ cookieName: 'locale', resolve, origin: 'fallback', routing: true });
+    expect(FakeBroadcastChannel.instances).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(adopt).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('al volver la red aplica el idioma de la cookie si la página sigue en otro', () => {
+    const { sync, adopt } = setup();
+    const stop = sync.start({ cookieName: 'locale' });
+    window.dispatchEvent(new Event('online'));
+    expect(adopt).not.toHaveBeenCalled();
+    document.cookie = 'locale=en; path=/';
+    window.dispatchEvent(new Event('online'));
+    expect(adopt).toHaveBeenCalledWith('en');
+    document.cookie = 'locale=; max-age=0; path=/';
+    stop();
+  });
+
+  it('con el idioma en la URL también aplica al volver la red y deja de escuchar al parar', () => {
+    const { sync, adopt } = setup();
+    const stop = sync.start({ cookieName: 'locale', routing: true });
+    document.cookie = 'locale=en; path=/';
+    window.dispatchEvent(new Event('online'));
+    expect(adopt).toHaveBeenCalledTimes(1);
+    stop();
+    window.dispatchEvent(new Event('online'));
+    expect(adopt).toHaveBeenCalledTimes(1);
+    document.cookie = 'locale=; max-age=0; path=/';
+  });
+
+  it('la respuesta del reintento no se aplica si el usuario eligió otro idioma', async () => {
+    const { sync, adopt } = setup();
+    const resolve = vi.fn(async () => 'en');
+    const stop = sync.start({ cookieName: 'locale', resolve, origin: 'fallback' });
+    sync.choose();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(adopt).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('una respuesta que llega después de una elección no se aplica', async () => {
+    const { sync, adopt } = setup();
+    let release: (value: string) => void = () => undefined;
+    const resolve = vi.fn(
+      () =>
+        new Promise<string>(done => {
+          release = done;
+        })
+    );
+    const stop = sync.start({ cookieName: 'locale', resolve, interval: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await comeBack();
+    sync.choose();
+    release('en');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adopt).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('al parar deja de reintentar, de revalidar y de escuchar', async () => {
+    const { sync, adopt } = setup();
+    const resolve = vi.fn(async () => 'en');
+    const stop = sync.start({ cookieName: 'locale', resolve, origin: 'fallback', interval: 1_000 });
+    stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await comeBack();
+    new FakeBroadcastChannel('haui-i18n:locale').postMessage('en');
+    expect(resolve).not.toHaveBeenCalled();
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it('un error de resolve al volver a la pestaña se avisa a onError', async () => {
+    const { sync, onError } = setup();
+    const resolve = vi.fn(async () => {
+      throw new Error('caído');
+    });
+    const stop = sync.start({ cookieName: 'locale', resolve, interval: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await comeBack();
+    expect(onError).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});

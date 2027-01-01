@@ -24,7 +24,7 @@ const props = {
   locales: ['es', 'en'],
   defaultLocale: 'es',
   dictionary: {},
-  cookie: { name: 'locale', maxAge: 60_000 },
+  cookie: { name: 'locale', maxAge: 60_000, sameSite: 'lax' as const },
   routing: true,
 };
 

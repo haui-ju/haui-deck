@@ -1,13 +1,15 @@
-import { expect, test, type Browser } from "@playwright/test";
+import type { Browser } from "@playwright/test";
 import { newSid, setScenario, useSid } from "./backend";
+import { expect, test } from "./session";
 
 const NEXT = "http://localhost:5198";
+const NEXT_BACKEND = "http://localhost:5194";
 
-/** Crea un contexto de Next con una sesión propia cuyo backend tarda 10 s (escenario `slow`). */
+/** Crea un contexto de Next con backend (turbo web) con una sesión propia cuyo backend tarda 10 s (escenario `slow`). */
 const slowSession = async (browser: Browser, locale: string) => {
-  const context = await browser.newContext({ locale, baseURL: NEXT });
+  const context = await browser.newContext({ locale, baseURL: NEXT_BACKEND });
   const sid = newSid();
-  await useSid(context, NEXT, sid);
+  await useSid(context, NEXT_BACKEND, sid);
   await setScenario(context.request, sid, "slow", 10_000);
   return { context, sid };
 };
@@ -72,7 +74,7 @@ test.describe("i18n en React", () => {
   });
 });
 
-test.describe("i18n en Next con un backend que tarda 10 s (escenario slow)", () => {
+test.describe("i18n en Next con backend (turbo web) que tarda 10 s (escenario slow)", () => {
   test("[next] vence el timeout y usa Accept-Language sin esperar al backend", async ({ browser }) => {
     const { context } = await slowSession(browser, "es-ES");
     const page = await context.newPage();
@@ -103,16 +105,16 @@ test.describe("i18n en Next con un backend que tarda 10 s (escenario slow)", () 
     await context.close();
   });
 
-  test("[next] la cookie del idioma dura maxAge en milisegundos (20_000 ms = 20 s)", async ({ browser }) => {
-    const { context } = await slowSession(browser, "es-ES");
+  test("[next] la cookie del idioma dura maxAge en milisegundos (120_000 ms = 120 s)", async ({ browser }) => {
+    const context = await browser.newContext({ locale: "es-ES", baseURL: NEXT });
     const page = await context.newPage();
     await page.goto("/");
     await page.locator("nav select").selectOption("en");
     await expect(page.getByTestId("server-text")).toHaveText("Language", { timeout: 15_000 });
     const cookie = (await context.cookies()).find((item) => item.name === "locale");
     const remaining = (cookie?.expires ?? 0) - Date.now() / 1000;
-    expect(remaining).toBeGreaterThan(5);
-    expect(remaining).toBeLessThanOrEqual(21);
+    expect(remaining).toBeGreaterThan(100);
+    expect(remaining).toBeLessThanOrEqual(121);
     await context.close();
   });
 

@@ -10,5 +10,9 @@ export default defineConfig({
       '@components': path.resolve(import.meta.dirname, 'src/components'),
     },
   },
-  test: { include: ['src/**/*.test.{ts,tsx}'], environment: 'jsdom' },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    environment: 'jsdom',
+    setupFiles: ['src/__test__/setup.ts'],
+  },
 });

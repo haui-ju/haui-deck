@@ -61,3 +61,72 @@ describe('createPersist: escritura que no lanza', () => {
     expect(cookieOf({ type: 'cookie', maxAge: 0 })?.maxAge).toBe(0);
   });
 });
+
+describe('createPersist: sameSite y pendiente', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    document.cookie = 'locale=; path=/; max-age=0';
+    document.cookie = 'locale-pending=; path=/; max-age=0';
+  });
+
+  it('por defecto escribe SameSite=Lax sin Secure', () => {
+    const writes = written();
+    createPersist('cookie').write('en');
+    expect(writes[0]).toContain('SameSite=Lax');
+    expect(writes[0]).not.toContain('Secure');
+  });
+
+  it.each([
+    ['strict', 'SameSite=Strict'],
+    ['lax', 'SameSite=Lax'],
+  ] as const)('sameSite %s', (sameSite, attribute) => {
+    const writes = written();
+    createPersist({ storage: { type: 'cookie', sameSite } }).write('en');
+    expect(writes[0]).toContain(attribute);
+  });
+
+  it('none escribe SameSite=None; Secure aunque sea http', () => {
+    const writes = written();
+    createPersist({ type: 'cookie', sameSite: 'none' }).write('en');
+    expect(writes[0]).toContain('SameSite=None; Secure');
+  });
+
+  it('el pendiente usa <nombre>-pending con los mismos atributos y se borra con max-age=0', () => {
+    const writes = written();
+    const persistence = createPersist({ type: 'cookie', name: 'idioma', sameSite: 'none' });
+    persistence.writePending('en');
+    persistence.clearPending();
+    expect(writes[0]).toContain('idioma-pending=en;');
+    expect(writes[0]).toContain('SameSite=None; Secure');
+    expect(writes[1]).toContain('idioma-pending=;');
+    expect(writes[1]).toContain('max-age=0');
+  });
+
+  it('con localStorage el pendiente se guarda y se borra ahí', () => {
+    const persistence = createPersist('localStorage');
+    persistence.writePending('en');
+    expect(localStorage.getItem('locale-pending')).toBe('en');
+    expect(persistence.readPending()).toBe('en');
+    persistence.clearPending();
+    expect(localStorage.getItem('locale-pending')).toBeNull();
+  });
+
+  it('sin storage el pendiente no se guarda en ningún lado', () => {
+    const persistence = createPersist({ save: async () => undefined });
+    persistence.writePending('en');
+    expect(persistence.readPending()).toBeUndefined();
+    expect(persistence.name).toBe('locale');
+  });
+
+  it('escribir o borrar el pendiente con las cookies bloqueadas no lanza', () => {
+    const restore = blockCookies();
+    const persistence = createPersist('cookie');
+    expect(() => {
+      persistence.writePending('en');
+      persistence.clearPending();
+    }).not.toThrow();
+    restore();
+  });
+});

@@ -121,11 +121,21 @@ test("init crea las plantillas sin pisar lo existente", () => {
     "src/i18n/config.ts": "created",
     "src/i18n/locale.map.ts": "created",
     "src/i18n-app/es.locale.ts": "created",
+    "src/i18n/actions/resolveLocale.ts": "created",
+    "src/i18n/actions/saveLocale.ts": "created",
   });
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /locales: \['es', 'en'\] as const,\n {2}defaultLocale: 'es',/);
-  assert.match(config, /save: async \(\) => \{\}, \/\/ TODO/);
-  assert.match(config, /resolveTimeout: 1_500,\n {2}loadTimeout: 5_000,/);
+  assert.match(config, /import \{ resolveLocale \} from '\.\/actions\/resolveLocale';/);
+  assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
+  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}loadTimeout: 5_000,\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.doesNotMatch(config, /TODO/);
+  const resolveAction = read(root, "src/i18n/actions/resolveLocale.ts");
+  assert.match(resolveAction, /^export async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
+  assert.ok(!resolveAction.includes("use server"));
+  const saveAction = read(root, "src/i18n/actions/saveLocale.ts");
+  assert.match(saveAction, /^export async function saveLocale\(locale: string\): Promise<void> \{\n {2}\/\/ TODO: /);
+  assert.ok(!saveAction.includes("use server"));
   assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español' \},\n {2}en: \{ label: 'English' \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
   fs.writeFileSync(path.join(root, "src/i18n/config.ts"), `${config}// mía\n`);
@@ -141,11 +151,13 @@ test("init --next (o --routing cookie) agrega el server action y lo usa como sav
   pkg(root, NEXT);
   const result = json(runInit(root, "--routing", "cookie"));
   assert.equal(result.files["src/i18n/actions/saveLocale.ts"], "created");
+  assert.equal(result.files["src/i18n/actions/resolveLocale.ts"], "created");
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
+  assert.match(config, /import \{ resolveLocale \} from '\.\/actions\/resolveLocale';/);
   assert.match(config, /export const i18nConfig = \{/);
-  assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},/);
-  assert.match(config, /resolveTimeout: 1_500,/);
+  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.match(read(root, "src/i18n/actions/resolveLocale.ts"), /^'use server';\n\nexport async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
   assert.ok(!config.includes("loadTimeout"));
   assert.ok(!config.includes("createI18n"));
   assert.equal(run(root, "check").status, 1);
@@ -617,6 +629,9 @@ test("cambiar el defaultLocale con los otros idiomas desincronizados los deja al
 
 if (!process.exitCode) console.log("\nAll tests passed");
 
+const STATIC_EXTENSIONS = [...fs.readFileSync(path.join(repo, "project/libs/packages/i18n/src/next/proxy/staticExtensions.ts"), "utf8").matchAll(/^\s+'([a-z0-9]+)',$/gm)].map((match) => match[1]);
+const PROXY_MATCHER_LITERAL = `/((?!_next|api|\\\\.well-known|.*\\\\.(?:${STATIC_EXTENSIONS.join("|")})$).*)`;
+
 const NEXT_URL_PROXY = `import { createI18nProxy } from '@haui-ju/i18n/next/proxy';
 
 export const proxy = createI18nProxy({
@@ -626,7 +641,7 @@ export const proxy = createI18nProxy({
 });
 
 export const config = {
-  matcher: ['/((?!_next|api|.*\\..*).*)'],
+  matcher: ['${PROXY_MATCHER_LITERAL}'],
 };
 `;
 
@@ -656,6 +671,7 @@ test("init --routing url genera config con routing, proxy, saveLocale validada y
   assert.match(config, /import \{ lang \} from 'next\/root-params';/);
   assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},\n {2}routing: \{ url: lang, param: 'lang' \},/);
   assert.ok(!config.includes("resolve"));
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/actions/resolveLocale.ts")));
   assert.equal(read(root, "src/proxy.ts"), NEXT_URL_PROXY);
   assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /Object\.hasOwn\(loaders, locale\)/);
   const steps = result.next.join("\n");
@@ -666,6 +682,19 @@ test("init --routing url genera config con routing, proxy, saveLocale validada y
   assert.equal(json(run(root, "check")).errors, undefined);
   const again = json(runInit(root, "--routing", "url"));
   assert.ok(Object.values(again.files).every((state) => state === "exists"));
+});
+
+test("el matcher del proxy de la plantilla es el mismo que i18nMatcher de la librería y escapa bien el punto", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  write(root, "src/app/layout.tsx", "export default () => null;\n");
+  runInit(root, "--routing", "url");
+  const proxy = read(root, "src/proxy.ts");
+  const literal = /matcher: \['(.*)'\]/.exec(proxy)[1];
+  const evaluated = new Function(`return '${literal}'`)();
+  assert.equal(evaluated, PROXY_MATCHER_LITERAL.replaceAll("\\\\", "\\"));
+  const regex = new RegExp(`^${evaluated}$`);
+  assert.ok(regex.test("/user/john.doe") && regex.test("/es/about") && !regex.test("/logo.png") && !regex.test("/.well-known/x"));
 });
 
 test("React (Vite) no pregunta el modo; --routing url y --next se rechazan; sin tipo conocido se niega", () => {

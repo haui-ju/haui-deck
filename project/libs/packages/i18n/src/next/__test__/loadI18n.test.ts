@@ -6,6 +6,7 @@ import { loadI18n } from '../loadI18n';
 
 const jar = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
+  pending: undefined as string | undefined,
   language: null as string | null,
 }));
 
@@ -13,6 +14,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) => {
       if (jar.cookie && name === 'locale') return { value: jar.cookie };
+      if (jar.pending && name === 'locale-pending') return { value: jar.pending };
       return undefined;
     },
   }),
@@ -34,6 +36,7 @@ const make = (extra: Partial<Config> = {}) =>
 describe('loadI18n', () => {
   beforeEach(() => {
     jar.cookie = undefined;
+    jar.pending = undefined;
     jar.language = null;
     vi.restoreAllMocks();
   });
@@ -188,7 +191,7 @@ describe('loadI18n', () => {
     const result = await loadI18n(
       make({ persist: { storage: { type: 'cookie', name: 'locale', maxAge: 60_000 }, save } })
     );
-    expect(result.cookie).toEqual({ name: 'locale', maxAge: 60_000 });
+    expect(result.cookie).toEqual({ name: 'locale', maxAge: 60_000, sameSite: 'lax' });
     expect(result.save).toBe(save);
     expect(result.locales).toEqual(['es', 'en']);
     expect(result.defaultLocale).toBe('es');
@@ -289,5 +292,94 @@ describe('loadI18n valida la config', () => {
   it('locales queda congelado', async () => {
     const config = make({ detect: false });
     expect(Object.isFrozen((await loadI18n(config)).locales)).toBe(true);
+  });
+});
+
+describe('loadI18n: origen, pendiente y server action', () => {
+  beforeEach(() => {
+    jar.cookie = undefined;
+    jar.pending = undefined;
+    jar.language = null;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const action = <T extends (...args: never[]) => unknown>(fn: T): T =>
+    Object.assign(fn, { $$typeof: Symbol.for('react.server.reference') });
+
+  it('el origen es backend cuando resolve responde, también sin sesión', async () => {
+    expect((await loadI18n(make({ resolve: async () => 'en' }))).origin).toBe('backend');
+    expect((await loadI18n(make({ resolve: async () => undefined }))).origin).toBe('backend');
+  });
+
+  it('el origen es fallback cuando resolve falla o vence, y local sin resolve', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = make({
+      resolve: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect((await loadI18n(failing)).origin).toBe('fallback');
+    expect((await loadI18n(make())).origin).toBe('local');
+  });
+
+  it('resolveTimeout vale 500 ms por defecto y la llamada se aborta al vencer', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let received: AbortSignal | undefined;
+    const loading = loadI18n(
+      make({
+        resolve: ({ signal }) => {
+          received = signal;
+          return new Promise<string>(() => undefined);
+        },
+      })
+    );
+    await vi.advanceTimersByTimeAsync(499);
+    expect(received?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await loading;
+    expect(received?.aborted).toBe(true);
+    expect(result.origin).toBe('fallback');
+    expect(result.locale).toBe('es');
+  });
+
+  it('un guardado pendiente manda sin consultar al backend', async () => {
+    jar.cookie = 'es';
+    jar.pending = 'en';
+    const resolve = vi.fn(async () => 'es');
+    const result = await loadI18n(make({ resolve }));
+    expect(result.locale).toBe('en');
+    expect(result.origin).toBe('local');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('un pendiente con un idioma que no existe se ignora', async () => {
+    jar.pending = 'xx';
+    const resolve = vi.fn(async () => 'en');
+    expect((await loadI18n(make({ resolve }))).locale).toBe('en');
+    expect(resolve).toHaveBeenCalled();
+  });
+
+  it('solo pasa resolve al cliente si es una server action', async () => {
+    const plain = async () => 'en';
+    expect((await loadI18n(make({ resolve: plain }))).resolve).toBeUndefined();
+    const server = action(async () => 'en');
+    expect((await loadI18n(make({ resolve: server }))).resolve).toBe(server);
+  });
+
+  it('revalidate por defecto es 60 000 ms y se puede desactivar o cambiar', async () => {
+    expect((await loadI18n(make())).revalidate).toEqual({ minInterval: 60_000 });
+    expect((await loadI18n(make({ revalidate: false }))).revalidate).toBe(false);
+    expect((await loadI18n(make({ revalidate: { minInterval: 5_000 } }))).revalidate).toEqual({
+      minInterval: 5_000,
+    });
+  });
+
+  it('devuelve el sameSite de la cookie', async () => {
+    const result = await loadI18n(
+      make({ persist: { storage: { type: 'cookie', sameSite: 'none' } } as never })
+    );
+    expect(result.cookie.sameSite).toBe('none');
   });
 });

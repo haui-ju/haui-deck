@@ -18,10 +18,10 @@ TBD - created by archiving change f4-usage-turbo. Update Purpose after archive.
 - **THEN** `web` y `docs` compilan sin errores
 
 ### Requirement: apps/web con idioma por cookie
-`apps/web` SHALL servir en el puerto 5194 con `@haui-ju/i18n` enlazado por `link:`, idiomas `es` y `en`, una vista con diccionario, un `LocaleSwitch` y `<html lang dir>`; `resolve` devuelve `undefined` y `save` es un stub.
+`apps/web` SHALL servir en el puerto 5194 con `@haui-ju/i18n` enlazado por `link:`, idiomas `es` y `en`, una vista con diccionario, un `LocaleSwitch` y `<html lang dir>`; el idioma vive en la cookie y el backend es la fuente de la verdad (`resolveLocale` lee `GET /v1/me` y `saveLocale` hace `PATCH /v1/me/locale`, ambos server actions en `src/i18n/actions/`).
 
 #### Scenario: Idioma por Accept-Language
-- **WHEN** se pide `/` con `Accept-Language: es`
+- **WHEN** se pide `/` con `Accept-Language: es` y la sesión no tiene idioma guardado
 - **THEN** la respuesta tiene `<html lang="es" dir="ltr">` y el título en español
 
 ### Requirement: apps/docs con idioma en la URL
@@ -36,7 +36,7 @@ TBD - created by archiving change f4-usage-turbo. Update Purpose after archive.
 - **THEN** `/es` y `/en` aparecen como SSG
 
 ### Requirement: Apps de turbo conectadas al backend de i18n
-`apps/web` SHALL resolver el idioma en el servidor con `GET /v1/me` (sesión de la cookie `sid`) y guardarlo con un server action que valida el idioma y hace `PATCH /v1/me/locale`; `apps/docs` SHALL guardarlo con el mismo `PATCH` al cambiar de idioma y no llamar a `GET /v1/me`.
+`apps/web` SHALL resolver el idioma en el servidor con `GET /v1/me` (sesión de la cookie `sid` o, si no existe, `usr_1`) mediante el server action `resolveLocale`, que el cliente también usa para reintentar y revalidar, y guardarlo con el server action `saveLocale` que valida el idioma y hace `PATCH /v1/me/locale`; `apps/docs` SHALL guardarlo con el mismo `PATCH` al cambiar de idioma y no llamar a `GET /v1/me`. Ambos `proxy.ts` (`docs`) SHALL usar el `matcher` de `i18nMatcher`.
 
 #### Scenario: web usa el idioma del backend
 - **WHEN** la sesión tiene guardado `en` y se pide `/` en `web` con `Accept-Language: es`
@@ -45,3 +45,7 @@ TBD - created by archiving change f4-usage-turbo. Update Purpose after archive.
 #### Scenario: docs guarda al cambiar
 - **WHEN** el usuario cambia de `/es` a `/en` en `docs`
 - **THEN** la URL cambia a `/en` y el backend guarda `en` con una sola llamada
+
+#### Scenario: web con el backend caído
+- **WHEN** el backend no responde al elegir `en` en `web`
+- **THEN** la página pasa a inglés y queda pendiente de guardar hasta que el backend vuelva

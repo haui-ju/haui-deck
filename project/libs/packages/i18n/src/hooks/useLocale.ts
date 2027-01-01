@@ -9,21 +9,26 @@ interface LocaleState {
   dir: Direction;
   locales: readonly Locale[];
   defaultLocale: Locale;
+  pending: boolean;
   setLocale: (locale: Locale) => Promise<boolean>;
   applyLocale: (locale: Locale) => Promise<boolean>;
+  retrySave: () => Promise<boolean>;
 }
 
+const notPending = () => false;
+
 /**
- * Idioma activo, su dirección de escritura (`dir`: `'rtl'` o `'ltr'`) y cómo cambiarlo.
+ * Idioma activo, su dirección de escritura (`dir`: `'rtl'` o `'ltr'`), si hay un guardado pendiente y cómo cambiar de idioma.
  *
- * `setLocale` es la elección del usuario: guarda según `persist` y devuelve `false` sin cambiar nada si falla. `applyLocale` aplica un idioma que viene del backend y no llama a `save`.
+ * `setLocale` es la elección del usuario: aplica el idioma, lo guarda según `persist` y devuelve `false` solo si no se pudo cargar; si `save` falla el idioma se aplica igual y `pending` pasa a `true` (se reintenta solo; `retrySave()` lo fuerza y devuelve `true` si ya quedó guardado). `applyLocale` aplica un idioma que viene del backend y no llama a `save`.
  *
  * @example
- * const { locale, locales, setLocale } = useLocale();
+ * const { locale, locales, setLocale, pending, retrySave } = useLocale();
  */
 export const useLocale = (): LocaleState => {
   const i18n = useI18n();
   const locale = useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
+  const pending = useSyncExternalStore(i18n.subscribe, i18n.isPending, notPending);
 
   return useMemo(
     () => ({
@@ -31,9 +36,11 @@ export const useLocale = (): LocaleState => {
       dir: directionOf(locale),
       locales: i18n.locales,
       defaultLocale: i18n.defaultLocale,
+      pending,
       setLocale: i18n.setLocale,
       applyLocale: i18n.applyLocale,
+      retrySave: i18n.retrySave,
     }),
-    [i18n, locale]
+    [i18n, locale, pending]
   );
 };

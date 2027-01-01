@@ -11,6 +11,7 @@ interface Checked {
   resolveTimeout?: number;
   loadTimeout?: number;
   saveTimeout?: number;
+  revalidate?: false | { minInterval?: number };
 }
 
 const TIMEOUTS = ['resolveTimeout', 'loadTimeout', 'saveTimeout'] as const;
@@ -22,6 +23,16 @@ const checkTimeout = (name: string, value: unknown) => {
       `${name} debe ser un entero de milisegundos entre 1 y ${MAX_TIMEOUT} (recibido: ${String(value)})`
     );
   }
+};
+
+const checkRevalidate = (revalidate: Checked['revalidate']) => {
+  if (revalidate === undefined || revalidate === false) return;
+  if (typeof revalidate !== 'object' || revalidate === null) {
+    throw new Error(
+      `revalidate debe ser false o { minInterval } (recibido: ${String(revalidate)})`
+    );
+  }
+  checkTimeout('revalidate.minInterval', revalidate.minInterval);
 };
 
 const checkLoaders = (locales: readonly string[], loaders: unknown) => {
@@ -39,7 +50,7 @@ const checkLoaders = (locales: readonly string[], loaders: unknown) => {
 };
 
 /**
- * Valida la config de `createI18n` y `loadI18n` al crearla: lo de `validateBase`, un cargador (función o diccionarios por ámbito) por cada idioma de `locales` y los tiempos `resolveTimeout`, `loadTimeout` y `saveTimeout` (enteros de milisegundos entre 1 y 2 147 483 647). Lanza un `Error` que nombra la opción y el valor recibido.
+ * Valida la config de `createI18n` y `loadI18n` al crearla: lo de `validateBase`, un cargador (función o diccionarios por ámbito) por cada idioma de `locales` los tiempos `resolveTimeout`, `loadTimeout` y `saveTimeout` y `revalidate.minInterval` (enteros de milisegundos entre 1 y 2 147 483 647). Lanza un `Error` que nombra la opción y el valor recibido.
  *
  * @param config - `Checked`. La config tal como la recibió el usuario.
  */
@@ -47,4 +58,5 @@ export const validateConfig = (config: Checked): void => {
   validateBase(config);
   checkLoaders(config.locales, config.loaders);
   for (const name of TIMEOUTS) checkTimeout(name, config[name]);
+  checkRevalidate(config.revalidate);
 };

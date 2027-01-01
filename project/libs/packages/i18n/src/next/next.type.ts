@@ -1,6 +1,10 @@
 import type { Direction } from '@lib/direction';
-import type { Config, Dictionary, Locale, Save } from '@lib/i18n';
+import type { Config, Dictionary, Locale, Save, SameSite } from '@lib/i18n';
 import type { CookieSpec } from '@lib/i18n/persist/createPersist';
+
+export type Origin = 'backend' | 'fallback' | 'local';
+
+export type ResolveAction = () => Promise<Locale | string | null | undefined>;
 
 export interface LoadedI18n {
   locale: Locale;
@@ -10,6 +14,9 @@ export interface LoadedI18n {
   dictionary: Dictionary;
   cookie: CookieSpec;
   save?: Save;
+  resolve?: ResolveAction;
+  origin?: Origin;
+  revalidate?: false | { minInterval: number };
   routing?: boolean;
 }
 
@@ -32,6 +39,12 @@ type CookieOptions = {
    * @default 31_536_000_000 (un año)
    */
   maxAge?: number;
+  /**
+   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'` (`SameSite=None; Secure`, necesario para que el idioma se guarde dentro de un iframe de otro sitio; solo en https y en `localhost`).
+   *
+   * @default 'lax'
+   */
+  sameSite?: SameSite;
 };
 
 type CookieSpecOption = 'cookie' | CookieOptions;
@@ -45,7 +58,7 @@ type NextPersist =
        */
       storage: CookieSpecOption;
       /**
-       * Guarda el idioma en tu backend al cambiarlo (un server action).
+       * Guarda el idioma en tu backend al cambiarlo (un server action). Si falla, el idioma se aplica igual y queda pendiente de guardar.
        *
        * @default undefined (no guarda en el backend)
        */

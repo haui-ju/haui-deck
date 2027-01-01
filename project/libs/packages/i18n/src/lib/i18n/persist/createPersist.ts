@@ -1,18 +1,28 @@
-import { DEFAULT_COOKIE_NAME, DEFAULT_MAX_AGE } from '../../defaults';
-import type { Locale, Persist, Save, StorageOption, StorageSpec } from '../i18n.type';
+import {
+  DEFAULT_COOKIE_NAME,
+  DEFAULT_MAX_AGE,
+  DEFAULT_SAME_SITE,
+  PENDING_SUFFIX,
+} from '../../defaults';
+import type { Locale, Persist, SameSite, Save, StorageOption, StorageSpec } from '../i18n.type';
 
 interface Reader {
   read: () => string | undefined;
   write: (locale: Locale) => void;
+  clear: () => void;
 }
 
 export interface Persistence {
   save?: Save;
+  name: string;
   read: () => string | undefined;
   write: (locale: Locale) => void;
+  readPending: () => string | undefined;
+  writePending: (locale: Locale) => void;
+  clearPending: () => void;
 }
 
-const nothing: Reader = { read: () => undefined, write: () => undefined };
+const nothing: Reader = { read: () => undefined, write: () => undefined, clear: () => undefined };
 
 const webStorage = (kind: 'localStorage' | 'sessionStorage', name: string): Reader => ({
   read: () => {
@@ -29,9 +39,34 @@ const webStorage = (kind: 'localStorage' | 'sessionStorage', name: string): Read
       return;
     }
   },
+  clear: () => {
+    try {
+      globalThis[kind]?.removeItem(name);
+    } catch {
+      return;
+    }
+  },
 });
 
-const cookie = (name: string, maxAge: number): Reader => ({
+interface CookieOptions {
+  maxAge: number;
+  sameSite: SameSite;
+}
+
+const SAME_SITE_ATTRIBUTE: Record<SameSite, string> = {
+  lax: 'SameSite=Lax',
+  strict: 'SameSite=Strict',
+  none: 'SameSite=None',
+};
+
+const cookieAttributes = (seconds: number, sameSite: SameSite): string => {
+  const attributes = ['path=/', `max-age=${seconds}`, SAME_SITE_ATTRIBUTE[sameSite]];
+  const secure = sameSite === 'none' || globalThis.location?.protocol === 'https:';
+  if (secure) attributes.push('Secure');
+  return attributes.join('; ');
+};
+
+const cookie = (name: string, options: CookieOptions): Reader => ({
   read: () => {
     try {
       const jar = globalThis.document?.cookie ?? '';
@@ -45,9 +80,16 @@ const cookie = (name: string, maxAge: number): Reader => ({
   write: locale => {
     try {
       if (!globalThis.document) return;
-      const attributes = [`path=/`, `max-age=${Math.ceil(maxAge / 1000)}`, 'SameSite=Lax'];
-      if (globalThis.location?.protocol === 'https:') attributes.push('Secure');
-      globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; ${attributes.join('; ')}`;
+      const seconds = Math.ceil(options.maxAge / 1000);
+      globalThis.document.cookie = `${name}=${encodeURIComponent(locale)}; ${cookieAttributes(seconds, options.sameSite)}`;
+    } catch {
+      return;
+    }
+  },
+  clear: () => {
+    try {
+      if (!globalThis.document) return;
+      globalThis.document.cookie = `${name}=; ${cookieAttributes(0, options.sameSite)}`;
     } catch {
       return;
     }
@@ -67,26 +109,50 @@ const maxAgeOf = (spec: StorageSpec): number => {
   return DEFAULT_MAX_AGE;
 };
 
-const readerOf = (option: StorageOption | undefined): Reader => {
-  if (!option) return nothing;
-  const spec = normalized(option);
-  const name = ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME;
+const sameSiteOf = (spec: StorageSpec): SameSite => {
+  if ('sameSite' in spec && spec.sameSite !== undefined) return spec.sameSite;
+  return DEFAULT_SAME_SITE;
+};
+
+const nameOf = (spec: StorageSpec): string => ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME;
+
+const storeOf = (spec: StorageSpec, name: string): Reader => {
   if (spec.type === 'cookie') {
-    return cookie(name, maxAgeOf(spec));
+    return cookie(name, { maxAge: maxAgeOf(spec), sameSite: sameSiteOf(spec) });
   }
   return webStorage(spec.type, name);
 };
 
+const storesOf = (spec: StorageSpec | undefined) => {
+  if (!spec) return { name: DEFAULT_COOKIE_NAME, main: nothing, pending: nothing };
+  const name = nameOf(spec);
+  return { name, main: storeOf(spec, name), pending: storeOf(spec, `${name}${PENDING_SUFFIX}`) };
+};
+
+const withPending = (spec: StorageSpec | undefined, save?: Save): Persistence => {
+  const { name, main, pending } = storesOf(spec);
+  return {
+    save,
+    name,
+    read: main.read,
+    write: main.write,
+    readPending: pending.read,
+    writePending: pending.write,
+    clearPending: pending.clear,
+  };
+};
+
 /**
- * Interpreta la opción `persist` y devuelve cómo leer y escribir la caché local y qué función guarda en el servidor. Escribir nunca lanza (cookies bloqueadas, modo privado, iframe sin acceso).
+ * Interpreta la opción `persist` y devuelve cómo leer y escribir la caché local (y el idioma pendiente de guardar, con el mismo almacenamiento bajo `<nombre>-pending`) y qué función guarda en el servidor. Escribir nunca lanza (cookies bloqueadas, modo privado, iframe sin acceso).
  *
  * @param persist - `Persist | undefined`. `null` o ausente no guarda nada; un texto es un `storage`; una función es `save`; un objeto trae `storage`, `save` o los dos.
  */
 export const createPersist = (persist: Persist | undefined): Persistence => {
-  if (!persist) return nothing;
-  if (typeof persist === 'function') return { ...nothing, save: persist };
-  if (isStorage(persist)) return readerOf(persist);
-  return { ...readerOf(persist.storage), save: persist.save };
+  if (!persist) return withPending(undefined);
+  if (typeof persist === 'function') return withPending(undefined, persist);
+  if (isStorage(persist)) return withPending(normalized(persist));
+  if (!persist.storage) return withPending(undefined, persist.save);
+  return withPending(normalized(persist.storage), persist.save);
 };
 
 const storageOf = (persist: Exclude<Persist, null | Save>) => {
@@ -97,10 +163,11 @@ const storageOf = (persist: Exclude<Persist, null | Save>) => {
 export interface CookieSpec {
   name: string;
   maxAge: number;
+  sameSite: SameSite;
 }
 
 /**
- * Nombre y duración de la cookie de `persist`, o `null` si el `storage` no es una cookie (o no hay `persist`).
+ * Nombre, duración y `SameSite` de la cookie de `persist`, o `null` si el `storage` no es una cookie (o no hay `persist`).
  *
  * @param persist - `Persist | undefined`. La opción `persist` de `createI18n`.
  */
@@ -110,8 +177,5 @@ export const cookieOf = (persist: Persist | undefined): CookieSpec | null => {
   if (!option) return null;
   const spec = normalized(option);
   if (spec.type !== 'cookie') return null;
-  return {
-    name: ('name' in spec && spec.name) || DEFAULT_COOKIE_NAME,
-    maxAge: maxAgeOf(spec),
-  };
+  return { name: nameOf(spec), maxAge: maxAgeOf(spec), sameSite: sameSiteOf(spec) };
 };

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
 import { blockCookies } from '@lib/i18n/__test__/blockCookies';
+import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
 import NextI18nProvider from '../index';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -18,10 +19,11 @@ vi.mock('next/navigation', () => ({
 
 const Probe = () => {
   const t = useT();
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, pending } = useLocale();
   return (
     <button type="button" onClick={() => void setLocale('en')}>
       {locale}:{(t as unknown as (key: string) => string)('title')}
+      {pending && ':pending'}
     </button>
   );
 };
@@ -31,7 +33,7 @@ const props = {
   locales: ['es', 'en'],
   defaultLocale: 'es',
   dictionary: { title: 'Productos' },
-  cookie: { name: 'locale', maxAge: 60_000 },
+  cookie: { name: 'locale', maxAge: 60_000, sameSite: 'lax' as const },
 };
 
 const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -124,7 +126,7 @@ describe('NextI18nProvider', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it('con routing, si save falla no navega', async () => {
+  it('con routing, si save falla navega igual y deja el idioma pendiente', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     show(
       <NextI18nProvider
@@ -140,7 +142,9 @@ describe('NextI18nProvider', () => {
     await act(async () => {
       button().click();
     });
-    expect(replace).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith('/en/about');
+    expect(document.cookie).toContain('locale-pending=en');
+    expect(button().textContent).toContain(':pending');
     vi.restoreAllMocks();
   });
 
@@ -155,5 +159,268 @@ describe('NextI18nProvider', () => {
     ).not.toThrow();
     expect(button().textContent).toBe('en:Products');
     restore();
+  });
+
+  describe('sincronía', () => {
+    const later = (value: string | undefined) => vi.fn(async () => value);
+
+    const down = async () => {
+      throw new Error('caído');
+    };
+
+    const setVisibility = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    };
+
+    const comeBack = async () => {
+      setVisibility('visible');
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+
+    let restore: () => void;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      document.cookie = 'locale-pending=; max-age=0; path=/';
+      restore = installFakeChannel();
+    });
+
+    afterEach(() => {
+      restore();
+      Reflect.deleteProperty(document, 'visibilityState');
+      vi.useRealTimers();
+    });
+
+    it('si el servidor no obtuvo respuesta reintenta resolve a 1 s y aplica su idioma', async () => {
+      const resolve = later('en');
+      show(
+        <NextI18nProvider {...props} origin="fallback" resolve={resolve} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(999));
+      expect(resolve).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(resolve).toHaveBeenCalledWith();
+      expect(document.cookie).toContain('locale=en');
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('reintenta a los 3 s más si el primer reintento falla', async () => {
+      const resolve = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new Error('caído'))
+        .mockResolvedValue('en');
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      show(
+        <NextI18nProvider {...props} origin="fallback" resolve={resolve} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      expect(resolve).toHaveBeenCalledTimes(2);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('no reintenta si el servidor sí obtuvo respuesta del backend', async () => {
+      const resolve = later('en');
+      show(
+        <NextI18nProvider {...props} origin="backend" resolve={resolve} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('si el usuario elige otro idioma el reintento no lo pisa', async () => {
+      const resolve = later('es');
+      show(
+        <NextI18nProvider {...props} origin="fallback" resolve={resolve} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(async () => {
+        button().click();
+      });
+      refresh.mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(resolve).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('con un guardado pendiente no reintenta resolve', async () => {
+      document.cookie = 'locale-pending=en; path=/';
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const resolve = later('es');
+      show(
+        <NextI18nProvider
+          {...props}
+          origin="fallback"
+          resolve={resolve}
+          save={down}
+          revalidate={false}
+        >
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('al volver a la pestaña consulta resolve como mucho una vez por minInterval', async () => {
+      const resolve = later('en');
+      show(
+        <NextI18nProvider
+          {...props}
+          origin="backend"
+          resolve={resolve}
+          revalidate={{ minInterval: 60_000 }}
+        >
+          <Probe />
+        </NextI18nProvider>
+      );
+      await comeBack();
+      expect(resolve).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await comeBack();
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(document.cookie).toContain('locale=en');
+      await comeBack();
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('con revalidate en false no consulta al volver a la pestaña', async () => {
+      const resolve = later('en');
+      show(
+        <NextI18nProvider {...props} origin="backend" resolve={resolve} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      await comeBack();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('al volver a la pestaña no consulta si hay un guardado pendiente', async () => {
+      document.cookie = 'locale-pending=es; path=/';
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const resolve = later('en');
+      show(
+        <NextI18nProvider
+          {...props}
+          origin="backend"
+          resolve={resolve}
+          save={down}
+          revalidate={{ minInterval: 1_000 }}
+        >
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await comeBack();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('con el idioma en la URL no consulta resolve', async () => {
+      const resolve = later('en');
+      show(
+        <NextI18nProvider
+          {...props}
+          routing
+          origin="local"
+          resolve={resolve}
+          revalidate={{ minInterval: 1_000 }}
+        >
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await comeBack();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('avisa a las demás pestañas al elegir un idioma', async () => {
+      show(
+        <NextI18nProvider {...props} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      const other = new FakeBroadcastChannel('haui-i18n:locale');
+      const received = vi.fn();
+      other.onmessage = event => received(event.data);
+      await act(async () => {
+        button().click();
+      });
+      expect(received).toHaveBeenCalledWith('en');
+    });
+
+    it('aplica el idioma que elige otra pestaña (cookie y refresh) sin avisar de vuelta', async () => {
+      show(
+        <NextI18nProvider {...props} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      const other = new FakeBroadcastChannel('haui-i18n:locale');
+      const echoed = vi.fn();
+      other.onmessage = event => echoed(event.data);
+      act(() => other.postMessage('en'));
+      expect(document.cookie).toContain('locale=en');
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(echoed).not.toHaveBeenCalled();
+    });
+
+    it('ignora un mensaje con un idioma que no existe o el que ya tiene', () => {
+      show(
+        <NextI18nProvider {...props} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      const other = new FakeBroadcastChannel('haui-i18n:locale');
+      act(() => other.postMessage('xx'));
+      act(() => other.postMessage('es'));
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('al cargar con un guardado pendiente lo reintenta y lo borra', async () => {
+      document.cookie = 'locale-pending=es; path=/';
+      const save = vi.fn(async () => undefined);
+      show(
+        <NextI18nProvider {...props} save={save} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(save).toHaveBeenCalledWith('es');
+      expect(document.cookie).not.toContain('locale-pending=es');
+    });
+
+    it('un guardado pendiente se reintenta al volver la red', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const save = vi
+        .fn<(locale: string) => Promise<void>>()
+        .mockRejectedValueOnce(new Error('caído'))
+        .mockResolvedValue(undefined);
+      show(
+        <NextI18nProvider {...props} save={save} revalidate={false}>
+          <Probe />
+        </NextI18nProvider>
+      );
+      await act(async () => {
+        button().click();
+      });
+      expect(button().textContent).toContain(':pending');
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(button().textContent).not.toContain(':pending');
+    });
   });
 });

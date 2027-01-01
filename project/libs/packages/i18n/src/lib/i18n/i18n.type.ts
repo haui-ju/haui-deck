@@ -106,6 +106,8 @@ export type Loaders = { readonly [L in Locale]: LocaleLoader };
 
 export type StorageKind = 'cookie' | 'localStorage' | 'sessionStorage';
 
+export type SameSite = 'lax' | 'strict' | 'none';
+
 type CookieStorage = {
   type: 'cookie';
   /**
@@ -120,6 +122,12 @@ type CookieStorage = {
    * @default 31_536_000_000 (un año)
    */
   maxAge?: number;
+  /**
+   * Atributo `SameSite` de la cookie: `'lax'`, `'strict'` o `'none'`. `'none'` escribe `SameSite=None; Secure` y hace falta para que el idioma se guarde dentro de un iframe de otro sitio (solo funciona en https y en `localhost`).
+   *
+   * @default 'lax'
+   */
+  sameSite?: SameSite;
 };
 
 type WebStorage = {
@@ -148,7 +156,7 @@ type PersistObject = {
    */
   storage?: StorageOption;
   /**
-   * Guarda el idioma en tu backend al cambiarlo con `setLocale`.
+   * Guarda el idioma en tu backend al cambiarlo con `setLocale`. Si falla, el idioma se aplica igual y queda pendiente de guardar (`useLocale().pending`, `retrySave()`).
    *
    * @default undefined (no guarda en el backend)
    */
@@ -176,7 +184,7 @@ export interface Config {
   /**
    * Lee el idioma del usuario en tu backend (la fuente de verdad); `undefined` o `null` si no hay sesión.
    *
-   * Recibe `{ signal }`, que se aborta al vencer `resolveTimeout`: pásalo a `fetch` para cancelar la petición. Sin parámetros también es válido. Un rechazo causado por el aborto no se informa a `onError` (el timeout ya se informó).
+   * Se consulta en cada carga, como máximo `resolveTimeout`, y manda sobre la caché de `persist` (su respuesta se escribe en ella). Recibe `{ signal }`: pásalo a `fetch` para cancelar la petición. En Next, en el servidor se aborta al vencer `resolveTimeout`; en el navegador la respuesta tardía se aplica y el `signal` solo se aborta a los 10 000 ms. Sin parámetros también es válido. Si no responde a tiempo o falla, el cliente reintenta a 1 s y a 3 s. También se consulta al volver a la pestaña (ver `revalidate`).
    *
    * @default undefined (se usa la caché de `persist`, el navegador y `defaultLocale`)
    */
@@ -184,11 +192,17 @@ export interface Config {
     signal: AbortSignal;
   }) => Promise<Locale | string | null | undefined> | Locale | string | null | undefined;
   /**
-   * Milisegundos máximos que se espera a `resolve` antes de pintar; retrasa el primer pintado.
+   * Milisegundos máximos que se espera a `resolve` antes de pintar; retrasa el primer pintado. Solo se espera cuando hay que consultar al backend (con un guardado pendiente no se consulta).
    *
-   * @default 1_500 (milisegundos)
+   * @default 500 (milisegundos)
    */
   resolveTimeout?: number;
+  /**
+   * Vuelve a consultar `resolve` al volver a la pestaña (`visibilitychange`), como mucho una vez cada `minInterval` ms, para sincronizar el idioma entre dispositivos; `false` lo desactiva. Respeta el guardado pendiente y la elección del usuario. Las pestañas del mismo navegador se avisan por `BroadcastChannel` al cambiar de idioma, sin importar esta opción.
+   *
+   * @default { minInterval: 60_000 } (milisegundos)
+   */
+  revalidate?: false | { minInterval?: number };
   /**
    * Milisegundos máximos que se espera la carga de un diccionario, tanto la del idioma inicial (al vencer se pinta `defaultLocale`) como la de `setLocale` (al vencer devuelve `false`). Entero entre 1 y 2_147_483_647. Solo React: en Next el diccionario se carga en el servidor.
    *
@@ -196,7 +210,7 @@ export interface Config {
    */
   loadTimeout?: number;
   /**
-   * Milisegundos máximos que se espera a `persist.save`; al vencer `setLocale` devuelve `false`, se avisa a `onError` y un `save` colgado no bloquea los siguientes. Entero entre 1 y 2_147_483_647. Solo React.
+   * Milisegundos máximos que se espera a `persist.save`; al vencer se avisa a `onError`, el idioma se aplica igual y queda pendiente de guardar; un `save` colgado no bloquea los siguientes. Entero entre 1 y 2_147_483_647. Solo React.
    *
    * @default 10_000 (milisegundos)
    */
@@ -241,5 +255,7 @@ export interface I18nInstance {
   subscribe: (listener: () => void) => () => void;
   setLocale: (locale: Locale) => Promise<boolean>;
   applyLocale: (locale: Locale) => Promise<boolean>;
+  isPending: () => boolean;
+  retrySave: () => Promise<boolean>;
   reportMissing?: (key: string) => void;
 }

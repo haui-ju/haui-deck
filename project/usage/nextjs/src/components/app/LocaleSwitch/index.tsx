@@ -5,19 +5,29 @@ import type { FC } from 'react';
 import { mapLocales } from '@i18n/locale.map';
 
 /**
- * Selector del idioma activo.
+ * Selector del idioma activo; si el guardado en el backend quedó pendiente muestra un botón para reintentarlo.
  */
 const LocaleSwitch: FC = () => {
-  const { locale, locales, setLocale } = useLocale();
+  const { locale, locales, setLocale, pending, retrySave } = useLocale();
 
   return (
-    <select value={locale} onChange={event => void setLocale(event.target.value as typeof locale)}>
-      {mapLocales(locales).map(item => (
-        <option key={item.locale} value={item.locale}>
-          {item.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        value={locale}
+        onChange={event => void setLocale(event.target.value as typeof locale)}
+      >
+        {mapLocales(locales).map(item => (
+          <option key={item.locale} value={item.locale}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      {pending && (
+        <button type="button" data-testid="pending" onClick={() => void retrySave()}>
+          ↻
+        </button>
+      )}
+    </>
   );
 };
 

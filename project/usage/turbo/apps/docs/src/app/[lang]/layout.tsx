@@ -3,7 +3,6 @@ import { I18nProvider } from "@haui-ju/i18n/next/client";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Nav from "@components/app/Nav";
-import SessionId from "@components/app/SessionId";
 import { i18nConfig } from "@i18n/config";
 
 interface Props {
@@ -23,7 +22,6 @@ const RootLayout = async ({ children }: Props) => {
     <html lang={i18n.locale} dir={i18n.dir}>
       <body>
         <I18nProvider {...i18n}>
-          <SessionId />
           <Nav />
           {children}
         </I18nProvider>

@@ -2,13 +2,14 @@ import { cookies } from "next/headers";
 
 const BACKEND = "http://localhost:5197";
 
+const SIMULATED_USER = "usr_1";
+
 /**
- * Llama al backend de pruebas (`usage/nestjs`) desde el servidor con la sesión de la cookie `sid`.
- * Sin `sid` devuelve `undefined`: no hay sesión que consultar.
+ * Llama al backend de pruebas (`usage/nestjs`) desde el servidor como el usuario simulado: la sesión es la de la cookie `sid` y, si no existe, `usr_1` (la misma sesión en dos navegadores son dos dispositivos del mismo usuario).
  *
  * @param path - `string`. La ruta del backend (`/v1/me`).
  * @param init - `RequestInit`. Opciones de `fetch` (método, cuerpo, `signal`).
- * @returns `Promise<Response | undefined>`. La respuesta sin interpretar.
+ * @returns `Promise<Response>`. La respuesta sin interpretar.
  *
  * @example
  * const response = await meFetch('/v1/me', { signal });
@@ -16,9 +17,8 @@ const BACKEND = "http://localhost:5197";
 export const meFetch = async (
   path: string,
   init: RequestInit = {},
-): Promise<Response | undefined> => {
-  const sid = (await cookies()).get("sid")?.value;
-  if (!sid) return undefined;
+): Promise<Response> => {
+  const sid = (await cookies()).get("sid")?.value ?? SIMULATED_USER;
   return fetch(`${BACKEND}${path}`, {
     ...init,
     cache: "no-store",
