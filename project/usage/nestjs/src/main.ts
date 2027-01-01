@@ -4,14 +4,18 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import { Module } from '@nestjs/common';
+import { MeController } from './me/me.controller';
+import { SessionsService } from './me/sessions.service';
 import { ProductsController } from './products/products.controller';
 
-@Module({ controllers: [ProductsController] })
+const APP_PORTS = [5194, 5195, 5196, 5198, 5199];
+
+@Module({ controllers: [ProductsController, MeController], providers: [SessionsService] })
 class AppModule {}
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  app.enableCors();
+  app.enableCors({ origin: APP_PORTS.map((port) => `http://localhost:${port}`), allowedHeaders: ['content-type', 'x-session'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   const config = new DocumentBuilder().setTitle('Catálogo').setDescription('API de pruebas de haui-deck').setVersion('1.0').build();
   const document = SwaggerModule.createDocument(app, config);

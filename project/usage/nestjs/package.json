@@ -5,7 +5,8 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
-    "dev": "nest start --watch"
+    "dev": "nest start --watch",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.7.6",

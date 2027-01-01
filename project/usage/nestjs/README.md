@@ -23,3 +23,26 @@ Lo consume `project/usage/react` con el servicio `catalogo` (`src/core/catalogo/
 ```
 
 Los datos viven en memoria: se reinician con el servidor. Las pruebas están en `project/usage/e2e/tests/catalogo.spec.ts`.
+
+## Backend de i18n (`/v1/me`)
+
+Lo usan las apps de `project/usage` para probar `resolve` y `save` del idioma. El estado vive en memoria por sesión: la cabecera `x-session` la identifica (sin ella, `anon`). No hay autenticación: es un backend de pruebas.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /v1/me` | `{ name, locale }`; `locale` es `null` hasta que se guarda uno. Depende del escenario |
+| `PATCH /v1/me/locale` | `{ locale }` → guarda y devuelve `{ locale }`; 400 si no es `es`, `en`, `it`, `ja` o `pt` |
+| `POST /v1/control` | `{ scenario, ms? }` fija el escenario de `GET /v1/me` de la sesión |
+| `GET /v1/control` | Escenario, `ms`, idioma y conteo de llamadas (`calls.me`, `calls.locale`) de la sesión |
+| `GET /v1/slow?ms=` | Responde tras `ms` (10000 por defecto); deja de esperar si el cliente corta |
+| `GET /v1/fail?status=` | Responde con ese estado 400-599 (500 por defecto) |
+
+| Escenario | `GET /v1/me` |
+| --- | --- |
+| `ok` | Devuelve el idioma guardado |
+| `slow` | Espera `ms` (10000 por defecto) y responde; se corta si el cliente aborta |
+| `fail` | 500 |
+| `bad-locale` | `locale: 'xx'` |
+| `region` | `locale: 'pt-BR'` |
+
+CORS permite `http://localhost:5194`, `5195`, `5196`, `5198` y `5199` con la cabecera `x-session`. Humo: `pnpm build && pnpm smoke` (levanta `dist/main.js`, usa `PORT` si se define) verifica cada endpoint y escenario, el 400 y el corte de `slow`.
