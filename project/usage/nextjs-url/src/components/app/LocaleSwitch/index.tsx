@@ -1,9 +1,10 @@
 'use client';
 
+import type { Locale } from '@haui-ju/i18n';
 import { useLocale, useT } from '@haui-ju/i18n/react';
 import { useId } from 'react';
 import type { FC } from 'react';
-import { mapLocales } from '@i18n/locale.map';
+import { LOCALE_MAP } from '@i18n/locale.map';
 
 /**
  * Selector accesible del idioma activo (con `<label>` y `lang`/`dir` en cada opción): cambiarlo navega a la misma ruta con el idioma nuevo; si el guardado en el backend quedó pendiente muestra un botón para reintentarlo.
@@ -19,11 +20,11 @@ const LocaleSwitch: FC = () => {
       <select
         id={id}
         value={locale}
-        onChange={event => void setLocale(event.target.value as typeof locale)}
+        onChange={event => void setLocale(event.target.value as Locale)}
       >
-        {mapLocales(locales).map(item => (
-          <option key={item.locale} value={item.locale} lang={item.lang} dir={item.dir}>
-            {item.label}
+        {locales.map(code => (
+          <option key={code} value={code} lang={LOCALE_MAP[code].lang} dir={LOCALE_MAP[code].dir}>
+            {LOCALE_MAP[code].label}
           </option>
         ))}
       </select>
