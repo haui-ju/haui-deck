@@ -462,7 +462,9 @@ describe('broadcast entre pestañas', () => {
     other.record('app:idioma');
     await i18n.setLocale('en');
     expect(mine.namespaces).toEqual(['i18n']);
-    expect(net.sent).toEqual([{ channel: localeChannel('app:idioma'), data: 'en' }]);
+    expect(net.sent).toEqual([
+      { channel: localeChannel('app:idioma'), data: { locale: 'en', version: expect.any(Object) } },
+    ]);
     expect(other.received).toEqual(['en']);
     expect(net.sent[0].channel.split(':')).toHaveLength(2);
   });
@@ -523,7 +525,9 @@ describe('broadcast entre pestañas', () => {
     net.tab().post('it');
     await vi.advanceTimersByTimeAsync(0);
     expect(i18n.getLocale()).toBe('en');
-    expect(net.sent).toEqual([{ channel: localeChannel(), data: 'it' }]);
+    expect(net.sent).toEqual([
+      { channel: localeChannel(), data: { locale: 'it', version: expect.any(Object) } },
+    ]);
     expect(mine.open()).toBe(0);
   });
 

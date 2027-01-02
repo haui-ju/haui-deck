@@ -227,7 +227,7 @@ export interface Config {
    */
   revalidate?: false | { minInterval?: number };
   /**
-   * Sincroniza las pestañas del mismo navegador: pásale la clase `Broadcast` de `@haui-ju/web/broadcast-channel`. Las demás pestañas se enteran cuando cambia el idioma o termina un guardado pendiente, y una pestaña nueva les pregunta el idioma actual (`ask`) y aplica una respuesta válida, salvo que el backend haya respondido, el usuario haya elegido o haya un guardado pendiente. Usa el namespace `i18n` y un canal por nombre de cookie (`locale-<nombre>`). Sin ella cada pestaña va por su cuenta. No se usa con el idioma en la URL (modo `routing` de Next).
+   * Sincroniza las pestañas del mismo navegador: pásale la clase `Broadcast` de `@haui-ju/web/broadcast-channel`. Las demás pestañas se enteran cuando cambia el idioma o termina un guardado pendiente, y una pestaña nueva les pregunta el idioma actual (`ask`) y aplica una respuesta válida, salvo que el backend haya respondido, el usuario haya elegido o haya un guardado pendiente. Los mensajes llevan una versión (`{ locale, version }`) y gana la elección de mayor versión, no la última en llegar. Usa el namespace `i18n` y un canal por nombre de cookie (`locale-<nombre>`). Sin ella cada pestaña va por su cuenta. No se usa con el idioma en la URL (modo `routing` de Next).
    *
    * @default undefined (sin sincronía entre pestañas)
    */

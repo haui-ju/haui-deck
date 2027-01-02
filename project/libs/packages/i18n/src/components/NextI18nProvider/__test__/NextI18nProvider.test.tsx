@@ -500,7 +500,9 @@ describe('NextI18nProvider: broadcast', () => {
       button().click();
     });
     other.post('en');
-    expect(net.sent).toEqual([{ channel: 'i18n:locale-locale', data: 'en' }]);
+    expect(net.sent).toEqual([
+      { channel: 'i18n:locale-locale', data: { locale: 'en', version: expect.any(Object) } },
+    ]);
     expect(other.open()).toBe(0);
   });
 });

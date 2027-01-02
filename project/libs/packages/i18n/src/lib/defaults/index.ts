@@ -62,3 +62,13 @@ export const PENDING_SUFFIX = '-pending';
  * Valor de `SameSite` de la cookie de idioma cuando no se indica `sameSite`.
  */
 export const DEFAULT_SAME_SITE = 'lax';
+
+/**
+ * Milisegundos que puede adelantarse el reloj de la versión de un mensaje de idioma respecto al de esta pestaña; una versión más adelantada se rechaza.
+ */
+export const MAX_CLOCK_SKEW = 60_000;
+
+/**
+ * Milisegundos tras los que el idioma que Next espera pintar (`wanted`) se da por perdido si la página no lo muestra; a partir de entonces vuelven a valer los mensajes, las respuestas de `resolve` y la cookie.
+ */
+export const WANTED_TTL = 10_000;

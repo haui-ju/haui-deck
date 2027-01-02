@@ -4,6 +4,29 @@ type Listener = (data: unknown) => void;
 
 type Responder = () => unknown;
 
+let sequence = 0;
+
+/**
+ * Versión de mentira de otra pestaña: mayor que todo lo que las pestañas de prueba hayan elegido hasta ahora (y mayor que la anterior de esta función).
+ */
+export const nextVersion = (tab = 'fake') => {
+  sequence += 1;
+  const wall = Math.floor(globalThis.performance.timeOrigin + globalThis.performance.now());
+  return { wall: wall + sequence, counter: 0, tab };
+};
+
+const wrap = (data: unknown): unknown => {
+  if (typeof data !== 'string') return data;
+  return { locale: data, version: nextVersion() };
+};
+
+const unwrap = (data: unknown): unknown => {
+  if (typeof data !== 'object' || data === null) return data;
+  const { locale } = data as { locale?: unknown };
+  if (typeof locale === 'string') return locale;
+  return data;
+};
+
 /**
  * Canal completo (`<namespace>:<canal>`) por el que i18n sincroniza las pestañas de la cookie `name`.
  */
@@ -83,9 +106,16 @@ export class FakeTab implements BroadcastLike {
   }
 
   /**
-   * Publica un idioma como lo haría otra pestaña.
+   * Publica un idioma como lo haría otra pestaña; un texto se envía como `{ locale, version }` con una versión nueva y cualquier otro valor tal cual.
    */
   post(data: unknown, name = 'locale'): void {
+    this.deliver(localeChannel(name), wrap(data));
+  }
+
+  /**
+   * Publica exactamente lo que se le pasa, sin versión añadida.
+   */
+  postRaw(data: unknown, name = 'locale'): void {
     this.deliver(localeChannel(name), data);
   }
 
@@ -95,20 +125,38 @@ export class FakeTab implements BroadcastLike {
   record(name = 'locale'): void {
     const set = this.listeners.get(localeChannel(name)) ?? new Set<Listener>();
     this.listeners.set(localeChannel(name), set);
-    set.add(data => this.received.push(data));
+    set.add(data => this.received.push(unwrap(data)));
   }
 
   /**
-   * Responde a las preguntas por el canal de `name` con lo que devuelva `responder`.
+   * Responde a las preguntas por el canal de `name`; si `responder` devuelve un texto se responde `{ locale, version }` con una versión nueva.
    */
   answering(responder: Responder, name = 'locale'): void {
+    this.responders.set(localeChannel(name), () => {
+      const answer = responder();
+      if (answer instanceof Promise) return answer.then(wrap);
+      return wrap(answer);
+    });
+  }
+
+  /**
+   * Responde a las preguntas por el canal de `name` con exactamente lo que devuelva `responder`.
+   */
+  answeringRaw(responder: Responder, name = 'locale'): void {
     this.responders.set(localeChannel(name), responder);
   }
 
   /**
-   * Pregunta el idioma a las demás pestañas como lo haría una pestaña nueva.
+   * Pregunta el idioma a las demás pestañas como lo haría una pestaña nueva; devuelve solo el idioma de una respuesta `{ locale, version }`.
    */
-  ask(name = 'locale'): Promise<unknown> {
+  async ask(name = 'locale'): Promise<unknown> {
+    return unwrap(await this.query(localeChannel(name)));
+  }
+
+  /**
+   * Pregunta y devuelve la respuesta tal cual llegó.
+   */
+  askRaw(name = 'locale'): Promise<unknown> {
     return this.query(localeChannel(name));
   }
 
