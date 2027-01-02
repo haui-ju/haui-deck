@@ -125,12 +125,13 @@ Broadcast.in('tienda').send('cart', { items: 3 });
 import { Broadcast } from '@haui-ju/web/broadcast-channel';
 
 Broadcast.config({
-  timeouts: { ask: 300, countTabs: 100 },
+  timeouts: { ask: 300, countTabs: 100, waitFor: 30_000 },
   onListenError: (error, channel) => console.error(error, channel),
 });
 ```
 
-- **`timeouts`** cambia el valor por defecto de `ask` y `countTabs` para toda la app; cada llamada puede pasar su propio `timeout`. El archivo generado trae los valores por defecto escritos.
+- **`timeouts`** (en milisegundos, como todo el estándar: `30_000` son 30 s) es el tiempo de espera global de `ask`, `countTabs` y `waitFor`. Cada llamada puede pasar su propio `timeout`, que tiene prioridad. Orden: **la llamada → `config` → el valor por defecto de la librería** (300, 100 y 30 000 ms). El archivo generado trae los valores por defecto escritos.
+- **Sin reintentos.** `BroadcastChannel` no usa red: un `ask` sin respuesta significa que no hay otra pestaña o que ninguna respondió a tiempo, no un error pasajero. Para esperar más se sube el `timeout`.
 - **`onListenError`** recibe lo que falla al escuchar: un mensaje que el navegador no pudo leer (`messageerror`), un mensaje ajeno sin nuestro sobre, o una función de `listen` que lanzó (las demás siguen recibiendo el mensaje). Sin `config`, esos errores van a `console.error`.
 
 Se carga una vez, antes de cualquier `listen` o `send`, en un archivo que solo corre en el navegador:
@@ -193,7 +194,16 @@ const login = await Broadcast.waitFor('session', data => data.type === 'login', 
 if (login) router.push(login.redirectUrl);
 ```
 
-`waitFor` devuelve el primer mensaje que cumpla la condición, o `undefined` al vencer el `timeout` o al cancelarse con `signal`. **Es obligatorio pasar `timeout` o `signal`** (sin ninguno no compila): una espera sin fin quedaría colgada para siempre si el mensaje nunca llega. La pestaña de login solo hace `Broadcast.send('session', { type: 'login', redirectUrl })`.
+`waitFor` escucha hasta que pase lo primero de tres cosas, y entonces deja de escuchar solo: llega un mensaje que cumple la condición (lo devuelve), vence el `timeout` (devuelve `undefined`; 30 000 ms por defecto, o el del `config` o la llamada) o se cancela con `signal` (devuelve `undefined`). Lo que llegue después no lo recibe: para seguir esperando se llama otra vez, y para escuchar siempre está `listen`. Nunca queda una espera colgada.
+
+| | `listen` | `ask` | `waitFor` |
+| --- | --- | --- | --- |
+| Qué hace | escucha todos los mensajes | pregunta y espera la respuesta de un `answer` | espera un mensaje que cumpla una condición |
+| Cuántas veces | hasta `stop()` | una | una |
+| Tiempo de espera | no tiene | 300 ms | 30 000 ms |
+| Caso típico | reaccionar siempre al logout | el carrito actual al abrir una pestaña | esperar el login de otra pestaña |
+
+ La pestaña de login solo hace `Broadcast.send('session', { type: 'login', redirectUrl })`.
 
 ### Cuántas pestañas hay
 
@@ -480,7 +490,9 @@ Las pruebas de la propia librería aíslan cada caso con un namespace único.
 | Carpetas de la librería | Jerarquía por ámbito (sección 2), no una carpeta por pieza; `broadcast-channel/index.ts` es la clase y `react/index.ts` el hook | Decidido |
 | Alias y capas de las carpetas nuevas | `@web/*` (paquetes y `lib`) y `@providers/*` (paquetes, `i18n` y `web`); se agregan a `architecture.md` | Decidido |
 | Dónde vive un `sharedState` del proyecto | En `store/` de su ámbito, con su nombre (`store/cartState.ts`), no como hook; se agrega a `state-and-data.md` | Decidido |
-| `config` | `timeouts` (`ask` 300 ms, `countTabs` 100 ms) y `onListenError`; sin `dev` ni `namespace` | Decidido |
+| `config` | `timeouts` (`ask` 300 ms, `countTabs` 100 ms, `waitFor` 30 000 ms) y `onListenError`; sin `dev` ni `namespace` | Decidido |
+| Prioridad de timeouts | La llamada → `config` → valor por defecto de la librería; todo en milisegundos | Decidido |
+| Reintentos | No hay: sin red no hay errores pasajeros | Decidido |
 | Carga de `config.ts` | `src/main.tsx` (Vite) o `src/instrumentation-client.ts` (Next) | Decidido |
 | `sharedState` | En la primera versión; uno por canal; `set` con valor o función; pregunta al primer uso, en `pageshow` y en `resume` | Decidido |
 | `useSharedState` | Solo lee; `useSyncExternalStore` con `initial` al hidratar | Decidido |
@@ -489,5 +501,5 @@ Las pruebas de la propia librería aíslan cada caso con un namespace único.
 | Mensajes ajenos | Se descartan y se avisa a `onListenError` | Decidido |
 | Navegadores | Solo modernos; sin alternativa para los viejos | Decidido |
 | i18n | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider.tsx` | Decidido |
-| `timeout` de `waitFor` | Obligatorio pasar `timeout` o `signal`; sin valor por defecto | Decidido |
+| `timeout` de `waitFor` | Global en `config` (30 000 ms) y opcional en la llamada; deja de escuchar al cumplirse, vencer o cancelarse | Decidido |
 | Próximas subrutas (`web-locks`, `web-storage`) | Fuera de este change | Pendiente |
