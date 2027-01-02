@@ -46,14 +46,17 @@ test.describe("i18n en React", () => {
     context,
   }) => {
     await context.addCookies([{ name: "locale", value: "ja", url: "http://localhost:5199" }]);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await page.route(/\/i18n\/bundles\/ja\.bundle/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 8_000));
+      await gate;
       await route.continue();
     });
-    const started = Date.now();
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible({ timeout: 15_000 });
-    expect(Date.now() - started).toBeLessThan(9_000);
+    release();
     await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
   });

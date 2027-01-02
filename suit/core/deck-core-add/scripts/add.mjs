@@ -124,7 +124,61 @@ function readPackage(catalogDir, name, manifest) {
   if (pkg.name !== manifest.package) throw new Error(`catalog/${name}.json inválido: packages/${name}/package.json se llama ${pkg.name} y el manifiesto dice ${manifest.package}`);
   const optional = pkg.peerDependenciesMeta ?? {};
   const peers = Object.fromEntries(Object.entries(pkg.peerDependencies ?? {}).filter(([dep]) => !optional[dep]?.optional));
-  return { ...manifest, name, version: pkg.version, registry: pkg.publishConfig?.registry, peers, files: [], dependencies: {}, devDependencies: {} };
+  return { ...manifest, name, version: pkg.version, registry: pkg.publishConfig?.registry, peers, peerRanges: pkg.peerDependencies ?? {}, files: [], dependencies: {}, devDependencies: {} };
+}
+
+const versionParts = (text) => {
+  const found = /(\d+)(?:\.(\d+|x|\*))?(?:\.(\d+|x|\*))?/.exec(text);
+  if (!found) return null;
+  return [Number(found[1]), /^\d+$/.test(found[2] ?? "") ? Number(found[2]) : null, /^\d+$/.test(found[3] ?? "") ? Number(found[3]) : null];
+};
+
+const compareVersions = (a, b) => {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+};
+
+function comparatorHolds(version, comparator) {
+  const [, operator, text] = /^(\^|~|>=|<=|>|<|=)?\s*(.*)$/.exec(comparator);
+  const parts = versionParts(text);
+  if (!parts) return true;
+  const low = [parts[0], parts[1] ?? 0, parts[2] ?? 0];
+  const order = compareVersions(version, low);
+  if (operator === ">=") return order >= 0;
+  if (operator === ">") return order > 0;
+  if (operator === "<=") return compareVersions(version, [parts[0], parts[1] ?? Infinity, parts[2] ?? Infinity]) <= 0;
+  if (operator === "<") return order < 0;
+  if (operator === "^") return order >= 0 && version[0] === parts[0] && (parts[0] > 0 || version[1] === low[1]);
+  if (operator === "~") return order >= 0 && version[0] === parts[0] && version[1] === low[1];
+  if (parts[1] === null) return version[0] === parts[0];
+  if (parts[2] === null) return version[0] === parts[0] && version[1] === parts[1];
+  return order === 0;
+}
+
+/** Si `version` (x.y.z) cumple `range` (exacto, ^, ~, >=, <, 19.x, `a || b`, comparadores separados por espacio). Un rango que no entiende lo da por cumplido. */
+export function satisfies(version, range) {
+  const parts = versionParts(version);
+  if (!parts) return true;
+  const full = [parts[0], parts[1] ?? 0, parts[2] ?? 0];
+  return range.split("||").some((set) => {
+    const text = set.trim().replace(/(>=|<=|>|<|=|\^|~)\s+/g, "$1");
+    if (text === "" || text === "*") return true;
+    return text.split(/\s+/).every((comparator) => comparatorHolds(full, comparator));
+  });
+}
+
+/** Peers del paquete (también los opcionales) que el proyecto ya declara y no cumplen su rango; toma la versión instalada y, si no, la declarada. */
+export function peersOutOfRange(appRoot, ranges, declared) {
+  const out = [];
+  for (const [name, required] of Object.entries(ranges ?? {})) {
+    if (!(name in declared)) continue;
+    const installed = readJson(path.join(appRoot, "node_modules", name, "package.json")).version;
+    const found = installed ?? declared[name];
+    if (!satisfies(found, required)) out.push({ name, required, found });
+  }
+  return out;
 }
 
 /**
@@ -264,6 +318,8 @@ export function planLib(root, config, catalogDir, name, seen = new Set(), app = 
     own.registry = manifest.registry;
     own.dependencies = declared[manifest.package] === manifest.version ? {} : { [manifest.package]: manifest.version };
     own.npmrc = npmrcPlan(root, manifest);
+    own.peersOutOfRange = peersOutOfRange(appRoot, manifest.peerRanges, declared);
+    for (const peer of own.peersOutOfRange) own.notes = [...own.notes, `${peer.name} ${peer.found} del proyecto no cumple el rango ${peer.required} que declara ${manifest.package}: actualízalo o ajusta el paquete antes de seguir`];
     if (!own.npmrc.tokenSet) own.notes = [...own.notes, `Falta ${TOKEN_ENV} en el entorno o un _authToken en tu .npmrc (token con permiso read:packages): sin él la instalación falla`];
   }
   return [...required, own];
@@ -335,6 +391,7 @@ function main(argv) {
     throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …]");
   }
   const app = command === "list" ? { name: null, dir: ".", root } : resolveApp(root, { app: flags.app });
+  if (command !== "list") appSrc(app.root);
   const config = () => (app.name ? appPaths(root, app) : requireApprovedPaths(root));
   const catalog = fetchCatalog(source, ref);
   try {

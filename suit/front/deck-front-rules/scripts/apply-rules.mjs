@@ -63,6 +63,7 @@ export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {})
   if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
     throw new Error(`project root no existe: ${absRoot}`);
   }
+  if (!readConfig(absRoot).workspace) appSrc(absRoot);
   const sources = fs
     .readdirSync(sourceDir)
     .filter((f) => f.endsWith(".md"))

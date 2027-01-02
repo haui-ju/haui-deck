@@ -10,6 +10,7 @@
  * No crea DESIGN.md ni PRODUCT.md.
  * paths se detecta del proyecto y queda con approved: false hasta que el usuario lo apruebe; los valores que ya existan se conservan.
  * Con turbo.json en la raíz (Turborepo) no hay paths: se escriben workspace (apps detectadas) y packages (core), también sin aprobar.
+ * El código siempre va en src/: si la app (o una app del Turborepo) tiene app/ o pages/ sin src/, se avisa (`srcWarning`) y `approve` se niega.
  * docs.endpoints reemplaza a paths.endpointDocs; el valor antiguo se migra sin perder los comentarios.
  * Las claves que agreguen otras suits (p. ej. libs, catalog) se conservan.
  * No crea index/components/tokens.
@@ -25,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
-import { CONFIG_FILE, PATH_KEYS, configPath as configFile, parseYaml, stringifyYaml, resolveRoot } from "./haui-config.mjs";
+import { CONFIG_FILE, PATH_KEYS, SrcRequiredError, appSrc, configPath as configFile, parseYaml, stringifyYaml, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -227,6 +228,7 @@ export function ensureHauiDeck(root, { write = true } = {}) {
     backup: null,
     legacyJson: fs.existsSync(path.join(dir, "config.json")),
     workspace: detectWorkspace(absRoot),
+    srcWarning: srcProblem(absRoot, config),
   };
 
   if (!write) {
@@ -252,6 +254,22 @@ export function ensureHauiDeck(root, { write = true } = {}) {
   return result;
 }
 
+/** Mensaje de `SrcRequiredError` si la app (o alguna app del Turborepo) tiene su código fuera de `src/`; `null` si todo está en orden. */
+export function srcProblem(root, config) {
+  const dirs = [];
+  if (config.workspace) dirs.push(...Object.values(config.workspace.apps ?? {}).map((dir) => path.resolve(root, dir)));
+  else dirs.push(root);
+  for (const dir of dirs) {
+    try {
+      appSrc(dir);
+    } catch (error) {
+      if (error instanceof SrcRequiredError) return error.message;
+      throw error;
+    }
+  }
+  return null;
+}
+
 function isYaml(text) {
   try {
     parseYaml(text);
@@ -271,6 +289,8 @@ export function approvePaths(root) {
   const file = configFile(absRoot);
   if (!fs.existsSync(file)) throw new Error(`falta ${CONFIG_FILE}: ejecuta /deck-core-init primero`);
   const previous = readPrevious(file);
+  const problem = srcProblem(absRoot, previous);
+  if (problem) throw new Error(`no se aprueban las rutas: ${problem}`);
   const section = approvalBlock(previous);
   const paths = previous[section];
   const keys = section === "packages" ? Object.keys(DEFAULT_PACKAGES) : PATH_KEYS;
@@ -394,6 +414,7 @@ function main(argv) {
         workspace: result.workspace,
         configPath: result.configPath,
         backup: result.backup,
+        srcWarning: result.srcWarning,
         legacyJson: result.legacyJson,
       },
       null,

@@ -362,6 +362,27 @@ test("paths escritas a mano absolutas o con .. se rechazan al leerlas", () => {
   }
 });
 
+test("una app con app/ en su raíz y sin src/ avisa con srcWarning y approve se niega", () => {
+  const root = tmpProject({});
+  mkdir(root, "app");
+  const result = ensureHauiDeck(root);
+  assert.match(result.srcWarning, /no tiene src\/ y el código siempre va en src\//);
+  assert.throws(() => approvePaths(root), /no se aprueban las rutas: .*no tiene src\//);
+  assert.equal(readCfg(root).paths.approved, false);
+  mkdir(root, "src");
+  assert.equal(ensureHauiDeck(root).srcWarning, null);
+  assert.equal(approvePaths(root).status, "approved");
+});
+
+test("en un Turborepo approve se niega si una app no tiene src/", () => {
+  const root = tmpProject({ "turbo.json": "{}" });
+  mkdir(root, "apps/web/app", "apps/docs/src");
+  fs.writeFileSync(path.join(root, "apps/web/package.json"), JSON.stringify({ dependencies: { next: "16.5.3" } }));
+  fs.writeFileSync(path.join(root, "apps/docs/package.json"), JSON.stringify({ dependencies: { next: "16.5.3" } }));
+  assert.match(ensureHauiDeck(root).srcWarning, /apps\/web/);
+  assert.throws(() => approvePaths(root), /no se aprueban las rutas/);
+});
+
 if (process.exitCode) {
   console.error("\nFAIL");
   process.exit(1);

@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
 import type { APIRequestContext, BrowserContext, Page, Route } from "@playwright/test";
 
 export const BACKEND = "http://localhost:5197";
+
+/** Espera a que React hidrate la página (el selector de idioma ya tiene sus props de React): una pestaña que aún no hidrata se pierde el aviso de otra pestaña. */
+export const hydrated = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => Object.keys(document.querySelector("nav select") ?? {}).some((key) => key.startsWith("__reactProps"))), { timeout: 20_000 })
+    .toBe(true);
 
 export interface Control {
   session: string;

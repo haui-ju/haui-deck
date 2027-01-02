@@ -11,7 +11,7 @@ const LOCALE_MAP: Record<Locale, LocaleInfo> = {
   es: { label: 'Español', lang: 'es', dir: directionOf('es') },
   en: { label: 'English', lang: 'en', dir: directionOf('en') },
   it: { label: 'Italiano', lang: 'it', dir: directionOf('it') },
-  ja: { label: 'Japonés', lang: 'ja', dir: directionOf('ja') },
+  ja: { label: '日本語', lang: 'ja', dir: directionOf('ja') },
 };
 
 export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });

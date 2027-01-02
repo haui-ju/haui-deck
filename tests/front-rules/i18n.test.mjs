@@ -134,7 +134,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
   assert.match(resolveAction, /^export async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
   assert.ok(!resolveAction.includes("use server"));
   const saveAction = read(root, "src/i18n/actions/saveLocale.ts");
-  assert.match(saveAction, /^export async function saveLocale\(locale: string\): Promise<void> \{\n {2}\/\/ TODO: /);
+  assert.match(saveAction, /^export async function saveLocale\(_locale: string\): Promise<void> \{\n {2}\/\/ TODO: /);
   assert.ok(!saveAction.includes("use server"));
   assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español', lang: 'es', dir: directionOf\('es'\) \},\n {2}en: \{ label: 'English', lang: 'en', dir: directionOf\('en'\) \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
@@ -846,7 +846,9 @@ test("init sobre una app con config.ts informa conflicts por modo o idiomas dist
   const root = project(null);
   pkg(root, NEXT);
   assert.equal(json(runInit(root, "--routing", "cookie")).conflicts.length, 0);
-  const mode = json(runInit(root, "--routing", "url"));
+  const conflicted = runInit(root, "--routing", "url");
+  assert.equal(conflicted.status, 1);
+  const mode = json(conflicted);
   assert.match(mode.conflicts[0], /^routing: config\.ts está en modo cookie y pediste url/);
   assert.ok(!fs.existsSync(path.join(root, "proxy.ts")) && !fs.existsSync(path.join(root, "src/proxy.ts")));
   assert.equal(mode.files["src/proxy.ts"] ?? mode.files["proxy.ts"], "skipped");
@@ -932,4 +934,128 @@ test("una categoría no puede introducir un valor que el original no tiene", () 
   const bad = applyJson(root, { [SCOPE]: { ru: { ...RU, files: { ...RU.files, few: "{count} файла" } } } });
   assert.equal(bad.status, 1);
   assert.match(json(bad).errors.join("\n"), /files\.few: solo puede usar los valores/);
+});
+
+test("check con ok: false sale con código 1 y con ok: true con 0", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  const failing = run(root, "check");
+  assert.equal(json(failing).ok, false);
+  assert.equal(failing.status, 1);
+  assert.equal(applyJson(root, { [SCOPE]: { en: EN } }).status, 0);
+  const passing = run(root, "check");
+  assert.equal(json(passing).ok, true);
+  assert.equal(passing.status, 0);
+});
+
+const MAP = "src/i18n/locale.map.ts";
+
+function mappedProject() {
+  const root = project(null);
+  pkg(root, VITE);
+  assert.equal(runInit(root, "--locales", "es,en").status, 0);
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  assert.equal(applyJson(root, { [SCOPE]: { en: EN } }).status, 0);
+  return root;
+}
+
+test("locale.map.ts: un idioma nuevo en config.ts lo desfasa, check falla y sync lo agrega con su nombre nativo", () => {
+  const root = mappedProject();
+  assert.equal(json(run(root, "check")).localeMap, "ok");
+  const edited = read(root, MAP).replace("label: 'English'", "label: 'English (US)'");
+  write(root, MAP, edited);
+  setConfig(root, { locales: ["es", "en", "ja", "pt-BR"], main: "es" });
+  const stale = run(root, "check");
+  assert.equal(stale.status, 1);
+  assert.equal(json(stale).localeMap, "stale");
+  const tidy = json(run(root, "tidy"));
+  assert.ok(tidy.written.includes(MAP));
+  const map = read(root, MAP);
+  assert.match(map, /label: 'English \(US\)'/);
+  assert.match(map, /ja: \{ label: '日本語', lang: 'ja', dir: directionOf\('ja'\) \},/);
+  assert.match(map, /'pt-BR': \{ label: 'Português \(Brasil\)', lang: 'pt-BR', dir: directionOf\('pt-BR'\) \},/);
+  assert.ok(!map.includes("Japonés"));
+  assert.equal(json(run(root, "status")).localeMap, "ok");
+});
+
+test("locale.map.ts: un idioma quitado de config.ts se quita del mapa y generate lo deja al día", () => {
+  const root = mappedProject();
+  setConfig(root, { locales: ["es"], main: "es" });
+  assert.equal(json(run(root, "check")).localeMap, "stale");
+  assert.ok(json(run(root, "generate")).written.includes(MAP));
+  const map = read(root, MAP);
+  assert.ok(!map.includes("en:"));
+  assert.match(map, /es: \{ label: 'Español'/);
+  assert.equal(json(run(root, "check")).localeMap, "ok");
+});
+
+test("locale.map.ts: apply también lo sincroniza y una entrada en varias líneas se conserva", () => {
+  const root = mappedProject();
+  const multi = read(root, MAP).replace("  en: { label: 'English', lang: 'en', dir: directionOf('en') },", "  en: {\n    label: 'English',\n    lang: 'en',\n    dir: directionOf('en'),\n  },");
+  write(root, MAP, multi);
+  setConfig(root, { locales: ["es", "en", "ja"], main: "es" });
+  const result = applyJson(root, { [SCOPE]: { ja: EN } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const map = read(root, MAP);
+  assert.match(map, /en: \{\n {4}label: 'English',\n {4}lang: 'en',\n {4}dir: directionOf\('en'\),\n {2}\},/);
+  assert.match(map, /ja: \{ label: '日本語'/);
+  assert.equal(json(run(root, "check")).localeMap, "ok");
+});
+
+test("init con etiquetas nativas: ja sale como 日本語 y ar como العربية", () => {
+  const root = project(null);
+  pkg(root, VITE);
+  assert.equal(runInit(root, "--locales", "es,ja,ar").status, 0);
+  const map = read(root, MAP);
+  assert.match(map, /label: '日本語'/);
+  assert.match(map, /label: 'العربية'/);
+});
+
+const nextConfig = (root, body = "cacheComponents: true") => write(root, "next.config.ts", `import type { NextConfig } from 'next';\n\nconst config: NextConfig = {\n  ${body},\n};\n\nexport default config;\n`);
+
+test("init --routing cookie con cacheComponents: true devuelve el conflicto con las dos salidas y no escribe nada", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  nextConfig(root);
+  const result = runInit(root, "--routing", "cookie");
+  assert.equal(result.status, 1);
+  const out = json(result);
+  assert.match(out.conflicts.join("\n"), /^cacheComponents: next\.config\.ts tiene cacheComponents: true/);
+  assert.match(out.next.join("\n"), /Salida 1: .*cacheComponents: false/);
+  assert.match(out.next.join("\n"), /Salida 2: usar --routing url/);
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n")));
+  assert.match(read(root, "next.config.ts"), /cacheComponents: true/);
+});
+
+test("init --routing url con cacheComponents: true funciona y no toca next.config.ts", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  nextConfig(root);
+  const result = runInit(root, "--routing", "url");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(json(result).conflicts, []);
+  assert.match(read(root, "next.config.ts"), /cacheComponents: true/);
+});
+
+test("init --routing cookie --write-next-config deja cacheComponents: false y crea las plantillas", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  nextConfig(root);
+  const result = runInit(root, "--routing", "cookie", "--write-next-config");
+  assert.equal(result.status, 0, result.stderr);
+  const out = json(result);
+  assert.equal(out.files["next.config.ts"], "updated");
+  assert.equal(out.files["src/i18n/config.ts"], "created");
+  assert.match(read(root, "next.config.ts"), /cacheComponents: false/);
+});
+
+test("init --routing cookie sin cacheComponents o con cacheComponents: false no avisa y --write-next-config no toca nada", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  nextConfig(root, "cacheComponents: false");
+  const before = read(root, "next.config.ts");
+  const result = runInit(root, "--routing", "cookie", "--write-next-config");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(json(result).files["next.config.ts"], undefined);
+  assert.equal(read(root, "next.config.ts"), before);
 });

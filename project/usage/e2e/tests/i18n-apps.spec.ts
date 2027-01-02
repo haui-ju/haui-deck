@@ -3,6 +3,7 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import {
   blockBackend,
   controlOf,
+  hydrated,
   newSid,
   saveLocaleInBackend,
   setScenario,
@@ -329,6 +330,8 @@ test.describe("sincronía del idioma entre dispositivos y pestañas", () => {
     const other = await context.newPage();
     await other.goto("/");
     await expect(app.marker(other)).toHaveText(app.text.es);
+    await hydrated(page);
+    await hydrated(other);
     await page.locator("nav select").selectOption("en");
     await expect(app.marker(page)).toHaveText(app.text.en);
     await expect(app.marker(other)).toHaveText(app.text.en, { timeout: 15_000 });
@@ -477,10 +480,12 @@ test.describe("guardado pendiente con el backend caído", () => {
     await expect(page.getByTestId("pending")).toBeVisible();
     await page.locator("nav select").selectOption("es");
     await expect(app.marker(page)).toHaveText(app.text.es);
-    expect((await context.cookies()).find((item) => item.name === "locale-pending")?.value).toBe("es");
+    await expect.poll(async () => (await context.cookies()).find((item) => item.name === "locale-pending")?.value, { timeout: 15_000 }).toBe("es");
     await unblock();
-    await page.getByTestId("pending").click();
-    await expect(page.getByTestId("pending")).toHaveCount(0);
+    await expect(async () => {
+      if ((await page.getByTestId("pending").count()) > 0) await page.getByTestId("pending").click({ timeout: 1_000 }).catch(() => undefined);
+      await expect(page.getByTestId("pending")).toHaveCount(0, { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect.poll(async () => (await controlOf(request, sid)).locale).toBe("es");
   });
 });

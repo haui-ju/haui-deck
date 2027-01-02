@@ -3,7 +3,7 @@
  * Mantiene los diccionarios i18n a partir del idioma por defecto. i18n se activa con <src>/i18n/config.ts:
  * de ahí se leen `locales` y `defaultLocale` (solo literales).
  *
- *   init [--locales es,en] [--default es] [--routing cookie|url]
+ *   init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config]
  *                      crea config.ts, locale.map.ts y <src>/i18n-app/<default>.locale.ts sin pisar nada; corre antes de
  *                      validar el config. El tipo de app sale de package.json (next, o react con vite); en Next pide
  *                      --routing (cookie: como siempre; url: /es, /en, con proxy.ts y los pasos para app/[lang]) y
@@ -11,7 +11,11 @@
  *                      el idioma sale de la URL y resolve no se usa). --next se conserva como sinónimo de --routing cookie.
  *                      Si ya hay config.ts y el modo o los idiomas pedidos difieren, devuelve `conflicts` y no escribe nada.
  *                      El código va siempre en src/: una app con app/ en su raíz y sin src/ se rechaza con el paso a seguir.
- *   check              valida el config y el estado; sale con 1 y sin tocar nada si hay un error
+ *                      Sale con 1 si devuelve `conflicts`. En modo cookie, una app Next con `cacheComponents: true` en
+ *                      next.config es un conflicto (la cookie se lee en cada petición y con Cache Components eso exige Suspense
+ *                      alrededor del layout): las salidas son desactivarlo (`--write-next-config`, tras la aprobación del
+ *                      usuario, escribe `cacheComponents: false`; init nunca edita next.config sin esa opción) o --routing url.
+ *   check              valida el config y el estado (también que locale.map.ts tenga los idiomas de config.ts); sale con 1 y sin tocar nada si hay un error o ok es false
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `retranslate`: lo que `sync` retraduce sin preguntar =
  *                      traducciones que no coinciden con el lock (cambió el idioma por defecto o se editaron a mano), sin
@@ -22,6 +26,7 @@
  *                      como diccionario propio si venía generado (cambio de defaultLocale), migra el lock global viejo,
  *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts, los bundles y proxy.ts
  *   generate           regenera <src>/i18n/generated.ts y un bundle por idioma no principal en <src>/i18n/bundles/ (determinista; no traduce)
+ *                      y sincroniza <src>/i18n/locale.map.ts (agrega los idiomas que faltan con su nombre nativo y quita los que sobran; conserva las etiquetas editadas)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
  *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
  *
@@ -465,6 +470,7 @@ export function writeGenerated(root, config) {
   }
   removeStaleBundles(root, config);
   written.push(...writeProxy(root, config));
+  written.push(...writeLocaleMap(root, config));
   return written;
 }
 
@@ -477,7 +483,7 @@ export function scopeReport(root, config) {
       if (locale && !config.locales.includes(locale)) orphans.push(`${scope}/${name}`);
     }
   }
-  return { generated: generatedState(root, config), proxy: proxyState(root, config), orphans };
+  return { generated: generatedState(root, config), proxy: proxyState(root, config), localeMap: localeMapState(root, config), orphans };
 }
 
 export function apply(root, config, translations) {
@@ -710,8 +716,8 @@ const RESOLVE_VITE = `export async function resolveLocale(): Promise<string | un
 }
 `;
 
-const SAVE_VITE = `export async function saveLocale(locale: string): Promise<void> {
-  // TODO: guardar el idioma \`locale\` del usuario en tu backend
+const SAVE_VITE = `export async function saveLocale(_locale: string): Promise<void> {
+  // TODO: guardar el idioma \`_locale\` del usuario en tu backend (quita el guion bajo al usarlo)
 }
 `;
 
@@ -745,6 +751,8 @@ const label = (code) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
+const mapLine = (code) => `  ${propName(code)}: { label: ${quote(label(code))}, lang: ${quote(code)}, dir: directionOf(${quote(code)}) },`;
+
 const mapTemplate = (config) => `import { directionOf } from '@haui-ju/i18n';
 import type { Direction, Locale } from '@haui-ju/i18n';
 
@@ -755,13 +763,51 @@ interface LocaleInfo {
 }
 
 const LOCALE_MAP: Record<Locale, LocaleInfo> = {
-${config.locales.map((code) => `  ${propName(code)}: { label: ${quote(label(code))}, lang: ${quote(code)}, dir: directionOf(${quote(code)}) },`).join("\n")}
+${config.locales.map(mapLine).join("\n")}
 };
 
 export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });
 
 export const mapLocales = (locales: readonly Locale[]) => locales.map(mapLocale);
 `;
+
+const MAP_FILE = "i18n/locale.map.ts";
+const MAP_BLOCK = /(const LOCALE_MAP\b[^=\n]*=\s*\{\n)([\s\S]*?)(\n\};)/;
+const MAP_ENTRY = /^[ \t]*(?:'([^']+)'|"([^"]+)"|([A-Za-z_$][\w$]*))[ \t]*:[ \t]*\{[\s\S]*?\},?[ \t]*$/gm;
+
+/** Entradas de `LOCALE_MAP` en `locale.map.ts` (una por idioma, en una o varias líneas); `null` si el archivo no existe o no tiene el mapa. */
+function readLocaleMap(root, config) {
+  const file = path.join(root, inSrc(config.src, MAP_FILE));
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, "utf8");
+  const block = MAP_BLOCK.exec(text);
+  if (!block) return null;
+  const entries = [...block[2].matchAll(MAP_ENTRY)].map((m) => ({ key: m[1] ?? m[2] ?? m[3], text: m[0] }));
+  return { file, text, block, entries };
+}
+
+/** Estado de `locale.map.ts` frente a `config.ts`: null si no existe (o no tiene `LOCALE_MAP`), `ok` o `stale` (faltan o sobran idiomas). */
+export function localeMapState(root, config) {
+  const map = readLocaleMap(root, config);
+  if (!map) return null;
+  const keys = map.entries.map((entry) => entry.key);
+  const missing = config.locales.filter((code) => !keys.includes(code));
+  const extra = keys.filter((key) => !config.locales.includes(key));
+  if (missing.length || extra.length) return "stale";
+  return "ok";
+}
+
+/** Agrega a `locale.map.ts` los idiomas que faltan (nombre nativo, `lang`, `dir`) y quita los que sobran; conserva las entradas que ya estaban tal como se editaron. */
+export function writeLocaleMap(root, config) {
+  if (localeMapState(root, config) !== "stale") return [];
+  const map = readLocaleMap(root, config);
+  const kept = new Map(map.entries.map((entry) => [entry.key, entry.text.replace(/,?[ \t]*$/, ",")]));
+  const body = config.locales.map((code) => kept.get(code) ?? mapLine(code)).join("\n");
+  const { block } = map;
+  const next = `${map.text.slice(0, block.index)}${block[1]}${body}${block[3]}${map.text.slice(block.index + block[0].length)}`;
+  fs.writeFileSync(map.file, next, "utf8");
+  return [inSrc(config.src, MAP_FILE)];
+}
 
 /** Modo de un `config.ts` existente: `url` si trae `routing`, `vite` si usa `createI18n` y, si no, `cookie`. */
 function modeOf(text) {
@@ -793,11 +839,35 @@ export function initConflicts(root, config, mode, explicit = {}) {
   return conflicts;
 }
 
+const NEXT_CONFIGS = ["next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js", "next.config.cjs"];
+const CACHE_COMPONENTS_ON = /\bcacheComponents\s*:\s*true\b/;
+
+/** `next.config.*` de la app que activa `cacheComponents: true`; `null` si no hay o no lo activa. */
+export function cacheComponentsFile(root) {
+  const name = NEXT_CONFIGS.find((item) => fs.existsSync(path.join(root, item)));
+  if (!name) return null;
+  const text = fs.readFileSync(path.join(root, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  if (CACHE_COMPONENTS_ON.test(text)) return name;
+  return null;
+}
+
+/** Explicación y salidas cuando el modo cookie se pide en una app con `cacheComponents: true`. */
+function cacheComponentsNotes(file) {
+  return {
+    conflict: `cacheComponents: ${file} tiene cacheComponents: true y el modo cookie no compila con él: lee la cookie en cada petición y con Cache Components eso exige Suspense alrededor de todo el layout`,
+    exits: [
+      `Salida 1: desactivar cacheComponents. En ${file} deja \`cacheComponents: false\` (o repite init con --write-next-config, solo con la aprobación del usuario: init nunca edita ${file} sin esa opción)`,
+      "Salida 2: usar --routing url (compatible con cacheComponents: el idioma sale de la URL y no se lee ninguna cookie)",
+    ],
+  };
+}
+
 /**
  * `mode`: `vite` (React), `cookie` o `url` (Next). Con `conflicts` (ver `initConflicts`) no escribe nada.
+ * `options.writeNextConfig` (solo tras la aprobación del usuario) cambia `cacheComponents: true` a `false` en next.config para el modo cookie.
  * @returns {{ files: Record<string, string>, conflicts: string[], next: string[] }}
  */
-export function init(root, config, mode, explicit = {}) {
+export function init(root, config, mode, explicit = {}, options = {}) {
   const files = {
     [inSrc(config.src, "i18n/config.ts")]: CONFIG_TEMPLATES[mode](config),
     [inSrc(config.src, "i18n/locale.map.ts")]: mapTemplate(config),
@@ -806,6 +876,10 @@ export function init(root, config, mode, explicit = {}) {
   for (const [name, text] of Object.entries(ACTION_TEMPLATES[mode])) files[inSrc(config.src, `i18n/actions/${name}.ts`)] = text;
   if (mode === "url") files[proxyRel()] = proxyTemplate(config);
   const conflicts = initConflicts(root, config, mode, explicit);
+  let cacheFile = null;
+  if (mode === "cookie") cacheFile = cacheComponentsFile(root);
+  const cacheBlocks = cacheFile !== null && !options.writeNextConfig;
+  if (cacheBlocks) conflicts.push(cacheComponentsNotes(cacheFile).conflict);
   const result = {};
   for (const [rel, text] of Object.entries(files)) {
     const file = path.join(root, rel);
@@ -821,7 +895,16 @@ export function init(root, config, mode, explicit = {}) {
     fs.writeFileSync(file, text, "utf8");
     result[rel] = "created";
   }
-  if (conflicts.length) return { files: result, conflicts, next: ["No se escribió nada: resuelve los conflictos y repite init"] };
+  if (conflicts.length) {
+    const next = ["No se escribió nada: resuelve los conflictos y repite init"];
+    if (cacheBlocks) next.push(...cacheComponentsNotes(cacheFile).exits);
+    return { files: result, conflicts, next };
+  }
+  if (cacheFile !== null) {
+    const file = path.join(root, cacheFile);
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false"), "utf8");
+    result[cacheFile] = "updated";
+  }
   const steps = [
     "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
     `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
@@ -935,7 +1018,9 @@ function runInit(ctx, args) {
   }
   const mode = initMode(detectType(ctx.root), args);
   const explicit = { routing: option(args, "--routing") !== null || args.includes("--next"), locales: option(args, "--locales") !== null, main: option(args, "--default") !== null };
-  console.log(JSON.stringify(init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit), null, 2));
+  const result = init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit, { writeNextConfig: args.includes("--write-next-config") });
+  console.log(JSON.stringify(result, null, 2));
+  if (result.conflicts.length) process.exit(1);
 }
 
 function main(argv) {
@@ -953,10 +1038,10 @@ function main(argv) {
   if (command === "check") {
     const items = status(root, config);
     const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.retranslate).length || i.removed.length);
-    const { generated, proxy, orphans } = scopeReport(root, config);
+    const { generated, proxy, localeMap, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
-    const failing = outOfDate.length || generated !== "ok" || proxy === "stale" || proxy === "invalid" || proxy === "misplaced";
-    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, proxy, orphans }, null, 2));
+    const failing = outOfDate.length > 0 || generated !== "ok" || localeMap === "stale" || proxy === "stale" || proxy === "invalid" || proxy === "misplaced";
+    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, proxy, localeMap, orphans }, null, 2));
     process.exit(failing ? 1 : 0);
   }
   if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
@@ -969,7 +1054,7 @@ function main(argv) {
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] (todos: [--app <nombre>] en un Turborepo)");
+  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config] (todos: [--app <nombre>] en un Turborepo)");
   process.exit(1);
 }
 

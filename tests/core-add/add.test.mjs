@@ -385,4 +385,37 @@ test("una paths.lib absoluta o con .. se rechaza y no se escribe fuera del proye
   }
 });
 
+test("en una app normal con app/ y sin src/ plan y apply se niegan, también con un paquete", () => {
+  const root = project({ "app/page.tsx": "export default null;\n", "package.json": JSON.stringify({ dependencies: {} }) });
+  for (const args of [["plan", "p"], ["apply", "p", "--no-install"]]) {
+    const result = run(root, [...args, "--source", peerCatalog()]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no tiene src\/ y el código siempre va en src\//);
+  }
+  assert.ok(!fs.existsSync(path.join(root, ".haui-deck/libs.lock.json")));
+});
+
+test("plan de un paquete avisa los peers declarados que no cumplen su rango, con la versión instalada o declarada", () => {
+  const cat = pkgCatalog();
+  write(cat, "packages/p/package.json", JSON.stringify({
+    name: "@haui-ju/p",
+    version: "1.0.0",
+    publishConfig: { registry: "https://npm.pkg.github.com" },
+    peerDependencies: { react: "^19.0.0", next: "^16.0.0" },
+    peerDependenciesMeta: { next: { optional: true } },
+  }));
+  const root = project({ "package.json": JSON.stringify({ dependencies: { react: "^18.3.0", next: "^16.2.0" } }) });
+  const [lib] = out(run(root, ["plan", "p", "--source", cat])).libs;
+  assert.deepEqual(lib.peersOutOfRange, [{ name: "react", required: "^19.0.0", found: "^18.3.0" }]);
+  assert.match(lib.notes.join("\n"), /react \^18\.3\.0 del proyecto no cumple el rango \^19\.0\.0/);
+  write(root, "node_modules/react/package.json", JSON.stringify({ name: "react", version: "19.3.1" }));
+  assert.deepEqual(out(run(root, ["plan", "p", "--source", cat])).libs[0].peersOutOfRange, []);
+});
+
+test("satisfies entiende exacto, ^, ~, comparadores y ||", async () => {
+  const { satisfies } = await import(path.join(repo, "suit/core/deck-core-add/scripts/add.mjs"));
+  const cases = [["19.3.1", "19.3.1", true], ["19.3.2", "19.3.1", false], ["19.4.0", "^19.0.0", true], ["18.3.0", "^19.0.0", false], ["16.2.0", "~16.2.0", true], ["16.3.0", "~16.2.0", false], ["19.0.0", ">=18 <20", true], ["20.0.0", ">=18 <20", false], ["18.2.0", "^18 || ^19", true], ["17.0.0", "^18 || ^19", false], ["19.9.9", "19.x", true], ["0.2.5", "^0.2.0", true], ["0.3.0", "^0.2.0", false]];
+  for (const [version, range, expected] of cases) assert.equal(satisfies(version, range), expected, `${version} ${range}`);
+});
+
 if (!process.exitCode) console.log("\nAll tests passed");

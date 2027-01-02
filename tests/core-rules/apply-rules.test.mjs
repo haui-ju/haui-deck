@@ -88,3 +88,14 @@ test("una app de Turborepo sin src/ se rechaza con el paso a seguir y no escribe
   assert.ok(fs.existsSync(path.join(root, "apps/web/app/page.tsx")));
   assert.ok(!fs.existsSync(path.join(root, "apps/web/src")));
 });
+
+test("en una app normal con app/ y sin src/ core y front se niegan y no escriben nada", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-nosrc-"));
+  fs.mkdirSync(path.join(root, "app"));
+  for (const script of [CORE, FRONT]) {
+    const result = spawnSync("node", [script, root], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no tiene src\/ y el código siempre va en src\//);
+  }
+  assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
+});
