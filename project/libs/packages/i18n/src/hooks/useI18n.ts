@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import type { I18nInstance } from '@lib/i18n';
+import type { I18nInstance } from '@typings/i18n.type';
 import { I18nContext } from '@store/I18nContext';
 
 /**

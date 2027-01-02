@@ -1,6 +1,6 @@
-import { isPlainObject } from '../isPlainObject';
-import { loadScopes } from '../loadScopes';
-import type { Dictionary, Loaders, Locale } from '../i18n/i18n.type';
+import { isPlainObject } from '@lib/isPlainObject';
+import { loadScopes } from '@lib/loadScopes';
+import type { Dictionary, Loaders, Locale } from '@typings/i18n.type';
 
 const loadFrom = (loader: Loaders[Locale]) => {
   if (typeof loader === 'function') return loader();

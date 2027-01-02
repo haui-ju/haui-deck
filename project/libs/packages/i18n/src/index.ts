@@ -1,7 +1,7 @@
 export { createI18n } from './lib/i18n/createI18n';
 export { I18n } from './lib/i18n';
-export { directionOf } from './lib/direction';
-export type { Direction } from './lib/direction';
+export { directionOf } from './lib/locale/direction';
+export type { Direction } from './lib/locale/direction';
 export { loadScopes } from './lib/loadScopes';
 export type {
   Config,
@@ -18,4 +18,4 @@ export type {
   ScopeName,
   Translation,
   Translator,
-} from './lib/i18n/i18n.type';
+} from './types/i18n.type';

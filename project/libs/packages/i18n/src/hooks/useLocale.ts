@@ -1,8 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { useI18n } from '@hooks/useI18n';
-import { directionOf } from '@lib/direction';
-import type { Direction } from '@lib/direction';
-import type { Locale } from '@lib/i18n';
+import { directionOf } from '@lib/locale/direction';
+import type { Direction } from '@lib/locale/direction';
+import type { Locale } from '@typings/i18n.type';
 
 interface LocaleState {
   locale: Locale;

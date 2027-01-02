@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadScopes } from '@lib/loadScopes';
+import { loadScopes } from '../index';
 
 describe('loadScopes', () => {
   it('prefija las claves con su ámbito y deja sin prefijo el ámbito vacío', async () => {

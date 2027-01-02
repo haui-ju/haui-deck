@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
 import { createI18n } from '../createI18n';
-import type { Config } from '../i18n.type';
-import { loadScopes } from '../../loadScopes';
+import type { Config } from '@typings/i18n.type';
+import { loadScopes } from '@lib/loadScopes';
 
 const es = { title: 'Productos' } as const;
 const en = { title: 'Products' } as const;

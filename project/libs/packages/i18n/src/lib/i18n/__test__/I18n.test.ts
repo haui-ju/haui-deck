@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createI18n } from '@lib/i18n/createI18n';
-import type { Config } from '@lib/i18n/i18n.type';
+import { createI18n } from '../createI18n';
+import type { Config } from '@typings/i18n.type';
 import { loadScopes } from '@lib/loadScopes';
 
 const es = { title: 'Productos' } as const;

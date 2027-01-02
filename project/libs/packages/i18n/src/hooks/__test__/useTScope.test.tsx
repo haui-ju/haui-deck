@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import I18nProvider from '@components/I18nProvider';
 import { useT } from '@hooks/useT';
-import type { Dictionary, ScopeMessages, ScopeName } from '@lib/i18n';
+import type { Dictionary, ScopeMessages, ScopeName } from '@typings/i18n.type';
 import { createI18n } from '@lib/i18n/createI18n';
 
 const app = { 'nav.logout': 'Cerrar sesión' } as const;

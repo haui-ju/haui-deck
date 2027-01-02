@@ -1,5 +1,5 @@
 import { DEFAULT_ROUTING_PARAM } from '@lib/defaults';
-import type { NextConfig } from './next.type';
+import type { NextConfig } from '@typings/next.type';
 
 /**
  * Parámetros para `generateStaticParams`: una entrada por idioma, con la clave de `routing.param`.

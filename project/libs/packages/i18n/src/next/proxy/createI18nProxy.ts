@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { cookieOf } from '@lib/i18n/persist/createPersist';
+import { cookieOf } from '@lib/createPersist';
 import { DEFAULT_COOKIE_NAME } from '@lib/defaults';
-import { localePath } from '@lib/localePath';
-import { preferredLocale } from '@lib/preferredLocale';
-import { validateBase } from '@lib/validateBase';
-import type { ProxyConfig } from '../next.type';
+import { localePath } from '@lib/locale/localePath';
+import { preferredLocale } from '../lib/preferredLocale';
+import { validateBase } from '@lib/validation/validateBase';
+import type { ProxyConfig } from '@typings/next.type';
 import { METADATA_ROUTES } from './metadataRoutes';
 import { STATIC_EXTENSIONS } from './staticExtensions';
 

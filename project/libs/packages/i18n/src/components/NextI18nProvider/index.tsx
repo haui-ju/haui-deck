@@ -1,14 +1,14 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { FC, ReactNode } from 'react';
-import { createNextInstance } from '@lib/createNextInstance';
-import { createPersist } from '@lib/i18n/persist/createPersist';
-import { LatestNavigation } from '@lib/latestNavigation';
-import { NextSync } from '@lib/nextSync';
-import { notFoundPage } from '@lib/notFoundPage';
-import { swapLocale } from '@lib/swapLocale';
+import { createNextInstance } from './lib/createNextInstance';
+import { createPersist } from '@lib/createPersist';
+import { LatestNavigation } from './lib/latestNavigation';
+import { NextSync } from './lib/nextSync';
+import { notFoundPage } from './lib/notFoundPage';
+import { swapLocale } from './lib/swapLocale';
 import { I18nContext } from '@store/I18nContext';
-import type { LoadedI18n } from '../../next/next.type';
+import type { LoadedI18n } from '@typings/next.type';
 
 const navigation = new LatestNavigation();
 

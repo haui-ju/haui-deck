@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from '@lib/i18n';
-import type { NextConfig } from '../next.type';
+import type { Config } from '@typings/i18n.type';
+import type { NextConfig } from '@typings/next.type';
 import { getT } from '../getT';
 import { loadI18n } from '../loadI18n';
 

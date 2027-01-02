@@ -5,7 +5,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
-import { blockCookies } from '@lib/i18n/__test__/blockCookies';
+import { blockCookies } from '../../../__test__/blockCookies';
 import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
 import NextI18nProvider from '../index';
 

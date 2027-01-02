@@ -1,8 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { useI18n } from '@hooks/useI18n';
-import type { Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
-import { richTranslator } from '@lib/richTranslator';
-import { scopedTranslator } from '@lib/scopedTranslator';
+import type {
+  Dictionary,
+  Messages,
+  ScopeMessages,
+  ScopeName,
+  Translator,
+} from '@typings/i18n.type';
+import { richTranslator } from '@lib/translation/richTranslator';
+import { scopedTranslator } from '@lib/translation/scopedTranslator';
 
 type Report = (key: string) => void;
 

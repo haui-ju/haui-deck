@@ -1,9 +1,15 @@
-import type { Dictionary, Messages, ScopeMessages, ScopeName, Translator } from '@lib/i18n';
-import { MissingKey } from '@lib/missingKey';
-import { richTranslator } from '@lib/richTranslator';
-import { scopedTranslator } from '@lib/scopedTranslator';
+import type {
+  Dictionary,
+  Messages,
+  ScopeMessages,
+  ScopeName,
+  Translator,
+} from '@typings/i18n.type';
+import { MissingKey } from '@lib/translation/missingKey';
+import { richTranslator } from '@lib/translation/richTranslator';
+import { scopedTranslator } from '@lib/translation/scopedTranslator';
 import { loadI18n } from './loadI18n';
-import type { NextConfig } from './next.type';
+import type { NextConfig } from '@typings/next.type';
 
 const REPORTERS = new WeakMap<NextConfig, MissingKey>();
 

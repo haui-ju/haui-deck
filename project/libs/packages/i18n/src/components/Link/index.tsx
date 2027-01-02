@@ -1,7 +1,7 @@
 import NextLink from 'next/link';
 import type { ComponentProps, FC } from 'react';
 import { useLocalePath } from '@hooks/useLocalePath';
-import type { Locale } from '@lib/i18n';
+import type { Locale } from '@typings/i18n.type';
 
 interface Props extends Omit<ComponentProps<typeof NextLink>, 'href'> {
   href: string;

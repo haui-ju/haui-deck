@@ -1,7 +1,7 @@
-import { localePath } from '@lib/localePath';
-import { stripLocale } from '@lib/stripLocale';
+import { localePath } from '@lib/locale/localePath';
+import { stripLocale } from '@lib/locale/stripLocale';
 import { routedLocale } from './routedLocale';
-import type { Alternates, NextConfig } from './next.type';
+import type { Alternates, NextConfig } from '@typings/next.type';
 
 /**
  * Rutas `canonical` y `languages` (con `x-default`) de una página para `generateMetadata`, en el modo `routing`.

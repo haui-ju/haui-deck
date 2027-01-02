@@ -8,6 +8,7 @@ export default defineConfig({
       '@hooks': path.resolve(import.meta.dirname, 'src/hooks'),
       '@store': path.resolve(import.meta.dirname, 'src/store'),
       '@components': path.resolve(import.meta.dirname, 'src/components'),
+      '@typings': path.resolve(import.meta.dirname, 'src/types'),
     },
   },
   test: {

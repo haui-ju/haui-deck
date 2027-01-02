@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import type { ProxyConfig } from '../../next.type';
+import type { ProxyConfig } from '@typings/next.type';
 import { createI18nProxy } from '../createI18nProxy';
 import { i18nMatcher } from '../i18nMatcher';
 import { STATIC_EXTENSIONS } from '../staticExtensions';

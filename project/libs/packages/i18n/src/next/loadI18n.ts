@@ -1,20 +1,20 @@
 import { cookies, headers } from 'next/headers';
 import { unstable_rethrow as rethrow } from 'next/navigation';
 import { cache } from 'react';
-import { directionOf } from '@lib/direction';
+import { directionOf } from '@lib/locale/direction';
 import {
   DEFAULT_RESOLVE_TIMEOUT,
   DEFAULT_REVALIDATE_INTERVAL,
   PENDING_SUFFIX,
 } from '@lib/defaults';
-import type { Locale } from '@lib/i18n';
-import { cookieOf, createPersist } from '@lib/i18n/persist/createPersist';
+import type { Locale } from '@typings/i18n.type';
+import { cookieOf, createPersist } from '@lib/createPersist';
 import { loadLocale } from '@lib/loadLocale';
-import { matchLocale } from '@lib/matchLocale';
-import { preferredLocale } from '@lib/preferredLocale';
-import { validateConfig } from '@lib/validateConfig';
-import { withTimeout } from '@lib/withTimeout';
-import type { LoadedI18n, NextConfig, Origin, ResolveAction } from './next.type';
+import { matchLocale } from '@lib/locale/matchLocale';
+import { preferredLocale } from './lib/preferredLocale';
+import { validateConfig } from '@lib/validation/validateConfig';
+import { withTimeout } from '@lib/sync/withTimeout';
+import type { LoadedI18n, NextConfig, Origin, ResolveAction } from '@typings/next.type';
 import { routedLocale } from './routedLocale';
 import { serverActionOf } from './serverActionOf';
 

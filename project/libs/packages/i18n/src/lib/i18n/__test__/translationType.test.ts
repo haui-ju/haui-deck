@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Translation } from '../i18n.type';
+import type { Translation } from '@typings/i18n.type';
 
 const es = { items: { '=0': 'Nada', other: '{value} cosas' }, title: 'Hola' } as const;
 

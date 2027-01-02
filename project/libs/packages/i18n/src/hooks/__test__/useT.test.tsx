@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import I18nProvider from '@components/I18nProvider';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
-import type { Translator } from '@lib/i18n';
+import type { Translator } from '@typings/i18n.type';
 import { createI18n } from '@lib/i18n/createI18n';
 import { loadScopes } from '@lib/loadScopes';
 

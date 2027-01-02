@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useLocale } from '@hooks/useLocale';
-import { localePath } from '@lib/localePath';
-import type { Locale } from '@lib/i18n';
+import { localePath } from '@lib/locale/localePath';
+import type { Locale } from '@typings/i18n.type';
 
 /**
  * Función que antepone el idioma a una ruta interna, para el idioma en la URL: `path('/about')` da `/es/about`.

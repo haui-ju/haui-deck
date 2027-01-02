@@ -1,5 +1,5 @@
 import { I18n } from './index';
-import type { Config } from './i18n.type';
+import type { Config } from '@typings/i18n.type';
 
 /**
  * Crea la instancia de i18n de una aplicación (en Next, una por petición); valida la config y lanza un `Error` que nombra la opción y el valor recibido. El idioma inicial sale de `resolve()` (tu backend), luego del storage de `persist`, del idioma del navegador (`detect`) y por último de `defaultLocale`.

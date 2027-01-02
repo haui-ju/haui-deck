@@ -1,5 +1,5 @@
-import { isPlainObject } from '../isPlainObject';
-import type { Dictionary, ScopeDictionaries, ScopeLoaders } from '../i18n/i18n.type';
+import { isPlainObject } from '@lib/isPlainObject';
+import type { Dictionary, ScopeDictionaries, ScopeLoaders } from '@typings/i18n.type';
 
 const prefixed = (scope: string, dictionary: Dictionary): [string, Dictionary[string]][] => {
   const entries = Object.entries(dictionary);

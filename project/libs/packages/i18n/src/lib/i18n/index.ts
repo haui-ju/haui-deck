@@ -4,25 +4,25 @@ import {
   DEFAULT_REVALIDATE_INTERVAL,
   DEFAULT_SAVE_TIMEOUT,
   RESOLVE_RETRY_DELAYS,
-} from '../defaults';
-import { directionOf } from '../direction';
-import { loadLocale } from '../loadLocale';
-import { openLocaleChannel } from '../localeChannel';
-import type { LocaleChannel } from '../localeChannel';
-import { matchLocale } from '../matchLocale';
-import { MissingKey } from '../missingKey';
-import { PendingSave } from '../pendingSave';
-import { queryResolve } from '../queryResolve';
-import { retryResolve } from '../retryResolve';
-import { SaveQueue } from '../saveQueue';
-import { Translate } from '../translate';
-import { validateConfig } from '../validateConfig';
-import { watchVisibility } from '../watchVisibility';
-import { withTimeout } from '../withTimeout';
-import type { Outcome } from '../withTimeout';
-import type { Config, Dictionary, Locale, Part, PlainTranslator } from './i18n.type';
-import { createPersist } from './persist/createPersist';
-import { createLocaleStore } from './store/createLocaleStore';
+} from '@lib/defaults';
+import { directionOf } from '@lib/locale/direction';
+import { loadLocale } from '@lib/loadLocale';
+import { openLocaleChannel } from '@lib/sync/localeChannel';
+import type { LocaleChannel } from '@lib/sync/localeChannel';
+import { matchLocale } from '@lib/locale/matchLocale';
+import { MissingKey } from '@lib/translation/missingKey';
+import { PendingSave } from '@lib/sync/pendingSave';
+import { queryResolve } from '@lib/sync/queryResolve';
+import { retryResolve } from '@lib/sync/retryResolve';
+import { SaveQueue } from '@lib/sync/saveQueue';
+import { Translate } from '@lib/translation/translate';
+import { validateConfig } from '@lib/validation/validateConfig';
+import { watchVisibility } from '@lib/sync/watchVisibility';
+import { withTimeout } from '@lib/sync/withTimeout';
+import type { Outcome } from '@lib/sync/withTimeout';
+import type { Config, Dictionary, Locale, Part, PlainTranslator } from '@typings/i18n.type';
+import { createPersist } from '@lib/createPersist';
+import { createLocaleStore } from './createLocaleStore';
 
 const EMPTY_DICTIONARY: Dictionary = Object.freeze({});
 
@@ -509,4 +509,4 @@ export type {
   ScopeName,
   Translation,
   Translator,
-} from './i18n.type';
+} from '@typings/i18n.type';

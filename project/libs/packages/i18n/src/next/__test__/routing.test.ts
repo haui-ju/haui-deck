@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from '@lib/i18n';
+import type { Config } from '@typings/i18n.type';
 import { alternates } from '../alternates';
 import { getT } from '../getT';
 import { loadI18n } from '../loadI18n';
 import { localeParams } from '../localeParams';
 import { localePath } from '../index';
-import type { NextConfig } from '../next.type';
+import type { NextConfig } from '@typings/next.type';
 
 const state = vi.hoisted(() => ({ segment: 'es' as string | undefined, cookieReads: 0 }));
 

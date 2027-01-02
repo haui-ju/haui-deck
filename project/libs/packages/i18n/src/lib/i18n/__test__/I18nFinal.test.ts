@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
 import { createI18n } from '../createI18n';
-import type { Config, Dictionary } from '../i18n.type';
+import type { Config, Dictionary } from '@typings/i18n.type';
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createI18n } from '@lib/i18n/createI18n';
-import type { Config } from '@lib/i18n/i18n.type';
-import { blockCookies } from './blockCookies';
+import { createI18n } from '../createI18n';
+import type { Config } from '@typings/i18n.type';
+import { blockCookies } from '../../../__test__/blockCookies';
 
 const es = { title: 'Productos' };
 const en = { title: 'Products' };
