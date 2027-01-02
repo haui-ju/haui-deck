@@ -55,7 +55,7 @@ project/libs/packages/web/
         envelope/                    sobre interno { kind, id, from, data }; lo usan channelPool y scope
           index.ts
           __test__/
-        config/                      timeouts y onListenError; lo usan Broadcast, channelPool y scope
+        config/                      timeouts y onSubscribeError; lo usan Broadcast, channelPool y scope
           index.ts
           __test__/
         isBrowser.ts                 hay window y BroadcastChannel; lo usan channelPool, scope y sharedState; sin partes propias
@@ -76,7 +76,7 @@ Cada proyecto tiene una carpeta `src/web/` con una carpeta por subruta de `@haui
 src/web/
   broadcast-channel/
     channels.type.ts    canales y namespaces (tipos)
-    config.ts           Broadcast.config (timeouts y onListenError)
+    config.ts           Broadcast.config (timeouts y onSubscribeError)
 ```
 
 ### `channels.type.ts`: canales y namespaces
@@ -126,13 +126,13 @@ import { Broadcast } from "@haui-ju/web/broadcast-channel";
 
 Broadcast.config({
   timeouts: { ask: 300, countTabs: 100, waitFor: 30_000 },
-  onListenError: (error, channel) => console.error(error, channel),
+  onSubscribeError: (error, channel) => console.error(error, channel),
 });
 ```
 
 - **`timeouts`** (en milisegundos, como todo el estándar: `30_000` son 30 s) es el tiempo de espera global de `ask`, `countTabs` y `waitFor`. Cada llamada puede pasar su propio `timeout`, que tiene prioridad. Orden: **la llamada → `config` → el valor por defecto de la librería** (300, 100 y 30 000 ms). El archivo generado trae los valores por defecto escritos.
 - **Sin reintentos.** `BroadcastChannel` no usa red: un `ask` sin respuesta significa que no hay otra pestaña o que ninguna respondió a tiempo, no un error pasajero. Para esperar más se sube el `timeout`.
-- **`onListenError`** recibe lo que falla al escuchar: un mensaje que el navegador no pudo leer (`messageerror`), un mensaje ajeno sin nuestro sobre, o una función de `subscribe` que lanzó (las demás siguen recibiendo el mensaje). Sin `config`, esos errores van a `console.error`.
+- **`onSubscribeError`** recibe lo que falla al escuchar: un mensaje que el navegador no pudo leer (`messageerror`), un mensaje ajeno sin nuestro sobre, o una función de `subscribe` que lanzó (las demás siguen recibiendo el mensaje). Sin `config`, esos errores van a `console.error`.
 
 Se carga una vez, antes de cualquier `subscribe` o `send`, en un archivo que solo corre en el navegador:
 
@@ -302,7 +302,7 @@ Broadcast.send(
 Broadcast.dispose();
 ```
 
-Cierra todos los canales, quita todas las suscripciones y olvida todos los estados, **solo en esta pestaña y sin avisar a nadie**. Es para pruebas y recarga en caliente, no para el código de la app. Los errores al escuchar van a `onListenError` (sección 3).
+Cierra todos los canales, quita todas las suscripciones y olvida todos los estados, **solo en esta pestaña y sin avisar a nadie**. Es para pruebas y recarga en caliente, no para el código de la app. Los errores al escuchar van a `onSubscribeError` (sección 3).
 
 ## 5. Nombres internos
 
@@ -636,7 +636,7 @@ Una página restaurada desde la caché atrás/adelante, o una pestaña que Chrom
 
 Cualquier script del mismo origen puede abrir `root:cart` y enviar lo que quiera (otra librería, otra app del mismo dominio o un XSS). Los tipos solo existen al compilar.
 
-- La librería descarta los mensajes que no traen su sobre interno y avisa a `onListenError`.
+- La librería descarta los mensajes que no traen su sobre interno y avisa a `onSubscribeError`.
 - Los datos críticos (como `session`) se validan en el `subscribe` antes de actuar.
 
 ### 8.11 Monorepo con varias apps en el mismo dominio
@@ -684,7 +684,7 @@ afterEach(() => {
 | `unsubscribeAllTabs`      | Lo mismo en todas las pestañas                                                                              |
 | `reset`                   | Vuelve un estado compartido al inicial (`Broadcast.in(ns)` o `Broadcast` para todos), en todas las pestañas |
 | `dispose`                 | Limpia todo en esta pestaña sin avisar (pruebas y recarga en caliente)                                      |
-| `config`                  | `timeouts` y `onListenError`                                                                                |
+| `config`                  | `timeouts` y `onSubscribeError`                                                                                |
 | `useSharedState`          | Lee un `sharedState` en React (`/react`)                                                                    |
 
 ## 11. Decisiones
@@ -700,7 +700,7 @@ afterEach(() => {
 | Carpetas de la librería                        | Jerarquía por ámbito (sección 2), no una carpeta por pieza; `broadcast-channel/index.ts` es la clase y `react/index.ts` el hook                                                                                                                         | Decidido  |
 | Alias y capas de las carpetas nuevas           | `@web/*` (paquetes y `lib`) y `@providers/*` (paquetes, `i18n` y `web`); se agregan a `architecture.md`                                                                                                                                                 | Decidido  |
 | Dónde vive un `sharedState` del proyecto       | En `broadcast-state/` (no `store/`), con la vista como nivel mínimo: `views/<feature>/broadcast-state/`, `src/broadcast-state/` (`@broadcast-state/*`) o `packages/common/src/broadcast-state/`; sin namespace por vista; se agrega a `architecture.md` | Decidido  |
-| `config`                                       | `timeouts` (`ask` 300 ms, `countTabs` 100 ms, `waitFor` 30 000 ms) y `onListenError`; sin `dev` ni `namespace`                                                                                                                                          | Decidido  |
+| `config`                                       | `timeouts` (`ask` 300 ms, `countTabs` 100 ms, `waitFor` 30 000 ms) y `onSubscribeError`; sin `dev` ni `namespace`                                                                                                                                          | Decidido  |
 | Prioridad de timeouts                          | La llamada → `config` → valor por defecto de la librería; todo en milisegundos                                                                                                                                                                          | Decidido  |
 | Reintentos                                     | No hay: sin red no hay errores pasajeros                                                                                                                                                                                                                | Decidido  |
 | Carga de `config.ts`                           | `src/main.tsx` (Vite) o `src/instrumentation-client.ts` (Next)                                                                                                                                                                                          | Decidido  |
@@ -712,7 +712,7 @@ afterEach(() => {
 | `useSharedState`                               | Solo lee; `useSyncExternalStore` con `initial` al hidratar                                                                                                                                                                                              | Decidido  |
 | Servidor                                       | Sin `window` no hace nada; valores de la tabla 8.1                                                                                                                                                                                                      | Decidido  |
 | `answer` repetido                              | El último reemplaza al anterior                                                                                                                                                                                                                         | Decidido  |
-| Mensajes ajenos                                | Se descartan y se avisa a `onListenError`                                                                                                                                                                                                               | Decidido  |
+| Mensajes ajenos                                | Se descartan y se avisa a `onSubscribeError`                                                                                                                                                                                                               | Decidido  |
 | Navegadores                                    | Solo modernos; sin alternativa para los viejos                                                                                                                                                                                                          | Decidido  |
 | i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider.tsx`                                                                                                                               | Decidido  |
 | `timeout` de `waitFor`                         | Global en `config` (30 000 ms) y opcional en la llamada; deja de escuchar al cumplirse, vencer o cancelarse                                                                                                                                             | Decidido  |
