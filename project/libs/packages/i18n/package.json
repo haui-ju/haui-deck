@@ -1,6 +1,6 @@
 {
   "name": "@haui-ju/i18n",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Idioma activo, diccionarios por ámbito, traducción tipada y hooks de React (useT, useLocale), para Vite y Next",
   "type": "module",
   "sideEffects": false,
