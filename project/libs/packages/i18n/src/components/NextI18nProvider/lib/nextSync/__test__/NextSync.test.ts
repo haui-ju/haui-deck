@@ -252,6 +252,52 @@ describe('NextSync: hidratación y reinicios', () => {
     stop();
   });
 
+  it('una ráfaga alternada de otra pestaña termina en el último idioma aunque la página repinte a mitad', () => {
+    const { sync, adopt, snapshot } = setup();
+    const net = new FakeNetwork();
+    const stop = sync.start({ cookieName: 'locale', broadcast: net.tab() });
+    const other = net.tab();
+    other.post('en');
+    sync.update({ ...snapshot, locale: 'en' });
+    other.post('es');
+    other.post('en');
+    expect(adopt.mock.calls.map(call => call[0])).toEqual(['en', 'es', 'en']);
+    stop();
+  });
+
+  it('el idioma elegido por el usuario cuenta como destino para los mensajes que llegan antes de repintar', () => {
+    const { sync, adopt } = setup();
+    const net = new FakeNetwork();
+    const stop = sync.start({ cookieName: 'locale', broadcast: net.tab() });
+    sync.choose('en');
+    net.tab().post('en');
+    expect(adopt).not.toHaveBeenCalled();
+    net.tab().post('es');
+    expect(adopt).toHaveBeenCalledWith('es');
+    stop();
+  });
+
+  it('reconcile no sigue a la cookie ni la pisa mientras la página va a un idioma elegido que aún no pinta', () => {
+    const { sync, adopt } = setup('es');
+    document.cookie = 'locale=en; path=/';
+    sync.choose('en');
+    const mark = sync.latest();
+    sync.reconcile('local', false);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(sync.latest()).toBe(mark);
+    document.cookie = 'locale=; max-age=0; path=/';
+  });
+
+  it('reconcile vuelve a seguir a la cookie cuando la página ya pinta el idioma elegido', () => {
+    const { sync, adopt, snapshot } = setup('es');
+    sync.choose('en');
+    sync.update({ ...snapshot, locale: 'en' });
+    document.cookie = 'locale=es; path=/';
+    sync.reconcile('local', false);
+    expect(adopt).toHaveBeenCalledWith('es');
+    document.cookie = 'locale=; max-age=0; path=/';
+  });
+
   it('cuando el reintento guarda, avisa por el canal', async () => {
     const { sync } = setup();
     const net = new FakeNetwork();

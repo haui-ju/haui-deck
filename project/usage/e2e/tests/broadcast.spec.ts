@@ -279,6 +279,20 @@ test.describe("idioma entre pestañas por @haui-ju/web (cookie)", () => {
     await expect(app.marker(b)).toHaveText(app.text.es, { timeout: 5_000 });
   });
 
+  test("ráfaga alternada en A (en, es, en, es, en): todas las pestañas acaban en el último, con el selector y la cookie", async ({ context, app }) => {
+    const a = await open(context, app);
+    const b = await open(context, app);
+    for (const locale of ["en", "es", "en", "es", "en"]) await a.locator("nav select").selectOption(locale);
+    for (const page of [a, b]) {
+      await expect(app.marker(page)).toHaveText(app.text.en, { timeout: 8_000 });
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.locator("nav select")).toHaveValue("en");
+    }
+    await a.waitForTimeout(3_000);
+    for (const page of [a, b]) await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect((await context.cookies()).find((cookie) => cookie.name === "locale")?.value).toBe("en");
+  });
+
   test("con el backend lento, una pestaña nueva abre en el idioma actual sin esperarlo", async ({ context, request, sid, app }) => {
     test.skip(!app.backend, "sin backend no hay escenario lento");
     const a = await open(context, app);

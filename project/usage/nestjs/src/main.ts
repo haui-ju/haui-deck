@@ -8,7 +8,7 @@ import { MeController } from './me/me.controller';
 import { SessionsService } from './me/sessions.service';
 import { ProductsController } from './products/products.controller';
 
-const APP_PORTS = [5194, 5193, 5196, 5198, 5199];
+const APP_PORTS = [5194, 5193, 5196, 5198, 5199, 5291];
 
 @Module({ controllers: [ProductsController, MeController], providers: [SessionsService] })
 class AppModule {}

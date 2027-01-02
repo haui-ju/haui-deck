@@ -31,9 +31,9 @@ interface StartOptions {
 }
 
 /**
- * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario, el canal entre pestañas (`broadcast`) y los reintentos y revalidaciones de `resolve` desde el cliente.
+ * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario y el idioma al que va la página (`wanted`: lo último que eligió el usuario o adoptó un mensaje, hasta que la página lo muestra; un mensaje se compara con él y no con lo pintado, así en una ráfaga alternada un mensaje intermedio que ya se repintó no hace ignorar al último), el canal entre pestañas (`broadcast`) y los reintentos y revalidaciones de `resolve` desde el cliente.
  *
- * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Con `broadcast` (y sin `routing`) las pestañas se avisan del idioma y, al montar, esta pregunta a las otras el idioma actual (`ask`) y lo aplica si es válido y el servidor no tomó el idioma del backend, el usuario no eligió y no hay un guardado pendiente; sin `broadcast` cada pestaña va por su cuenta. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar: si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie.
+ * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Con `broadcast` (y sin `routing`) las pestañas se avisan del idioma y, al montar, esta pregunta a las otras el idioma actual (`ask`) y lo aplica si es válido y el servidor no tomó el idioma del backend, el usuario no eligió y no hay un guardado pendiente; sin `broadcast` cada pestaña va por su cuenta. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar y en cada cambio del idioma pintado (no actúa mientras la página va hacia un idioma elegido que aún no pinta: la cookie la comparten las pestañas y en una ráfaga alternada tendría valores intermedios que harían volver atrás): si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie.
  *
  * @param options - `{ persistence, locales }`. `persistence`: la cookie de `persist`. `locales`: idiomas válidos.
  *
@@ -54,7 +54,7 @@ export class NextSync {
 
   private choices = 0;
 
-  private adopted?: string;
+  private wanted?: string;
 
   private channel?: LocaleBroadcast;
 
@@ -72,11 +72,12 @@ export class NextSync {
 
   update(snapshot: Snapshot): void {
     this.snapshot = snapshot;
+    if (snapshot.locale === this.wanted) this.wanted = undefined;
   }
 
-  choose = (): number => {
+  choose = (locale?: string): number => {
     this.choices += 1;
-    this.adopted = undefined;
+    this.wanted = locale;
     return this.choices;
   };
 
@@ -101,12 +102,13 @@ export class NextSync {
   reconcile(origin: Origin | undefined, routing: boolean): void {
     const current = this.snapshot;
     if (!current) return;
+    if (this.wanted && this.wanted !== current.locale) return;
     const saved = this.persistence.read();
     const next = matchLocale(this.locales, saved);
     const follows = !routing && origin !== 'backend' && next && next !== current.locale;
     if (follows) {
       this.choices += 1;
-      this.adopted = next;
+      this.wanted = next;
       current.instance.adopt(next);
       return;
     }
@@ -172,16 +174,16 @@ export class NextSync {
   private receive(message: string): void {
     this.pending.sync();
     const next = this.valid(message);
-    if (!next || next === this.adopted) return;
+    if (!next) return;
     this.choices += 1;
-    this.adopted = next;
+    this.wanted = next;
     this.snapshot?.instance.adopt(next);
   }
 
   private valid(value: unknown): string | undefined {
     const { locale, locales } = this.snapshot ?? { locale: '', locales: [] };
     const next = matchLocale(locales, value);
-    if (next === locale) return undefined;
+    if (next === (this.wanted ?? locale)) return undefined;
     return next;
   }
 

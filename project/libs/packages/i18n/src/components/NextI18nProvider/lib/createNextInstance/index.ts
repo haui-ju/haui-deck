@@ -14,7 +14,7 @@ interface Options extends Omit<LoadedI18n, 'dir' | 'routing'> {
   navigate?: (locale: string) => void;
   broadcast?: (locale: string) => void;
   queue?: SaveQueue;
-  onChoose?: () => number;
+  onChoose?: (locale?: string) => number;
   current?: () => number;
   onError?: (error: unknown, locale: string) => void;
   onMissingKey?: (key: string, locale: string) => void;
@@ -35,7 +35,7 @@ const saveFailure = (outcome: { kind: string; error?: unknown }): unknown => {
  *
  * `setLocale` normaliza el idioma como `matchLocale` y lo aplica enseguida (cookie, `broadcast` y `refresh` o `navigate`) sin esperar a `save`; `save` corre por detrás en una cola (de uno en uno y en orden: gana el último clic; el mismo guardado no se repite) y, si falla o vence (como mucho 10 000 ms), avisa a `onError` y deja el idioma pendiente de guardar (`isPending()`, `retrySave()`). Sin red (`navigator.onLine` en `false`) escribe la cookie pero no refresca ni navega, porque el servidor no responde y Next recargaría la página en blanco; al volver la red `NextSync` lo aplica. `applyLocale` no llama a `save` y borra el pendiente. `adopt` aplica un idioma que viene del backend o de otra pestaña sin tocar el pendiente. `clearPending()` borra el pendiente y detiene sus reintentos (para el cierre de sesión). El idioma nuevo llega después por las props del provider.
  *
- * @param options - `Options`. Lo que devuelve `loadI18n` más `pending` (el guardado pendiente, que vive más que la instancia), `refresh` (`router.refresh`), `navigate` (`router.replace` con el idioma en la URL o el refresco coalescido en modo cookie: sustituye a `refresh`), `broadcast` (avisa a las demás pestañas), `queue` (la cola de guardados, que vive más que la instancia; sin ella la instancia crea la suya), `onChoose` (cuenta una elección del usuario y devuelve su número) y `current` (el número de la última elección), que el provider comparte con `NextSync`, y `onError`.
+ * @param options - `Options`. Lo que devuelve `loadI18n` más `pending` (el guardado pendiente, que vive más que la instancia), `refresh` (`router.refresh`), `navigate` (`router.replace` con el idioma en la URL o el refresco coalescido en modo cookie: sustituye a `refresh`), `broadcast` (avisa a las demás pestañas), `queue` (la cola de guardados, que vive más que la instancia; sin ella la instancia crea la suya), `onChoose` (cuenta una elección del usuario, recibe su idioma y devuelve su número) y `current` (el número de la última elección), que el provider comparte con `NextSync`, y `onError`.
  */
 export const createNextInstance = (options: Options): NextInstance => {
   const {
@@ -121,7 +121,7 @@ export const createNextInstance = (options: Options): NextInstance => {
   const setLocale = async (input: string): Promise<boolean> => {
     const next = matchLocale(locales, input);
     if (!next) return false;
-    const mark = onChoose();
+    const mark = onChoose(next);
     adopt(next);
     broadcast?.(next);
     void settle(next, mark);
