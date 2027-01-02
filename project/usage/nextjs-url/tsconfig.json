@@ -32,6 +32,15 @@
       ],
       "@i18n-app/*": [
         "./src/i18n-app/*"
+      ],
+      "@providers/*": [
+        "./src/providers/*"
+      ],
+      "@web/*": [
+        "./src/web/*"
+      ],
+      "@broadcast-state/*": [
+        "./src/broadcast-state/*"
       ]
     },
     "allowJs": true,

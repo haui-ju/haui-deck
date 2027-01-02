@@ -13,6 +13,7 @@
     "@haui-ju/api": "link:../../libs/packages/api",
     "@haui-ju/i18n": "link:../../libs/packages/i18n",
     "@haui-ju/query": "link:../../libs/packages/query",
+    "@haui-ju/web": "link:../../libs/packages/web",
     "@tanstack/react-query": "5.109.0",
     "axios": "1.23.0",
     "react": "19.3.1",

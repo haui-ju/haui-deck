@@ -6,4 +6,5 @@ export default {
   'nav.home': 'Home',
   'nav.about': 'About',
   'nav.language': 'Language',
+  'nav.cart': 'Cart',
 } as const satisfies Translation<typeof es>;

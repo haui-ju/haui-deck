@@ -3,7 +3,9 @@
   "locales": {
     "en": {
       "header.title": "6ee4d2ff",
-      "header.description": "4357b829"
+      "header.description": "4357b829",
+      "cart.add": "365e6127",
+      "cart.empty": "bc1261d1"
     }
   }
 }

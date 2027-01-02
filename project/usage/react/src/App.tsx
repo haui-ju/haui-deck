@@ -1,5 +1,6 @@
 import { useT } from '@haui-ju/i18n/react';
 import type { FC } from 'react';
+import CartCount from '@components/app/CartCount';
 import LocaleSwitch from '@components/app/LocaleSwitch';
 import InvoicesView from '@views/billing/invoices';
 import CatalogView from '@views/catalog';
@@ -14,6 +15,7 @@ const App: FC = () => {
     <>
       <nav>
         <LocaleSwitch />
+        <CartCount />
         <button type="button">{t('nav.logout')}</button>
       </nav>
       <ProductsView />

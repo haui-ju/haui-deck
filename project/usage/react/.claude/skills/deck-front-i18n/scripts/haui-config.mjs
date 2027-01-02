@@ -12,7 +12,9 @@ import path from "node:path";
 
 export const CONFIG_FILE = ".haui-deck/config.yaml";
 
-export const PATH_KEYS = ["src", "core", "lib", "hooks", "components", "views", "store", "endpointDocs"];
+export const PATH_KEYS = ["src", "core", "lib", "hooks", "components", "views", "store"];
+
+const DEFAULT_ENDPOINT_DOCS = "docs/endpoints";
 
 const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 const PLAIN_UNSAFE = /^[\s\-?:,[\]{}#&*!|>'"%@`]|[:#]\s|\s$|:$/;
@@ -239,6 +241,65 @@ export function readConfig(root) {
   }
 }
 
+/**
+ * Ruta segura escrita a mano en el config: relativa a la raíz y sin `..`.
+ * @throws {Error} si es absoluta o sale de la raíz.
+ */
+export function assertRelativePath(label, value) {
+  if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value)) {
+    throw new Error(`${label} "${value}" debe ser relativa a la raíz del proyecto: corrígela en ${CONFIG_FILE}`);
+  }
+  if (value.split(/[\\/]/).includes("..")) {
+    throw new Error(`${label} "${value}" no puede salir de la raíz del proyecto (..): corrígela en ${CONFIG_FILE}`);
+  }
+  return value;
+}
+
+function ancestors(start) {
+  const dirs = [];
+  let dir = path.resolve(start);
+  for (;;) {
+    dirs.push(dir);
+    const parent = path.dirname(dir);
+    if (parent === dir) return dirs;
+    dir = parent;
+  }
+}
+
+function hasFile(dir, name) {
+  return fs.existsSync(path.join(dir, name));
+}
+
+function isWorkspaceRoot(dir) {
+  if (hasFile(dir, "turbo.json") || hasFile(dir, "pnpm-workspace.yaml")) return true;
+  try {
+    if (readConfig(dir).workspace) return true;
+    return Boolean(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).workspaces);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Raíz del proyecto. `CLAUDE_PROJECT_DIR` manda; si no, sube buscando `.haui-deck` (antes el que tiene `config.yaml`) y se detiene en el primer directorio con `.git` o `turbo.json`.
+ * Un `.haui-deck` más arriba que el `package.json` más cercano solo se acepta si ese ancestro es raíz de un workspace: así un proyecto nuevo nunca escribe en un ancestro ajeno.
+ * Sin `.haui-deck`, la raíz es la del Turborepo, si no el directorio con `package.json` más cercano, si no el del `.git` y si no `start`.
+ */
+export function resolveRoot(start = process.cwd()) {
+  if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
+  const dirs = ancestors(start);
+  const stop = dirs.findIndex((dir) => hasFile(dir, ".git") || hasFile(dir, "turbo.json"));
+  const scope = stop === -1 ? dirs : dirs.slice(0, stop + 1);
+  const pkg = scope.findIndex((dir) => hasFile(dir, "package.json"));
+  const withConfig = scope.findIndex((dir) => hasFile(dir, CONFIG_FILE));
+  const deck = withConfig === -1 ? scope.findIndex((dir) => hasFile(dir, ".haui-deck")) : withConfig;
+  if (deck !== -1 && (pkg === -1 || deck <= pkg || isWorkspaceRoot(scope[deck]))) return scope[deck];
+  if (stop !== -1 && hasFile(dirs[stop], "turbo.json")) return dirs[stop];
+  if (pkg !== -1) return scope[pkg];
+  if (stop !== -1) return dirs[stop];
+  return dirs[0];
+}
+
 export function requireApprovedPaths(root) {
   const config = readConfig(root);
   const paths = config.paths;
@@ -251,5 +312,97 @@ export function requireApprovedPaths(root) {
   }
   const missing = PATH_KEYS.filter((key) => typeof paths[key] !== "string" || paths[key] === "");
   if (missing.length) throw new Error(`Faltan rutas en ${CONFIG_FILE} (paths): ${missing.join(", ")}`);
+  PATH_KEYS.forEach((key) => assertRelativePath(`paths.${key}`, paths[key]));
   return paths;
+}
+
+/**
+ * Se lanza cuando una app tiene su código fuera de `src/`: el código siempre va en `src/` y las skills no mueven archivos.
+ */
+export class SrcRequiredError extends Error {
+  constructor(appRoot) {
+    super(`La app "${appRoot}" no tiene src/ y el código siempre va en src/. Mueve app/ (o pages/) a src/app/ y el resto de carpetas de código dentro de src/, ajusta los alias del tsconfig (por ejemplo "@/*": ["./src/*"]) y vuelve a ejecutar la skill. La skill no mueve archivos.`);
+    this.name = "SrcRequiredError";
+  }
+}
+
+/**
+ * Carpeta de código de una app, relativa a su raíz: siempre `src`.
+ * @throws {SrcRequiredError} si la app tiene `app/` o `pages/` en su raíz y no tiene `src/`.
+ */
+export function appSrc(appRoot) {
+  if (fs.existsSync(path.join(appRoot, "src"))) return "src";
+  const outside = ["app", "pages"].some((name) => fs.existsSync(path.join(appRoot, name)));
+  if (outside) throw new SrcRequiredError(appRoot);
+  return "src";
+}
+
+/**
+ * Se lanza cuando el config no tiene una ruta que una skill necesita.
+ * La skill debe preguntar al usuario (`suggestion` es la propuesta) y guardar la respuesta con `ensure-haui-deck.mjs set`.
+ */
+export class MissingPathError extends Error {
+  constructor(key, suggestion, section) {
+    super(`Falta ${section}.${key} en ${CONFIG_FILE}: pregunta al usuario si "${suggestion}" es correcta y guárdala con "ensure-haui-deck.mjs set ${section}.${key} <ruta>"`);
+    this.name = "MissingPathError";
+    this.key = key;
+    this.suggestion = suggestion;
+  }
+}
+
+function appNames(apps) {
+  return Object.keys(apps).join(", ") || "ninguna";
+}
+
+/**
+ * Decide en qué app se trabaja. Sin `workspace` la app es la raíz.
+ * Con `workspace`: gana `app`; si no, la app cuyo directorio contiene `cwd`; si no se puede decidir, lanza un error que lista las apps.
+ * @returns {{ name: string | null, dir: string, root: string }} `root` es la ruta absoluta de la app.
+ */
+export function resolveApp(root, { cwd = process.cwd(), app } = {}) {
+  const absRoot = path.resolve(root);
+  const apps = readConfig(absRoot).workspace?.apps;
+  if (!apps || typeof apps !== "object") return { name: null, dir: ".", root: absRoot };
+  const found = (name) => ({ name, dir: apps[name], root: path.resolve(absRoot, apps[name]) });
+  if (app) {
+    if (!Object.hasOwn(apps, app)) throw new Error(`La app "${app}" no está en workspace.apps de ${CONFIG_FILE} (apps: ${appNames(apps)})`);
+    return found(app);
+  }
+  const relative = path.relative(absRoot, path.resolve(cwd));
+  const inside = Object.keys(apps)
+    .filter((name) => relative === apps[name] || relative.startsWith(`${apps[name]}${path.sep}`))
+    .sort((a, b) => apps[b].length - apps[a].length);
+  if (inside.length) return found(inside[0]);
+  throw new Error(`No se sabe en qué app trabajar (apps: ${appNames(apps)}): indica --app <nombre> o ejecuta desde la carpeta de la app`);
+}
+
+/**
+ * Ruta absoluta de `key`: de `packages` en un Turborepo (hay `workspace`) o de `paths` en una app normal.
+ * Si `app` viene y hay `workspace`, debe existir en `workspace.apps`.
+ * @throws {MissingPathError} si la clave no está en el config.
+ */
+export function requirePath(root, key, { app } = {}) {
+  const absRoot = path.resolve(root);
+  const config = readConfig(absRoot);
+  const monorepo = Boolean(config.workspace && typeof config.workspace === "object");
+  if (monorepo && app) resolveApp(absRoot, { app });
+  const section = monorepo ? "packages" : "paths";
+  const value = config[section]?.[key];
+  if (typeof value === "string" && value !== "") return path.resolve(absRoot, assertRelativePath(`${section}.${key}`, value));
+  let suggestion = path.posix.join(config.paths?.src ?? "src", key);
+  if (key === "src") suggestion = "src";
+  if (key === "endpointDocs") suggestion = DEFAULT_ENDPOINT_DOCS;
+  if (monorepo) suggestion = path.posix.join("packages", key);
+  throw new MissingPathError(key, suggestion, section);
+}
+
+/**
+ * Carpeta de las fichas de endpoints, relativa a la raíz: `docs.endpoints`, si no `paths.endpointDocs` (config antigua) y si no `docs/endpoints`.
+ */
+export function endpointDocs(root) {
+  const config = readConfig(root);
+  for (const value of [config.docs?.endpoints, config.paths?.endpointDocs]) {
+    if (typeof value === "string" && value !== "") return value;
+  }
+  return DEFAULT_ENDPOINT_DOCS;
 }

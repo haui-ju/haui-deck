@@ -482,10 +482,10 @@ for (const app of APPS) {
       await page.goto("/");
       await expect(select(page)).toBeVisible();
       await page.evaluate(() => {
-        const channel = new BroadcastChannel("haui-i18n:locale");
-        for (const message of ["xx", "", "<script>alert(1)</script>", 42, null, { locale: "en" }, ["en"], "A".repeat(10_000), "__proto__"]) {
-          channel.postMessage(message);
-        }
+        const channel = new BroadcastChannel("i18n:locale-locale");
+        const datas = ["xx", "", "<script>alert(1)</script>", 42, null, { locale: "en" }, ["en"], "A".repeat(10_000), "__proto__"];
+        for (const data of datas) channel.postMessage(data);
+        for (const data of datas) channel.postMessage({ kind: "message", id: "hostil", from: "otra", data });
         channel.close();
       });
       await page.waitForTimeout(1_500);

@@ -5,7 +5,9 @@
       "header.title": "fe2fe64a",
       "header.create": "2aea3407",
       "list.count": "d2939585",
-      "list.removeConfirm": "e359935c"
+      "list.removeConfirm": "e359935c",
+      "cart.add": "365e6127",
+      "cart.empty": "bc1261d1"
     }
   }
 }

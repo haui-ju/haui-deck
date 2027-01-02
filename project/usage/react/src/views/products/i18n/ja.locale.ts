@@ -15,4 +15,6 @@ export default {
     other: '{value} 個のファイル',
   },
   'list.removeConfirm': '{name} を削除しようとしています。この操作は元に戻せません。',
+  'cart.add': 'カートに追加',
+  'cart.empty': 'カートを空にする',
 } as const satisfies Translation<typeof es>;

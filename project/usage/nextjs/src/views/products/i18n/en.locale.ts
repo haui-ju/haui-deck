@@ -11,4 +11,6 @@ export default {
     other: '{value} products',
   },
   'list.removeConfirm': 'You are about to delete {name}. This cannot be undone.',
+  'cart.add': 'Add to cart',
+  'cart.empty': 'Empty cart',
 } as const satisfies Translation<typeof es>;

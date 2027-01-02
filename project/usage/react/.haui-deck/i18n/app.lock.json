@@ -3,15 +3,18 @@
   "locales": {
     "en": {
       "nav.logout": "edf1ccdc",
-      "nav.language": "39fe6c43"
+      "nav.language": "39fe6c43",
+      "nav.cart": "061116fb"
     },
     "it": {
       "nav.logout": "a19d8801",
-      "nav.language": "b3c5ced4"
+      "nav.language": "b3c5ced4",
+      "nav.cart": "bc0da38c"
     },
     "ja": {
       "nav.logout": "90ddd827",
-      "nav.language": "a4af7f96"
+      "nav.language": "a4af7f96",
+      "nav.cart": "9a3ea8a0"
     }
   }
 }

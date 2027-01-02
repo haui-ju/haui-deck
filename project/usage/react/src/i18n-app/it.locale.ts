@@ -5,4 +5,5 @@ import type es from './es.locale';
 export default {
   'nav.logout': 'Esci',
   'nav.language': 'Lingua',
+  'nav.cart': 'Carrello',
 } as const satisfies Translation<typeof es>;

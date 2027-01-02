@@ -5,4 +5,6 @@ import type es from './es.locale';
 export default {
   'header.title': 'Welcome',
   'header.description': 'Home page in English, statically generated.',
+  'cart.add': 'Add to cart',
+  'cart.empty': 'Empty cart',
 } as const satisfies Translation<typeof es>;

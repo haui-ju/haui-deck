@@ -11,6 +11,9 @@ importers:
       '@haui-ju/i18n':
         specifier: link:../../libs/packages/i18n
         version: link:../../libs/packages/i18n
+      '@haui-ju/web':
+        specifier: link:../../libs/packages/web
+        version: link:../../libs/packages/web
       next:
         specifier: 16.5.3
         version: 16.5.3(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

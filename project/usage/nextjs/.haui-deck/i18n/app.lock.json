@@ -3,7 +3,8 @@
   "locales": {
     "en": {
       "nav.logout": "edf1ccdc",
-      "nav.language": "39fe6c43"
+      "nav.language": "39fe6c43",
+      "nav.cart": "061116fb"
     }
   }
 }

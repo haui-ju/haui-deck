@@ -10,7 +10,7 @@ const es = {
 
 export const loaders = {
   es,
-  en: () => import('./bundles/en.bundle').then((module) => loadScopes(module.default)),
+  en: () => import('./bundles/en.bundle').then(module => loadScopes(module.default)),
 };
 
 declare module '@haui-ju/i18n' {

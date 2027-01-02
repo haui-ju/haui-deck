@@ -6,21 +6,27 @@
       "header.create": "2aea3407",
       "list.count": "d2939585",
       "list.files": "04cbab7f",
-      "list.removeConfirm": "e359935c"
+      "list.removeConfirm": "e359935c",
+      "cart.add": "365e6127",
+      "cart.empty": "bc1261d1"
     },
     "it": {
       "header.title": "c8462171",
       "header.create": "c680fdd6",
       "list.count": "6b164c0e",
       "list.files": "d7b350aa",
-      "list.removeConfirm": "2a8e6e0c"
+      "list.removeConfirm": "2a8e6e0c",
+      "cart.add": "8aabd724",
+      "cart.empty": "479767c1"
     },
     "ja": {
       "header.title": "24bca9dd",
       "header.create": "bc97df89",
       "list.count": "66223545",
       "list.files": "f000b834",
-      "list.removeConfirm": "b4d96128"
+      "list.removeConfirm": "b4d96128",
+      "cart.add": "6fc8ead3",
+      "cart.empty": "ef232134"
     }
   }
 }

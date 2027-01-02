@@ -9,10 +9,12 @@ description: >-
   React/TypeScript project, or asks to apply or update the frontend standards.
 disable-model-invocation: true
 argument-hint: "[--force]"
-allowed-tools: Bash(node *apply-rules.mjs*), Read
+allowed-tools: Bash(node *apply-rules.mjs*), Bash(node *ensure-haui-deck.mjs*), Read
 ---
 
 # Deck front rules
+
+Las reglas son del proyecto, no de una app. En un Turborepo (`workspace` en `.haui-deck/config.yaml`) el script reescribe los `paths:` de cada regla con el prefijo de cada app de `workspace.apps` (`apps/web/src/**/*.{ts,tsx}`) y de `packages.core` (`packages/core/src/**/*.{ts,tsx}`); al agregar una app, vuelve a ejecutar la skill. El código siempre va en `src/`: si una app tiene `app/` en su raíz y no `src/`, la skill se niega (no escribe nada) y explica el paso: mover `app/` a `src/app/` y ajustar los alias del `tsconfig`; no mueve archivos. Si el error es `{ "missing", "suggestion", … }`, falta `packages.core`: pregunta al usuario si `suggestion` es correcta y guárdala con `node "${CLAUDE_SKILL_DIR}/../deck-core-init/scripts/ensure-haui-deck.mjs" set packages.<missing> <ruta>`; luego repite.
 
 ## Instructions
 

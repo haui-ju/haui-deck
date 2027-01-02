@@ -17,6 +17,9 @@ importers:
       '@haui-ju/query':
         specifier: link:../../libs/packages/query
         version: link:../../libs/packages/query
+      '@haui-ju/web':
+        specifier: link:../../libs/packages/web
+        version: link:../../libs/packages/web
       '@tanstack/react-query':
         specifier: 5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)

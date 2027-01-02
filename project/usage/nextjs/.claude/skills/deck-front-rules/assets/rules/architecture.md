@@ -28,6 +28,12 @@ src/
   i18n-app/                        textos del componente raíz (App)
     es.locale.ts                   idioma por defecto: lo escribe el usuario
     en.locale.ts                   idioma generado por /deck-front-i18n; no se modifica a mano
+  web/                             configuración del proyecto por subruta de @haui-ju/web → web.md
+    broadcast-channel/
+      channels.type.ts             canales y namespaces (tipos; con export {})
+      config.ts                    Broadcast.config: se carga en main.tsx (Vite) o instrumentation-client.ts (Next)
+  providers/
+    I18nAppProvider.tsx            providers de cliente que envuelven la app (i18n, web…)
   styles/
     globals.css                    Tailwind (@theme con los tokens --st-*), base y animaciones: el único css general
     variants/periodo.css           variantes visuales: cambian los tokens (data-theme)
@@ -39,6 +45,7 @@ src/
       __test__/Api.test.ts         pruebas de la lib, en el __test__/ de su carpeta
     format/index.ts
   store/useSessionStore.ts         estado global                   → state-and-data.md
+  broadcast-state/cartState.ts     estado compartido entre pestañas usado por 2+ vistas → web.md
   core/                            espejo del backend              → core.md
     config/                        servicio (alias de services:)
       users/v1/
@@ -69,6 +76,7 @@ src/
       i18n/                        textos de TODA la vista: es.locale.ts y en.locale.ts; claves por sección (header.title) y prefijo = su carpeta (products.header.title)
       dictionary.ts                etiquetas e iconos de enums
       hooks/ lib/ store/           de la vista: los usan 2+ secciones
+      broadcast-state/             estados compartidos entre pestañas de la vista (la vista es el nivel mínimo)
       components/
         HeaderProducts/            sección de primer nivel
         MainContentProducts/
@@ -96,6 +104,9 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 | `components` (genéricos) | `components`, `lib` |
 | `components/app` | `components/app`, `components`, `lib`, `store`, `core` |
 | `store` | `store`, `lib` |
+| `broadcast-state` | `broadcast-state`, `lib`, `web` y paquetes |
+| `web` (config del proyecto) | paquetes y `lib` |
+| `providers` | paquetes, `i18n` y `web` |
 | `core` | `core`, `lib`, `store` |
 | `views` | todo lo anterior y su propia carpeta |
 
@@ -105,7 +116,7 @@ Monorepo: la misma separación repartida en `apps/*` (views) y `packages/{common
 
 `./` solo para lo que vive dentro de la misma carpeta de componente (o el mismo archivo hermano); al cruzar ámbitos se usa el **alias de su ámbito**. Nunca `../`.
 
-Son 8 alias fijos, uno por carpeta de primer nivel de `src/`: `@core/*`, `@store/*`, `@lib/*`, `@hooks/*`, `@components/*`, `@views/*` y, con i18n, `@i18n/*` y `@i18n-app/*`. No hay un alias por vista: no crecen con el número de vistas.
+Son 11 alias fijos, uno por carpeta de primer nivel de `src/`: `@core/*`, `@store/*`, `@lib/*`, `@hooks/*`, `@components/*`, `@views/*`, `@web/*`, `@providers/*`, `@broadcast-state/*` y, con i18n, `@i18n/*` y `@i18n-app/*` (los de `web`, `providers` y `broadcast-state` solo existen si el proyecto usa esas carpetas). No hay un alias por vista: no crecen con el número de vistas.
 
 ```tsx
 // dentro de ProductCard/
@@ -158,13 +169,14 @@ Es la escalera de `architecture-base.md` con nombres de front: proyecto = proyec
 
 | Ámbito | Dónde | Lo usan |
 | --- | --- | --- |
-| Proyecto | `src/hooks/`, `src/lib/`, `src/store/` | 2 o más vistas |
-| Vista | `views/<feature>/{hooks,lib,store}/` | 2 o más secciones |
+| Proyecto | `src/hooks/`, `src/lib/`, `src/store/`, `src/broadcast-state/` | 2 o más vistas |
+| Vista | `views/<feature>/{hooks,lib,store}/`, `views/<feature>/broadcast-state/` | 2 o más secciones (en `broadcast-state/`, una sola basta: la vista es el mínimo) |
 | Componente (sección o subcomponente) | `<Componente>/{hooks,lib,store}/` y `<Componente>/blocks/` | su propio `index.tsx` y 2 o más de sus partes |
 | Bloque | `<Bloque>/{hooks,lib,store}/` | solo ese bloque |
 
 Ejemplo completo en «Estructura de ejemplo», arriba.
 
+- `broadcast-state/` sigue la misma escalera que `store/` con la **vista como nivel mínimo**: nunca dentro de un componente o una sección; en un monorepo, `packages/common/src/broadcast-state/`. Detalle en `web.md`.
 - Un store que no es global se reinicia al desmontar su componente (`state-and-data.md`).
 - Tamaño de carpeta: `architecture-base.md`. En front, cuando los genéricos se acumulan se agrupan por tema (`components/form/Input`, `components/feedback/Toast`) y un proyecto grande crece en profundidad (`views/<dominio>/<feature>/`).
 

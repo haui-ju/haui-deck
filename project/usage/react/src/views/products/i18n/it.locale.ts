@@ -17,4 +17,6 @@ export default {
     other: '{value} file',
   },
   'list.removeConfirm': 'Stai per eliminare {name}. L\'operazione non può essere annullata.',
+  'cart.add': 'Aggiungi al carrello',
+  'cart.empty': 'Svuota il carrello',
 } as const satisfies Translation<typeof es>;

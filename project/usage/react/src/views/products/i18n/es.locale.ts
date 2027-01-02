@@ -12,4 +12,6 @@ export default {
     other: '{value} archivos',
   },
   'list.removeConfirm': 'Vas a eliminar {name}. No se puede deshacer.',
+  'cart.add': 'Agregar al carrito',
+  'cart.empty': 'Vaciar carrito',
 } as const;

@@ -2,7 +2,8 @@
   "scope": "src/i18n-app",
   "locales": {
     "en": {
-      "nav.language": "39fe6c43"
+      "nav.language": "39fe6c43",
+      "nav.cart": "061116fb"
     }
   }
 }

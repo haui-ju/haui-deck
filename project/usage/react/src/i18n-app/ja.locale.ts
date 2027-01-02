@@ -5,4 +5,5 @@ import type es from './es.locale';
 export default {
   'nav.logout': 'ログアウト',
   'nav.language': '言語',
+  'nav.cart': 'カート',
 } as const satisfies Translation<typeof es>;

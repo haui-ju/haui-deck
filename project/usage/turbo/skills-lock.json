@@ -1,0 +1,10 @@
+{
+  "skills": {
+    "deck-front-web": {
+      "computedHash": "4ac4e3b553ababba60962a26e23580fbde84c720cdee20c093a68249cb167a6c",
+      "source": "../../../suit/front",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}

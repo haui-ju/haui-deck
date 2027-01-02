@@ -31,6 +31,15 @@
       ],
       "@core/*": [
         "./src/core/*"
+      ],
+      "@providers/*": [
+        "./src/providers/*"
+      ],
+      "@web/*": [
+        "./src/web/*"
+      ],
+      "@broadcast-state/*": [
+        "./src/broadcast-state/*"
       ]
     }
   },

@@ -1,0 +1,20 @@
+{
+  "skills": {
+    "deck-front-i18n": {
+      "computedHash": "6765f7f8584808bf211869b658d8ce98b3da70c73d960c255f728a4dbc4de5c2",
+      "source": "../../../suit/front",
+      "sourceType": "local"
+    },
+    "deck-front-rules": {
+      "computedHash": "7bde4dea5199874c24005c98b15df20a84ce18c6ae228887135d0eb2f29214b9",
+      "source": "../../../suit/front",
+      "sourceType": "local"
+    },
+    "deck-front-web": {
+      "computedHash": "4ac4e3b553ababba60962a26e23580fbde84c720cdee20c093a68249cb167a6c",
+      "source": "../../../suit/front",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}
