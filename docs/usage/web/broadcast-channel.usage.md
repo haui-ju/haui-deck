@@ -8,7 +8,7 @@ Cada API del navegador tiene su documento en `docs/usage/web/<api>.usage.md`; es
 
 - **Un paquete** `@haui-ju/web`, **una subruta por API**, con el nombre estándar de la API en kebab-case.
 - **Dentro de cada subruta**, una clase estática con nombre corto que no tapa el global del navegador. Un hook en `/react` solo cuando React necesita un puente (leer un valor que cambia); para escuchar basta un `useEffect`.
-- **Sin dependencias.** React es dependencia opcional (_peer_), solo para `/react`.
+- **Sin dependencias.** React es dependencia opcional (_peer_), solo para `/react`. TypeScript 5.5 o posterior también es peer opcional: con él, `data => data.type === 'login'` estrecha el tipo en `waitFor` (sección 4).
 - **Solo navegadores modernos.** Sin `window` (servidor) o sin la API, no hace nada y no lanza (sección 8.1).
 
 | API del navegador                          | Subruta                          | Clase       | Hook             |
@@ -96,6 +96,7 @@ declare module "@haui-ju/web/broadcast-channel" {
     shop: {
       cart: { items: number };
       stock: { sku: string; left: number };
+      filters: { q: string; sort: string };
     };
     auth: AuthChannels;
   }
@@ -180,9 +181,9 @@ Broadcast.send(
 Una pestaña que se abre después no recibe los mensajes anteriores. Con `ask` pregunta y otra pestaña responde con `answer`:
 
 ```ts
-Broadcast.in("shop").answer("cart", () => cartState.get());
+Broadcast.in("shop").answer("filters", () => currentFilters());
 
-const cart = await Broadcast.in("shop").ask("cart");
+const filters = await Broadcast.in("shop").ask("filters");
 ```
 
 - `ask` devuelve la primera respuesta, o `undefined` si no hay otras pestañas o nadie responde antes del `timeout` (300 ms por defecto). Acepta `signal` para cancelar.
@@ -209,9 +210,11 @@ if (login) router.push(login.redirectUrl);
 | Qué hace         | escucha todos los mensajes   | pregunta y espera la respuesta de un `answer` | espera un mensaje que cumpla una condición |
 | Cuántas veces    | hasta `unsubscribe()`        | una                                           | una                                        |
 | Tiempo de espera | no tiene                     | 300 ms                                        | 30 000 ms                                  |
-| Caso típico      | reaccionar siempre al logout | el carrito actual al abrir una pestaña        | esperar el login de otra pestaña           |
+| Caso típico      | reaccionar siempre al logout | los filtros actuales al abrir una pestaña     | esperar el login de otra pestaña           |
 
 La pestaña de login solo hace `Broadcast.send('session', { type: 'login', redirectUrl })`.
+
+La condición `data => data.type === 'login'` estrecha el tipo de `login` solo con **TypeScript 5.5 o posterior** (infiere el predicado de tipo). Con una versión anterior hay que escribir el predicado a mano: `(data): data is LoginMessage => …`.
 
 ### Cuántas pestañas hay
 
@@ -240,10 +243,13 @@ cartState.initial;
 
 Por dentro son los mismos métodos, ya armados: `subscribe` (actualiza el valor cuando otra pestaña lo cambia), `answer` (responde a las pestañas nuevas), `ask` (al primer uso en el navegador pregunta el valor actual, para no arrancar en el inicial) y `send` (en cada `set`). Sin `sharedState`, cada valor compartido serían unas 25 líneas escritas a mano.
 
+**Canal propio.** Un `sharedState` viaja por su propio canal interno, `<namespace>:<canal>:state` (el global, `root:<canal>:state`). `Broadcast.in('shop').sharedState('cart', …)` usa `shop:cart:state`, y `send`, `answer`, `ask` y `subscribe` sobre `'cart'` usan `shop:cart`: nunca se mezclan. Un `subscribe('cart')` normal **no** recibe los cambios del estado; para observarlo se usa `cartState.subscribe`. El tipo del valor es el que se declaró para `cart` en `Namespaces` o `Channels`.
+
 - **`get`** lee el valor actual. **`set`** acepta un valor o una función del valor anterior, y avisa a las demás pestañas. **`subscribe`** avisa de cada cambio (de esta pestaña o de otra) y devuelve `unsubscribe`. **`initial`** es el valor inicial (lo usa la hidratación, sección 8.3).
-- **`reset()`** es `set(initial)`: vuelve el valor al inicial en esta pestaña y en todas las demás.
+- **`reset()`** vuelve el valor al inicial en esta pestaña y en todas las demás.
 - **Uno por canal:** llamar dos veces a `sharedState('cart', …)` devuelve el mismo estado y **ignora el segundo valor inicial**. Regla: cada `sharedState` se crea en **un solo archivo** y se importa desde ahí.
-- **Vuelve a preguntar** cuando la página sale de la caché atrás/adelante (`pageshow`) o se descongela una pestaña dormida (`resume`), porque en ese tiempo se perdió mensajes.
+- **Vuelve a preguntar** cuando la página sale de la caché atrás/adelante (`pageshow`) o se descongela una pestaña dormida (`resume`), porque en ese tiempo se perdió mensajes. Así un estado se recupera al despertar (sección 8.8).
+- **Un mensaje por `set`.** La librería no agrupa: un `set` dentro de un `onChange` que se dispara en cada tecla envía un mensaje por tecla. Para eso se usa un debounce (una librería futura del estándar), no `set` directo.
 - **No guarda nada:** si se cierran todas las pestañas, vuelve al inicial.
 
 ### Dónde vive un `sharedState`
@@ -268,10 +274,11 @@ Broadcast.in("shop").reset();
 Broadcast.reset();
 ```
 
-- `cartState.reset()` reinicia ese estado.
+- `cartState.reset()` reinicia ese estado en todas las pestañas.
 - `Broadcast.in('shop').reset()` reinicia todos los `sharedState` de ese namespace.
 - `Broadcast.reset()` reinicia todos los `sharedState`.
-- Siempre en todas las pestañas. Ejemplo típico, el logout:
+- Los dos últimos viajan como **un solo mensaje de control**, y cada pestaña reinicia los estados que tiene: un estado que solo existe en otra pestaña también se reinicia.
+- Ejemplo típico, el logout:
 
 ```ts
 await signOut();
@@ -312,8 +319,11 @@ El usuario nunca ve estos nombres; están aquí para entender qué pasa en el na
 | -------------------------------------- | -------------- |
 | `Broadcast.send('session', …)`         | `root:session` |
 | `Broadcast.in('shop').send('cart', …)` | `shop:cart`    |
+| `Broadcast.in('shop').sharedState('cart', …)` | `shop:cart:state` |
+| `Broadcast.sharedState('player', …)`   | `root:player:state` |
 
 - `root` es el namespace interno de los canales globales y está reservado: declarar un namespace `root` no compila.
+- El `sharedState` usa su propio canal con el sufijo `:state`, así que no se mezcla con los mensajes del mismo nombre (`shop:cart`).
 - Ni el namespace ni el canal pueden llevar `:` (lanza un error), porque `a:b` + `c` chocaría con `a` + `b:c`.
 - El prefijo evita chocar con otras librerías que usen `new BroadcastChannel('cart')` a mano.
 
@@ -478,6 +488,7 @@ En Next, C pinta primero el 0 del HTML del servidor y, al hidratar, el 2 (secci�
 
 - **Para recordar datos entre visitas:** no guarda nada. Para eso está `web-storage` (futuro) o el backend.
 - **Para datos grandes o que no se pueden clonar:** cada `set` copia el valor completo a cada pestaña, y las funciones, las clases con métodos y los elementos del DOM no se pueden clonar (`set` lanza, como `send`). Se comparten ids y datos pequeños.
+- **Para escribir en cada tecla:** `set` dentro de un `onChange` envía un mensaje por tecla y la librería no los agrupa. Se usa un debounce (una librería futura del estándar) o se hace `set` al terminar de escribir.
 - **Para estado de una sola pestaña:** si nada tiene que verse igual en otra pestaña, es un store de zustand normal (`state-and-data.md`).
 - **Cuando dos pestañas no pueden escribir a la vez:** gana el último `set` (sección 9).
 
@@ -623,9 +634,14 @@ Al guardar un archivo, su módulo se vuelve a ejecutar:
 - `answer` reemplaza al anterior: no se duplica ni lanza.
 - Un `subscribe` escrito fuera de un componente se duplica en cada recarga: va dentro de un `useEffect` o guardando su `unsubscribe`. Para empezar limpio, `Broadcast.dispose()` quita todo en esa pestaña.
 
-### 8.8 Caché atrás/adelante y pestañas congeladas
+### 8.8 Caché atrás/adelante y pestañas dormidas o congeladas
 
-Una página restaurada desde la caché atrás/adelante, o una pestaña que Chrome congeló para ahorrar memoria, se perdió los mensajes de mientras tanto. `sharedState` vuelve a preguntar en `pageshow` (restaurada) y `resume` (descongelada). Los `subscribe` no recuperan lo perdido: si un canal necesita el último valor, es un `sharedState`.
+Una página restaurada desde la caché atrás/adelante, o una pestaña que Chrome congeló para ahorrar memoria, se perdió los mensajes de mientras tanto. Regla: lo que se puede, se puede; lo demás no se complica.
+
+- **`sharedState`:** se recupera al despertar, porque vuelve a preguntar en `pageshow` (restaurada) y `resume` (descongelada).
+- **`send` normal:** lo que llegó mientras dormía se perdió. Es lo esperado.
+- **`unsubscribeAllTabs`:** si la pestaña dormía, no se entera y conserva sus suscripciones; se comporta como una pestaña abierta después.
+- **Sin historial:** la librería no guarda un registro de mensajes para repetirlos. Si un canal necesita el último valor, es un `sharedState`.
 
 ### 8.9 Iframes
 
@@ -658,10 +674,21 @@ afterEach(() => {
 
 `dispose` limpia solo esta pestaña y no avisa a nadie. Las pruebas de la propia librería aíslan cada caso con un namespace único.
 
+### 8.13 Despliegues
+
+Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `{ items }` pasa a `{ lines }`), una pestaña con el código viejo y otra con el nuevo pueden recibir datos que no entienden.
+
+- La librería **no detecta versiones, no hace handshake y nunca recarga la página**: una recarga forzada haría perder lo que el usuario está haciendo (por ejemplo, un post que está escribiendo).
+- Un error lanzado dentro de una función de `subscribe` va a `onSubscribeError` y las demás suscripciones siguen funcionando. El usuario recarga (F5) cuando quiera.
+- **Práctica recomendada:** al cambiar la forma, se renombra el canal (por ejemplo `cart` → `cartLines`), así las pestañas viejas y nuevas no se mezclan. TypeScript obliga a actualizar todos los usos.
+
 ## 9. Lo que no hace
 
 - **No persiste nada.** Si no hay otra pestaña abierta, el mensaje se pierde y `sharedState` vuelve al inicial. Para recordar datos entre visitas está `web-storage` (futuro).
 - **No funciona en el servidor ni en server actions** (sección 8.1): se envía en el cliente.
+- **No detecta versiones entre despliegues ni recarga la página.** Si cambia la forma de los datos de un canal, las pestañas viejas y nuevas pueden no entenderse; se renombra el canal (sección 8.13).
+- **No guarda historial de mensajes.** Una pestaña dormida pierde los `send` normales; solo un `sharedState` se recupera al despertar, y una pestaña que no recibió `unsubscribeAllTabs` conserva sus suscripciones (sección 8.8).
+- **No agrupa mensajes.** Un `set` o `send` por tecla envía un mensaje por tecla; se usa un debounce.
 - **No resuelve escrituras simultáneas.** Si dos pestañas hacen `set` casi al mismo tiempo, gana la última y un incremento se pierde. Evitarlo necesita Web Locks (`web-locks`, futuro).
 - **No elige una pestaña líder.** También es trabajo de `web-locks`.
 - **No cruza orígenes ni navegadores.** La sincronía entre dispositivos la da el backend (en i18n, `resolve`).
@@ -679,7 +706,7 @@ afterEach(() => {
 | `ask` / `answer`          | Preguntar a otra pestaña / responder lo que preguntan                                                       |
 | `waitFor`                 | Espera un mensaje que cumpla una condición                                                                  |
 | `countTabs`               | Cuenta las pestañas con el canal abierto                                                                    |
-| `sharedState`             | Valor compartido entre pestañas: `get`, `set`, `subscribe`, `reset`, `initial`                              |
+| `sharedState`             | Valor compartido entre pestañas por su canal `<canal>:state`: `get`, `set`, `subscribe`, `reset`, `initial` |
 | `unsubscribeAll`          | Quita todas las suscripciones de un canal en esta pestaña                                                   |
 | `unsubscribeAllTabs`      | Lo mismo en todas las pestañas                                                                              |
 | `reset`                   | Vuelve un estado compartido al inicial (`Broadcast.in(ns)` o `Broadcast` para todos), en todas las pestañas |
@@ -716,4 +743,10 @@ afterEach(() => {
 | Navegadores                                    | Solo modernos; sin alternativa para los viejos                                                                                                                                                                                                          | Decidido  |
 | i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider.tsx`                                                                                                                               | Decidido  |
 | `timeout` de `waitFor`                         | Global en `config` (30 000 ms) y opcional en la llamada; deja de escuchar al cumplirse, vencer o cancelarse                                                                                                                                             | Decidido  |
+| Canal del `sharedState`                        | Propio: `<namespace>:<canal>:state` (global `root:<canal>:state`); no se mezcla con `send`, `answer`, `ask` ni `subscribe` de `<canal>`; el tipo es el declarado para el canal                                                                         | Decidido  |
+| `reset` de un namespace o global               | Un solo mensaje de control; cada pestaña reinicia los estados que tiene, aunque otra no los tenga                                                                                                                                                       | Decidido  |
+| Despliegues                                    | Sin detección de versiones, handshake ni recarga forzada; errores de `subscribe` a `onSubscribeError`; al cambiar la forma de los datos se renombra el canal                                                                                           | Decidido  |
+| Escribir en cada tecla                         | La librería no agrupa mensajes; se usa un debounce (librería futura del estándar)                                                                                                                                                                       | Decidido  |
+| Pestañas dormidas o congeladas                 | Los estados se recuperan al despertar (`pageshow`, `resume`); un `send` perdido se pierde; un `unsubscribeAllTabs` perdido la deja suscrita como pestaña nueva; sin historial de mensajes                                                              | Decidido  |
+| TypeScript                                     | 5.5 o posterior (peer opcional) para que `waitFor` estreche el tipo con `data => data.type === 'login'`                                                                                                                                                 | Decidido  |
 | Próximas subrutas (`web-locks`, `web-storage`) | Fuera de este change                                                                                                                                                                                                                                    | Pendiente |
