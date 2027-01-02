@@ -11,7 +11,7 @@ npx skills add haui-ju/haui-deck/suit/meta -a claude-code     # solo mantenedore
 npx skills update
 ```
 
-`npx skills add` no ejecuta nada después de instalar: hay que correr `/deck-core-init`, `/deck-core-rules` y `/deck-front-rules` una vez.
+`npx skills add` no ejecuta nada después de instalar: hay que correr `/deck-core-init`, revisar y aprobar las rutas con `/deck-core-init approve`, y luego `/deck-core-rules` y `/deck-front-rules` (y `/deck-front-tooling`) una vez: las skills que escriben se niegan mientras las rutas no estén aprobadas.
 
 ## Catálogo (en el orden en que se usan y se leen)
 

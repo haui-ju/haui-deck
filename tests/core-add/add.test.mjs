@@ -201,11 +201,11 @@ test("un archivo que sale del manifiesto deja de figurar en el lock", () => {
   assert.deepEqual(Object.keys(JSON.parse(read(root, ".haui-deck/libs.lock.json")).x.files), ["src/lib/x/a.ts"]);
 });
 
-const pkgCatalog = (version = "1.0.0") => {
+const pkgCatalog = (options = {}, version = "1.0.0") => {
   const dir = tmp("add-pkg-");
   write(dir, "package.json", "{}");
   write(dir, "packages/p/package.json", JSON.stringify({ name: "@haui-ju/p", version, publishConfig: { registry: "https://npm.pkg.github.com" } }));
-  write(dir, "catalog/p.json", JSON.stringify({ kind: "package", package: "@haui-ju/p", description: "paquete", notes: ["nota"] }));
+  write(dir, "catalog/p.json", JSON.stringify({ kind: "package", package: "@haui-ju/p", description: "paquete", notes: ["nota"], ...options }));
   return dir;
 };
 
@@ -248,7 +248,7 @@ test("un paquete ya declarado con la misma versión no se vuelve a pedir; con ot
   const same = project({ "package.json": JSON.stringify({ dependencies: { "@haui-ju/p": "1.0.0" } }) });
   assert.deepEqual(out(run(same, ["plan", "p", "--source", pkgCatalog()])).libs[0].dependencies, {});
   const other = project({ "package.json": JSON.stringify({ dependencies: { "@haui-ju/p": "0.9.0" } }) });
-  assert.deepEqual(out(run(other, ["plan", "p", "--source", pkgCatalog("1.1.0")])).libs[0].dependencies, { "@haui-ju/p": "1.1.0" });
+  assert.deepEqual(out(run(other, ["plan", "p", "--source", pkgCatalog({}, "1.1.0")])).libs[0].dependencies, { "@haui-ju/p": "1.1.0" });
 });
 
 test("un manifiesto de paquete cuyo package.json no coincide se rechaza", () => {
@@ -286,7 +286,7 @@ test("un manifiesto inválido se rechaza con un mensaje claro", () => {
 test("una librería inexistente lista las disponibles", () => {
   const result = run(project(), ["plan", "nada", "--source", FIXTURE]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /"nada" no existe.*Disponibles: api, i18n/);
+  assert.match(result.stderr, /nada.{1,2} no existe.*Disponibles: api, i18n/);
 });
 
 test("el catálogo se trae de un repositorio git bajo demanda (solo project/libs)", () => {
@@ -420,6 +420,89 @@ test("el catálogo real: plan web es un paquete con la guía de la skill deck-fr
   assert.match(lib.notes.join("\n"), /npx skills add haui-ju\/haui-deck\/suit\/front --skill deck-front-web -a claude-code -y/);
   assert.match(lib.notes.join("\n"), /\/deck-front-web init broadcast-channel/);
 });
+
+test("nombre de librería inválido (api/../web, mayúsculas, vacío) se rechaza en plan y apply con JSON", () => {
+  for (const bad of ["api/../web", "../x", "API", "a b", "-x", "x.json"]) {
+    for (const command of ["plan", "apply"]) {
+      const result = run(project(), [command, bad, "--no-install", "--source", FIXTURE]);
+      assert.equal(result.status, 1, bad);
+      const error = JSON.parse(result.stderr);
+      assert.equal(error.ok, false);
+      assert.match(error.errors[0], /Nombre de librería inválido/);
+    }
+  }
+});
+
+test("--manager desconocido se rechaza en plan y apply (no se repite en la salida); los soportados se aceptan", () => {
+  for (const command of [["plan", "api"], ["apply", "api", "--no-install"]]) {
+    const result = run(project(), [...command, "--manager", "zzz", "--source", FIXTURE]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(JSON.parse(result.stderr).errors[0], /Gestor no soportado.*pnpm, yarn, bun, npm/);
+  }
+  assert.equal(run(project(), ["plan", "api", "--manager", "--force", "--source", FIXTURE]).status, 1);
+  assert.equal(run(project(), ["plan", "api", "--manager"]).status, 1);
+  for (const manager of ["pnpm", "yarn", "bun", "npm"]) assert.equal(out(run(project(), ["plan", "api", "--manager", manager, "--source", FIXTURE])).manager, manager);
+});
+
+test("apply --no-install marca la librería como pendiente en el candado (installed: false) y --install la limpia", () => {
+  const root = project();
+  run(root, ["apply", "i18n", "--no-install", "--source", FIXTURE]);
+  assert.equal(JSON.parse(read(root, ".haui-deck/libs.lock.json")).i18n.installed, false);
+  const [plan] = out(run(root, ["plan", "i18n", "--source", FIXTURE])).libs;
+  assert.deepEqual(Object.keys(plan.dependencies).sort(), ["react", "react-dom", "zustand"]);
+  assert.ok(plan.files.every((file) => file.state === "same"));
+  run(root, ["apply", "i18n", "--install", "--source", FIXTURE]);
+  assert.ok(!("installed" in JSON.parse(read(root, ".haui-deck/libs.lock.json")).i18n));
+  const api = project();
+  run(api, ["apply", "api", "--no-install", "--source", FIXTURE]);
+  assert.ok(!("installed" in JSON.parse(read(api, ".haui-deck/libs.lock.json")).api));
+});
+
+test("apply --no-install de un paquete queda pendiente en el candado", () => {
+  const cat = pkgCatalog();
+  const root = project();
+  run(root, ["apply", "p", "--no-install", "--source", cat]);
+  assert.equal(JSON.parse(read(root, ".haui-deck/libs.lock.json")).p.installed, false);
+});
+
+test("los errores de add salen como JSON { ok: false, errors }", () => {
+  const result = run(project(), ["plan", "nada", "--source", FIXTURE]);
+  assert.equal(result.status, 1);
+  assert.equal(JSON.parse(result.stderr).ok, false);
+  const usage = run(project(), []);
+  assert.equal(usage.status, 1);
+  assert.match(JSON.parse(usage.stderr).errors[0], /^Uso:/);
+});
+
+test("notas condicionales: unlessExists y unlessSkill ocultan la nota; un texto simple siempre sale", () => {
+  const notes = ["siempre", { text: "sin config", unlessExists: "src/i18n/config.ts" }, { text: "instala la skill", unlessSkill: "deck-front-web" }, { text: "plana" }];
+  const cat = pkgCatalog({ notes });
+  const texts = (root) => out(run(root, ["plan", "p", "--source", cat])).libs[0].notes.filter((note) => !/GITHUB_TOKEN/.test(note));
+  assert.deepEqual(texts(project()), ["siempre", "sin config", "instala la skill", "plana"]);
+  assert.deepEqual(texts(project({ "src/i18n/config.ts": "x" })), ["siempre", "instala la skill", "plana"]);
+  assert.deepEqual(texts(project({ ".claude/skills/deck-front-web/SKILL.md": "x" })), ["siempre", "sin config", "plana"]);
+  const home = tmp("add-home-skill-");
+  write(home, ".claude/skills/deck-front-web/SKILL.md", "x");
+  const fromHome = out(run(project(), ["plan", "p", "--source", cat], { HOME: home })).libs[0].notes;
+  assert.ok(!fromHome.includes("instala la skill") && fromHome.includes("sin config"));
+});
+
+test("una nota con forma inválida invalida el manifiesto", () => {
+  const cat = pkgCatalog({ notes: [{ unlessExists: "x" }] });
+  const result = run(project(), ["plan", "p", "--source", cat]);
+  assert.equal(result.status, 1);
+  assert.match(JSON.parse(result.stderr).errors[0], /notes/);
+});
+
+test("el catálogo real: las notas de i18n y web dependen del estado de la app", () => {
+  const text = (root, lib) => out(run(root, ["plan", lib, "--source", REAL_CATALOG])).libs[0].notes.join("\n");
+  assert.match(text(project(), "i18n"), /Falta crear src\/i18n\/config\.ts/);
+  assert.doesNotMatch(text(project({ "src/i18n/config.ts": "x" }), "i18n"), /Falta crear/);
+  const ready = project({ ".claude/skills/deck-front-web/SKILL.md": "x", "src/web/broadcast-channel/config.ts": "x" });
+  assert.doesNotMatch(text(ready, "web"), /Instala la skill|Luego ejecuta/);
+});
+
 
 test("satisfies entiende exacto, ^, ~, comparadores y ||", async () => {
   const { satisfies } = await import(path.join(repo, "suit/core/deck-core-add/scripts/add.mjs"));

@@ -333,7 +333,8 @@ function setInText(text, section, key, value) {
 
 /**
  * Guarda una ruta que el usuario confirmó (`paths.core`, `packages.core`, `docs.endpoints`…) editando solo esa línea, para conservar los comentarios.
- * Rechaza claves desconocidas y rutas vacías, absolutas o con `..`. En `packages`, al confirmar la ruta el bloque queda aprobado.
+ * Rechaza claves desconocidas y rutas vacías, absolutas, con `..` o con caracteres de control (saltos de línea incluidos).
+ * `packages.*` solo existe en un Turborepo (con `workspace`). Nunca aprueba: la aprobación es de `approve` (o del usuario al editar el config).
  */
 export function setPath(root, dotted, value) {
   const absRoot = path.resolve(root);
@@ -344,18 +345,25 @@ export function setPath(root, dotted, value) {
     const valid = Object.entries(SETTABLE).flatMap(([name, keys]) => keys.map((k) => `${name}.${k}`));
     throw new Error(`clave desconocida "${dotted}": usa una de ${valid.join(", ")}`);
   }
-  const workspace = section === "paths" && readPrevious(file).workspace;
+  const previous = readPrevious(file);
+  const workspace = section === "paths" && previous.workspace;
+  if (section === "packages" && !previous.workspace) throw new Error(`"${dotted}" solo aplica en un Turborepo (falta workspace en ${CONFIG_FILE}): en una app normal usa paths.<clave>`);
   if (workspace) throw new Error(`"${dotted}" no aplica en un Turborepo (hay workspace en ${CONFIG_FILE}): usa packages.core; las carpetas internas de cada app siguen el estándar`);
   const text = String(value ?? "");
   if (text.trim() === "") throw new Error("falta la ruta");
+  if (/[\u0000-\u001f\u007f]/.test(text)) throw new Error("la ruta no puede tener saltos de línea ni caracteres de control");
   if (path.posix.isAbsolute(text) || path.win32.isAbsolute(text)) throw new Error(`la ruta debe ser relativa a la raíz: "${text}"`);
   if (text.split(/[\\/]/).includes("..")) throw new Error(`la ruta no puede salir de la raíz (..): "${text}"`);
   const clean = path.posix.normalize(text.replaceAll("\\", "/")).replace(/\/$/, "");
-  let next = setInText(fs.readFileSync(file, "utf8"), section, key, clean);
-  if (section === "packages") next = setInText(next, "packages", "approved", true);
+  const next = setInText(fs.readFileSync(file, "utf8"), section, key, clean);
   if (!isYaml(next)) throw new Error(`no se pudo editar ${CONFIG_FILE}: corrígelo a mano`);
   fs.writeFileSync(file, next, "utf8");
   return { status: "set", key: dotted, path: clean };
+}
+
+function fail(errors, extra = {}) {
+  console.error(JSON.stringify({ ok: false, errors, ...extra }, null, 2));
+  process.exit(1);
 }
 
 function main(argv) {
@@ -379,20 +387,19 @@ function main(argv) {
     const planned = ensureHauiDeck(root, { write: false });
     const configPath = planned.configPath;
     if (!fs.existsSync(configPath)) {
-      console.error(`FAIL: falta ${CONFIG_FILE}`);
-      process.exit(1);
+      fail([`falta ${CONFIG_FILE}: ejecuta /deck-core-init primero`]);
     }
     const onDisk = parseYaml(fs.readFileSync(configPath, "utf8"));
-    const ok =
-      onDisk.design === planned.config.design &&
-      onDisk.product === planned.config.product;
-    if (!ok) {
-      console.error("FAIL: config desfasada respecto a DESIGN.md/PRODUCT.md");
-      console.error("disk:", onDisk);
-      console.error("expected:", planned.config);
-      process.exit(1);
+    const warnings = [];
+    const stale = [];
+    for (const key of ["design", "product"]) {
+      if (!(key in onDisk)) warnings.push(`${CONFIG_FILE} no tiene "${key}" (no configurado): ejecuta /deck-core-init para agregarlo`);
+      else if (onDisk[key] !== planned.config[key]) stale.push(key);
     }
-    console.log(JSON.stringify({ ok: true, pathsApproved: (onDisk.packages ?? onDisk.paths)?.approved === true, config: onDisk }, null, 2));
+    if (stale.length) {
+      fail([`config desfasada respecto a ${stale.map((key) => CONTEXT_FILES[key]).join("/")}`], { disk: onDisk, expected: planned.config });
+    }
+    console.log(JSON.stringify({ ok: true, pathsApproved: (onDisk.packages ?? onDisk.paths)?.approved === true, ...(warnings.length && { warnings }), config: onDisk }, null, 2));
     return;
   }
 
@@ -431,7 +438,6 @@ if (isMain) {
   try {
     main(process.argv.slice(2));
   } catch (err) {
-    console.error(String(err?.message ?? err));
-    process.exit(1);
+    fail([String(err?.message ?? err)]);
   }
 }

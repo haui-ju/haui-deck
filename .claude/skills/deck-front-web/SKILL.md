@@ -18,7 +18,7 @@ La regla (canales tipados, `subscribe` en `useEffect`, dónde vive un `sharedSta
 
 ## Instructions
 
-1. cwd = raíz del proyecto (o la carpeta de la app en un Turborepo; si hay `workspace` en `.haui-deck/config.yaml` y no estás dentro de una app, añade `--app <nombre>` al comando). Si el script se niega por rutas sin aprobar, indica `/deck-core-init approve` y detente.
+1. cwd = raíz del proyecto (o la carpeta de la app en un Turborepo; si hay `workspace` en `.haui-deck/config.yaml` y no estás dentro de una app, añade `--app <nombre>` al comando). Si el script se niega por rutas sin aprobar, indica `/deck-core-init` y luego `/deck-core-init approve` y detente.
 2. Según `$ARGUMENTS`: `init broadcast-channel` → paso 3; cualquier otro valor → muestra `init broadcast-channel [--app <nombre>]` y detente.
 3. Ejecuta `node "${CLAUDE_SKILL_DIR}/scripts/web.mjs" init broadcast-channel [--app <nombre>]`.
 4. Si sale con error, muestra `errors` y `guide` **tal cual** (están escritos en el script; no los reformules ni agregues pasos) y detente: no se escribió nada. La guía indica el paquete que falta y el comando exacto.

@@ -32,6 +32,9 @@ const TOKEN_ENV = "GITHUB_TOKEN";
 const SRC_FOLDERS = ["lib", "hooks", "components", "core", "views", "store"];
 const LOCK = path.join(".haui-deck", "libs.lock.json");
 
+const LIB_NAME = /^[a-z][a-z0-9-]*$/;
+const SKILLS_DIR = path.join(".claude", "skills");
+
 const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
 function readJson(file, fallback = {}) {
@@ -120,6 +123,8 @@ function readPackage(catalogDir, name, manifest) {
   const file = path.join(catalogDir, "packages", name, "package.json");
   if (typeof manifest.package !== "string") throw new Error(`catalog/${name}.json inválido: package debe ser el nombre del paquete`);
   if (!fs.existsSync(file)) throw new Error(`catalog/${name}.json inválido: no existe packages/${name}/package.json`);
+  const errors = notesErrors(manifest);
+  if (errors.length) throw new Error(`catalog/${name}.json inválido: ${errors.join("; ")}`);
   const pkg = readJson(file);
   if (pkg.name !== manifest.package) throw new Error(`catalog/${name}.json inválido: packages/${name}/package.json se llama ${pkg.name} y el manifiesto dice ${manifest.package}`);
   const optional = pkg.peerDependenciesMeta ?? {};
@@ -222,14 +227,44 @@ function manifestErrors(manifest, dir, versions) {
     if (!Array.isArray(value) || value.some((dep) => typeof dep !== "string")) errors.push(`${key} debe ser una lista de nombres de paquete`);
     else value.filter((dep) => !(dep in versions)).forEach((dep) => errors.push(`${dep} no está en el package.json del catálogo`));
   }
-  for (const key of ["requires", "needs", "notes"]) {
+  for (const key of ["requires", "needs"]) {
     if (key in manifest && !(Array.isArray(manifest[key]) && manifest[key].every((item) => typeof item === "string"))) errors.push(`${key} debe ser una lista de textos`);
   }
+  errors.push(...notesErrors(manifest));
   return errors;
 }
 
+/** Una nota es un texto o `{ text, unlessExists?, unlessSkill? }`: se oculta si la ruta (relativa a la app) existe o si la skill está instalada. */
+function notesErrors(manifest) {
+  if (!("notes" in manifest)) return [];
+  const valid = (note) =>
+    typeof note === "string" ||
+    (note !== null && typeof note === "object" && !Array.isArray(note) && typeof note.text === "string" &&
+      ["unlessExists", "unlessSkill"].every((key) => !(key in note) || (typeof note[key] === "string" && note[key] !== "")));
+  return Array.isArray(manifest.notes) && manifest.notes.every(valid) ? [] : ["notes debe ser una lista de textos u objetos { text, unlessExists?, unlessSkill? }"];
+}
+
+/** Si la skill está instalada en `.claude/skills/` del proyecto, de la app (Turborepo) o en `~/.claude/skills/`. */
+function skillInstalled(name, ...roots) {
+  if (!/^[\w.-]+$/.test(name)) return false;
+  return [...roots, os.homedir()].some((dir) => fs.existsSync(path.join(dir, SKILLS_DIR, name)));
+}
+
+/** Textos de las notas que aún aplican según el estado real de la app. */
+export function activeNotes(notes, { root, appRoot }) {
+  return (notes ?? []).flatMap((note) => {
+    if (typeof note === "string") return [note];
+    if (note.unlessExists && !path.isAbsolute(note.unlessExists) && !note.unlessExists.split(/[\\/]/).includes("..") && fs.existsSync(path.join(appRoot, note.unlessExists))) return [];
+    if (note.unlessSkill && skillInstalled(note.unlessSkill, root, appRoot)) return [];
+    return [note.text];
+  });
+}
+
 export function detectManager(root, forced) {
-  if (forced) return forced;
+  if (forced !== undefined) {
+    if (typeof forced !== "string" || !Object.hasOwn(INSTALL, forced)) throw new Error(`Gestor no soportado: ${typeof forced === "string" ? `"${forced}"` : "falta el valor de --manager"}. Usa ${Object.keys(INSTALL).join(", ")}`);
+    return forced;
+  }
   if (fs.existsSync(path.join(root, "pnpm-lock.yaml"))) return "pnpm";
   if (fs.existsSync(path.join(root, "yarn.lock"))) return "yarn";
   if (fs.existsSync(path.join(root, "bun.lock")) || fs.existsSync(path.join(root, "bun.lockb"))) return "bun";
@@ -310,7 +345,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set(), app = 
     devDependencies: missing(manifest.devDependencies),
     peers: missing(manifest.peers),
     needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(appRoot, need))),
-    notes: manifest.notes ?? [],
+    notes: activeNotes(manifest.notes, { root, appRoot }),
   };
   if (manifest.kind === "package") {
     own.kind = "package";
@@ -352,7 +387,8 @@ export function applyPlan(root, plan, { install, force, manager, dryRun, app = {
     for (const command of commands) if (!dryRun) execFileSync(command[0], command.slice(1), { cwd: appRoot, stdio: "inherit" });
     const states = {};
     const key = lockKey(lib.name, app.name);
-    const entry = (lock[key] = { version: lib.version, ...(lib.kind === "package" ? { package: lib.package } : {}), files: lock[key]?.files ?? {} });
+    const pending = !install && (Object.keys(lib.dependencies).length || Object.keys(lib.devDependencies).length || Object.keys(lib.peers).length);
+    const entry = (lock[key] = { version: lib.version, ...(pending ? { installed: false } : {}), ...(lib.kind === "package" ? { package: lib.package } : {}), files: lock[key]?.files ?? {} });
     for (const file of lib.files) {
       const dest = path.join(root, file.to);
       const writable = ["new", "update"].includes(file.state) || (force && file.state !== "same");
@@ -390,6 +426,10 @@ function main(argv) {
   if (!["list", "plan", "apply"].includes(command) || (command !== "list" && !name)) {
     throw new Error("Uso: add.mjs list | plan <lib> | apply <lib> (--install | --no-install) [--force] [--source …] [--ref …]");
   }
+  if (command !== "list") {
+    if (!LIB_NAME.test(name)) throw new Error(`Nombre de librería inválido "${name}": usa minúsculas, números y guiones (${LIB_NAME.source}). Mira las disponibles con add.mjs list`);
+    if ("manager" in flags) detectManager(root, flags.manager ?? null);
+  }
   const app = command === "list" ? { name: null, dir: ".", root } : resolveApp(root, { app: flags.app });
   if (command !== "list") appSrc(app.root);
   const config = () => (app.name ? appPaths(root, app) : requireApprovedPaths(root));
@@ -418,7 +458,7 @@ if (isMain) {
     main(process.argv.slice(2));
   } catch (err) {
     if (err instanceof MissingPathError) console.error(JSON.stringify({ missing: err.key, suggestion: err.suggestion, message: err.message }));
-    else console.error(String(err?.message ?? err));
+    else console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)] }, null, 2));
     process.exit(1);
   }
 }

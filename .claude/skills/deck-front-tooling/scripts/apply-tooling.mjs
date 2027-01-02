@@ -9,13 +9,15 @@
  * En un Turborepo (`workspace` en .haui-deck/config.yaml) instala en cada app de `workspace.apps` (o solo en `--app <nombre>`);
  * el manifiesto único queda en la raíz con las rutas desde ella (`apps/web/tests/…`) y el resultado se agrupa por app.
  *
+ * Exige las rutas aprobadas (`paths.approved`, o `packages.approved` en un Turborepo): /deck-core-init y luego /deck-core-init approve.
+ *
  * Usage: node apply-tooling.mjs [projectRoot] [--force] [--app <nombre>]
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readConfig, resolveApp, resolveRoot } from "./haui-config.mjs";
+import { readConfig, requireApproved, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -96,6 +98,7 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
   if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
     throw new Error(`project root no existe: ${absRoot}`);
   }
+  requireApproved(absRoot);
   const manifestPath = path.join(absRoot, MANIFEST);
   const manifest = readJson(manifestPath);
   const apps = readConfig(absRoot).workspace?.apps;
@@ -134,7 +137,7 @@ if (isMain) {
     const root = positional[0] ?? resolveRoot();
     console.log(JSON.stringify(applyTooling(root, { force, app }), null, 2));
   } catch (err) {
-    console.error(String(err?.message ?? err));
+    console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)] }, null, 2));
     process.exit(1);
   }
 }

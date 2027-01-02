@@ -300,20 +300,37 @@ export function resolveRoot(start = process.cwd()) {
   return dirs[0];
 }
 
+export const APPROVE_GUIDE = "ejecuta /deck-core-init y, tras revisar las rutas, /deck-core-init approve";
+
 export function requireApprovedPaths(root) {
   const config = readConfig(root);
   const paths = config.paths;
   if (!paths || typeof paths !== "object") {
-    throw new Error(`Falta ${CONFIG_FILE} o su bloque "paths": ejecuta /deck-core-init para detectar dónde se guarda cada cosa`);
+    throw new Error(`Falta ${CONFIG_FILE} o su bloque "paths": ${APPROVE_GUIDE}`);
   }
   if (paths.approved !== true) {
     const shown = PATH_KEYS.filter((key) => paths[key]).map((key) => `${key}: ${paths[key]}`).join(", ");
-    throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (${shown}). Revísalas y cambia "paths.approved" a true, o ejecuta /deck-core-init approve`);
+    throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (${shown}). Revísalas y cambia "paths.approved" a true, o ${APPROVE_GUIDE}`);
   }
   const missing = PATH_KEYS.filter((key) => typeof paths[key] !== "string" || paths[key] === "");
   if (missing.length) throw new Error(`Faltan rutas en ${CONFIG_FILE} (paths): ${missing.join(", ")}`);
   PATH_KEYS.forEach((key) => assertRelativePath(`paths.${key}`, paths[key]));
   return paths;
+}
+
+/**
+ * Exige las rutas aprobadas del proyecto: `packages` en un Turborepo (hay `workspace`) y `paths` en una app normal.
+ * @throws {Error} con la guía fija (`/deck-core-init` y luego `/deck-core-init approve`) si falta el config o no están aprobadas.
+ */
+export function requireApproved(root) {
+  const config = readConfig(root);
+  if (config.workspace && typeof config.workspace === "object") {
+    if (config.packages?.approved !== true) {
+      throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (packages). Revísalas y cambia "packages.approved" a true, o ${APPROVE_GUIDE}`);
+    }
+    return config.packages;
+  }
+  return requireApprovedPaths(root);
 }
 
 /**
@@ -364,6 +381,10 @@ export function resolveApp(root, { cwd = process.cwd(), app } = {}) {
   const apps = readConfig(absRoot).workspace?.apps;
   if (!apps || typeof apps !== "object") return { name: null, dir: ".", root: absRoot };
   const found = (name) => ({ name, dir: apps[name], root: path.resolve(absRoot, apps[name]) });
+  for (const [name, dir] of Object.entries(apps)) {
+    if (typeof dir !== "string" || dir.trim() === "") throw new Error(`workspace.apps.${name} debe ser una ruta (texto): corrígela en ${CONFIG_FILE}`);
+    assertRelativePath(`workspace.apps.${name}`, dir);
+  }
   if (app) {
     if (!Object.hasOwn(apps, app)) throw new Error(`La app "${app}" no está en workspace.apps de ${CONFIG_FILE} (apps: ${appNames(apps)})`);
     return found(app);

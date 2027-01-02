@@ -4,12 +4,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const CORE = path.join(repo, "suit/core/deck-core-rules/scripts/apply-rules.mjs");
 const FRONT = path.join(repo, "suit/front/deck-front-rules/scripts/apply-rules.mjs");
+const { applyRules, RulesWriteError } = await import(pathToFileURL(FRONT).href);
 const run = (script, root) => JSON.parse(spawnSync("node", [script, root], { encoding: "utf8" }).stdout);
+const approved = (prefix, approvedPaths = true) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  fs.mkdirSync(path.join(root, ".haui-deck"));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({}, {}, approvedPaths));
+  return root;
+};
 
 function test(name, fn) {
   try {
@@ -23,13 +32,13 @@ function test(name, fn) {
 }
 
 test("deck-core-rules instala architecture-base.md y es idempotente", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "core-rules-"));
+  const root = approved("core-rules-");
   assert.deepEqual(run(CORE, root).results, { "architecture-base.md": "created" });
   assert.deepEqual(run(CORE, root).results, { "architecture-base.md": "unchanged" });
 });
 
 test("core y front comparten .claude/rules y el manifiesto sin pisarse", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "core-front-"));
+  const root = approved("core-front-");
   run(CORE, root);
   const front = run(FRONT, root).results;
   assert.equal(front["architecture.md"], "created");
@@ -90,7 +99,7 @@ test("una app de Turborepo sin src/ se rechaza con el paso a seguir y no escribe
 });
 
 test("en una app normal con app/ y sin src/ core y front se niegan y no escriben nada", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-nosrc-"));
+  const root = approved("rules-nosrc-");
   fs.mkdirSync(path.join(root, "app"));
   for (const script of [CORE, FRONT]) {
     const result = spawnSync("node", [script, root], { encoding: "utf8" });
@@ -99,3 +108,77 @@ test("en una app normal con app/ y sin src/ core y front se niegan y no escriben
   }
   assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
 });
+
+test("rutas sin aprobar o sin config: core y front se niegan con la guía fija, en JSON, y no escriben nada", () => {
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), "rules-bare-"));
+  for (const root of [bare, approved("rules-unapproved-", false)]) {
+    for (const script of [CORE, FRONT]) {
+      const result = spawnSync("node", [script, root], { encoding: "utf8" });
+      assert.equal(result.status, 1);
+      const error = JSON.parse(result.stderr);
+      assert.equal(error.ok, false);
+      assert.match(error.errors[0], /\/deck-core-init y, tras revisar las rutas, \/deck-core-init approve/);
+    }
+    assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
+  }
+});
+
+test("Turborepo con packages.approved: false se niega", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rules-turbo-unapproved-"));
+  fs.mkdirSync(path.join(root, ".haui-deck"));
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), "version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\npackages:\n  approved: false\n  core: packages/core\n");
+  for (const script of [CORE, FRONT]) {
+    const result = spawnSync("node", [script, root], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(JSON.parse(result.stderr).errors[0], /packages/);
+  }
+  assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
+});
+
+test("una regla de solo lectura no deja el manifiesto viejo: error con lo escrito y el resto sigue", () => {
+  if (process.getuid?.() === 0) return;
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), "rules-ro-src-"));
+  for (const name of ["a.md", "b.md", "c.md"]) fs.writeFileSync(path.join(src, name), "v1\n");
+  const root = approved("rules-readonly-");
+  applyRules(root, { sourceDir: src });
+  for (const name of ["a.md", "b.md", "c.md"]) fs.writeFileSync(path.join(src, name), "v2\n");
+  const blocked = path.join(root, ".claude/rules/b.md");
+  fs.chmodSync(blocked, 0o444);
+  let caught;
+  try {
+    applyRules(root, { sourceDir: src });
+  } catch (error) {
+    caught = error;
+  }
+  fs.chmodSync(blocked, 0o644);
+  assert.ok(caught instanceof RulesWriteError);
+  assert.deepEqual(caught.results, { "a.md": "updated", "b.md": "error", "c.md": "updated" });
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".claude/rules/.haui-deck.json"), "utf8"));
+  const hash = (name) => crypto.createHash("sha256").update(fs.readFileSync(path.join(root, ".claude/rules", name))).digest("hex");
+  assert.equal(manifest["a.md"], hash("a.md"));
+  assert.equal(manifest["c.md"], hash("c.md"));
+  assert.equal(manifest["b.md"], hash("b.md"));
+  assert.equal(fs.readFileSync(blocked, "utf8"), "v1\n");
+});
+
+test("la CLI informa el error de escritura como JSON con written", () => {
+  if (process.getuid?.() === 0) return;
+  const root = approved("rules-cli-ro-");
+  run(FRONT, root);
+  const rules = path.join(root, ".claude/rules");
+  const file = path.join(rules, "architecture.md");
+  fs.writeFileSync(file, "viejo\n");
+  const manifest = JSON.parse(fs.readFileSync(path.join(rules, ".haui-deck.json"), "utf8"));
+  manifest["architecture.md"] = crypto.createHash("sha256").update("viejo\n").digest("hex");
+  fs.writeFileSync(path.join(rules, ".haui-deck.json"), JSON.stringify(manifest));
+  fs.chmodSync(file, 0o444);
+  const result = spawnSync("node", [FRONT, root], { encoding: "utf8" });
+  fs.chmodSync(file, 0o644);
+  assert.equal(result.status, 1);
+  const error = JSON.parse(result.stderr);
+  assert.equal(error.ok, false);
+  assert.equal(error.written["architecture.md"], "error");
+  assert.match(error.errors[0], /EACCES/);
+});
+
+if (!process.exitCode) console.log("\nAll tests passed");

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const scriptPath = path.resolve(
@@ -220,13 +221,15 @@ test("Turborepo: approve aprueba packages y conserva los comentarios", () => {
   assert.equal(ensureHauiDeck(root).config.packages.approved, true);
 });
 
-test("Turborepo: conserva la ruta de core editada y la aprobación", () => {
+test("Turborepo: conserva la ruta de core editada; set no aprueba y approve sí", () => {
   const root = turboProject();
   ensureHauiDeck(root);
   setPath(root, "packages.core", "packages/nucleo");
   const r = ensureHauiDeck(root);
   assert.equal(r.wroteConfig, false);
-  assert.deepEqual(r.config.packages, { approved: true, core: "packages/nucleo" });
+  assert.deepEqual(r.config.packages, { approved: false, core: "packages/nucleo" });
+  approvePaths(root);
+  assert.deepEqual(ensureHauiDeck(root).config.packages, { approved: true, core: "packages/nucleo" });
 });
 
 test("migra paths.endpointDocs a docs.endpoints conservando los comentarios", () => {
@@ -382,6 +385,75 @@ test("en un Turborepo approve se niega si una app no tiene src/", () => {
   assert.match(ensureHauiDeck(root).srcWarning, /apps\/web/);
   assert.throws(() => approvePaths(root), /no se aprueban las rutas/);
 });
+
+const cli = (args, root) => spawnSync("node", [scriptPath, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8" });
+
+test("set rechaza saltos de línea y caracteres de control en la ruta", () => {
+  const root = tmpProject({});
+  ensureHauiDeck(root);
+  const before = fs.readFileSync(cfgFile(root), "utf8");
+  for (const bad of ["a\nb: c", "a\rb", "a\u0000b", "a\tb"]) {
+    assert.throws(() => setPath(root, "paths.lib", bad), /control/, JSON.stringify(bad));
+  }
+  assert.equal(fs.readFileSync(cfgFile(root), "utf8"), before);
+});
+
+test("set packages.* sin workspace se rechaza y no crea el bloque packages; en Turborepo nunca aprueba", () => {
+  const root = tmpProject({});
+  ensureHauiDeck(root);
+  const before = fs.readFileSync(cfgFile(root), "utf8");
+  assert.throws(() => setPath(root, "packages.core", "x"), /solo aplica en un Turborepo/);
+  assert.equal(fs.readFileSync(cfgFile(root), "utf8"), before);
+  assert.ok(!("packages" in readCfg(root)));
+  const turbo = tmpProject({ "turbo.json": "{}" });
+  ensureHauiDeck(turbo);
+  setPath(turbo, "packages.core", "packages/otro");
+  assert.equal(readCfg(turbo).packages.approved, false);
+  assert.equal(readCfg(turbo).packages.core, "packages/otro");
+});
+
+test("set en CLI: error de control en JSON y exit 1", () => {
+  const root = tmpProject({});
+  ensureHauiDeck(root);
+  const result = cli(["set", "paths.lib", "a\nb: c"], root);
+  assert.equal(result.status, 1);
+  const error = JSON.parse(result.stderr);
+  assert.equal(error.ok, false);
+  assert.match(error.errors[0], /control/);
+});
+
+test("los errores de la CLI (approve sin config, clave desconocida) salen como JSON", () => {
+  const root = tmpProject({});
+  for (const args of [["approve"], ["set", "nada.x", "y"]]) {
+    const result = cli(args, root);
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stderr).ok, false);
+  }
+});
+
+test("--check: config escrita a mano sin design/product avisa y no falla; desfasada sí falla (JSON)", () => {
+  const root = tmpProject({});
+  mkdir(root, ".haui-deck");
+  fs.writeFileSync(cfgFile(root), "version: 1\npaths:\n  approved: true\n  src: src\n  core: src/core\n  lib: src/lib\n  hooks: src/hooks\n  components: src/components\n  views: src/views\n  store: src/store\n");
+  const ok = cli(["--check"], root);
+  assert.equal(ok.status, 0, ok.stderr);
+  const out = JSON.parse(ok.stdout);
+  assert.equal(out.ok, true);
+  assert.equal(out.warnings.length, 2);
+  assert.match(out.warnings.join("\n"), /design.*no configurado/);
+  fs.writeFileSync(path.join(root, "DESIGN.md"), "# d\n");
+  fs.writeFileSync(cfgFile(root), "version: 1\ndesign: null\nproduct: null\n");
+  const stale = cli(["--check"], root);
+  assert.equal(stale.status, 1);
+  const error = JSON.parse(stale.stderr);
+  assert.equal(error.ok, false);
+  assert.match(error.errors[0], /desfasada.*DESIGN\.md/);
+  const none = tmpProject({});
+  const missing = cli(["--check"], none);
+  assert.equal(missing.status, 1);
+  assert.equal(JSON.parse(missing.stderr).ok, false);
+});
+
 
 if (process.exitCode) {
   console.error("\nFAIL");

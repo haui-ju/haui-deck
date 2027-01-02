@@ -229,8 +229,10 @@ test("S2 paths.core inexistente: error explícito", () => {
 test("S3 desde un subdirectorio se usa la raíz del proyecto", () => {
   const root = project({ ".git/HEAD": "ref", "src/views/users/.keep": "" }, { config: false });
   const sub = path.join(root, "src/views/users");
-  run(RULES, [], sub);
+  assert.notEqual(run(RULES, [], sub).status, 0);
   run(INIT, [], sub);
+  run(INIT, ["approve"], sub);
+  assert.equal(run(RULES, [], sub).status, 0);
   assert.ok(fs.existsSync(path.join(root, ".claude/rules/code-quality.md")));
   assert.ok(fs.existsSync(path.join(root, ".haui-deck/config.yaml")));
   assert.ok(!fs.existsSync(path.join(sub, ".claude")));

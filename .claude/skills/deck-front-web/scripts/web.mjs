@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CONFIG_FILE, appSrc, readConfig, requireApprovedPaths, resolveApp, resolveRoot } from "./haui-config.mjs";
+import { appSrc, requireApproved, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -23,10 +23,11 @@ const APIS = ["broadcast-channel"];
 const LOAD_LINE = "import '@web/broadcast-channel/config';";
 const LOAD_PATTERN = /@web\/broadcast-channel\/config/;
 
-const GUIDE_PACKAGE = [
+/** Guía fija cuando falta el paquete; en un Turborepo los comandos llevan `--app <nombre>`. */
+const guidePackage = (app) => [
   `Falta el paquete ${PACKAGE} en esta app. Instálalo antes de continuar:`,
-  "  1. /deck-core-add web",
-  "Luego vuelve a ejecutar /deck-front-web init broadcast-channel.",
+  `  1. /deck-core-add web${app ? ` --app ${app}` : ""}`,
+  `Luego vuelve a ejecutar /deck-front-web init broadcast-channel${app ? ` --app ${app}` : ""}.`,
 ];
 
 const NOTES = [
@@ -95,9 +96,9 @@ function loadConfig(root, src, type) {
 function initBroadcast(ctx) {
   const pkg = readPackage(ctx.root);
   const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
-  if (!(PACKAGE in deps)) fail({ errors: [`${PACKAGE} no está en el package.json de la app`], guide: GUIDE_PACKAGE });
   const type = detectType(pkg);
   if (!type) fail({ errors: ["No se detectó el tipo de app: su package.json debe tener next, o react y vite"] });
+  if (!(PACKAGE in deps)) fail({ errors: [`${PACKAGE} no está en el package.json de la app`], guide: guidePackage(ctx.name) });
   const dir = path.posix.join(ctx.src, "web", "broadcast-channel");
   const files = {};
   for (const name of ["channels.type.ts", "config.ts"]) {
@@ -114,19 +115,14 @@ function initBroadcast(ctx) {
 /** App sobre la que se trabaja, con sus rutas aprobadas y su carpeta de código. */
 function context(root, args) {
   const target = resolveApp(root, { app: option(args, "--app") ?? undefined });
-  if (target.name) {
-    if (readConfig(root).packages?.approved !== true) {
-      throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (packages). Revísalas y cambia "packages.approved" a true, o ejecuta /deck-core-init approve`);
-    }
-  } else requireApprovedPaths(root);
+  requireApproved(root);
   return { root: target.root, name: target.name, src: appSrc(target.root) };
 }
 
 function main(argv) {
   const [command, api, ...args] = argv;
   if (command !== "init") {
-    console.error("Uso: web.mjs init broadcast-channel [--app <nombre>]");
-    process.exit(1);
+    fail({ errors: ["Uso: web.mjs init broadcast-channel [--app <nombre>]"] });
   }
   if (!APIS.includes(api ?? "")) fail({ errors: [UNKNOWN_API(api)] });
   const ctx = context(resolveRoot(), args);
@@ -138,7 +134,7 @@ if (isMain) {
   try {
     main(process.argv.slice(2));
   } catch (err) {
-    console.error(String(err?.message ?? err));
+    console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)], nota: "No se modificó nada" }, null, 2));
     process.exit(1);
   }
 }

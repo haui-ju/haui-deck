@@ -112,7 +112,7 @@ await test("endpoint core: una app inexistente falla listando las apps", () => {
   const args = ["--service", "users", "--method", "GET", "--endpoint", "/v2/users/list", "--app", "nada"];
   const result = script("front/deck-front-endpoint/scripts/plan-folder.mjs", args, unset(root));
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /"nada"/);
+  assert.match(result.stderr, /nada/);
   assert.match(result.stderr, /web, admin/);
 });
 
@@ -298,10 +298,10 @@ await test("view-dictionary: en Turborepo escribe en las vistas de la app resuel
   assert.throws(() => viewDictionary.run({ ...args, app: "admin" }), /la vista no existe/);
 });
 
-await test("view-dictionary: app normal sin paths.views usa src/views", () => {
+await test("view-dictionary: app normal exige las rutas aprobadas (incluida views)", () => {
   const root = tmp("normal-vd-");
-  put(root, ".haui-deck/config.yaml", "version: 1\npaths:\n  approved: true\n");
-  assert.throws(() => viewDictionary.run({ root, view: "plants", coreFile: "x.ts", importFrom: "@core/x" }), /src\/views\/plants/);
+  put(root, ".haui-deck/config.yaml", NORMAL.replace("  views: src/views\n", ""));
+  assert.throws(() => viewDictionary.run({ root, view: "plants", coreFile: "x.ts", importFrom: "@core/x" }), /Faltan rutas.*views/);
 });
 
 await test("tooling: en Turborepo instala en cada app con el manifiesto en la raíz", () => {
@@ -386,7 +386,7 @@ await test("core-add: dependencias de la app (su package.json), app inexistente,
   assert.deepEqual(plan.libs[0].dependencies, {});
   const unknown = addRun(root, root, ["plan", "x", "--source", source, "--app", "nada"]);
   assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /"nada"/);
+  assert.match(unknown.stderr, /nada/);
   assert.match(addRun(root, root, ["plan", "x", "--source", source]).stderr, /--app/);
   const bare = turbo("version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: apps/web\npackages:\n  approved: true\n");
   const missing = addRun(bare, path.join(bare, "apps/web"), ["plan", "x", "--source", source]);

@@ -189,3 +189,41 @@ test("Turborepo: el paquete se busca en el package.json de la app", () => {
   assert.equal(result.status, 1);
   assert.match(json(result).guide.join("\n"), /\/deck-core-add web/);
 });
+test("Turborepo: la guía fija lleva --app <nombre> en los dos comandos", () => {
+  const root = turbo();
+  pkg(root, VITE, "apps/admin");
+  const guide = json(run(root, [...INIT, "--app", "admin"])).guide;
+  assert.equal(guide[1], "  1. /deck-core-add web --app admin");
+  assert.equal(guide[2], "Luego vuelve a ejecutar /deck-front-web init broadcast-channel --app admin.");
+  const fromFolder = json(run(root, INIT, path.join(root, "apps/admin"))).guide;
+  assert.equal(fromFolder[1], "  1. /deck-core-add web --app admin");
+});
+
+test("app normal: la guía no lleva --app", () => {
+  const guide = json(run(project(VITE), INIT)).guide;
+  assert.equal(guide[1], "  1. /deck-core-add web");
+  assert.equal(guide[2], "Luego vuelve a ejecutar /deck-front-web init broadcast-channel.");
+});
+
+test("con un package.json vacío se dice primero que el tipo de app no se detecta, no que falta el paquete", () => {
+  const root = project({});
+  const out = json(run(root, INIT));
+  assert.equal(out.ok, false);
+  assert.match(out.errors[0], /No se detectó el tipo de app/);
+  assert.ok(!("guide" in out));
+  assert.ok(!exists(root, "src/web"));
+});
+
+test("los errores de aprobación y de uso salen como JSON", () => {
+  const root = project({ ...VITE, ...WEB });
+  write(root, ".haui-deck/config.yaml", configYaml({}, {}, false));
+  const blocked = run(root, INIT);
+  assert.equal(blocked.status, 1);
+  const error = JSON.parse(blocked.stderr);
+  assert.equal(error.ok, false);
+  assert.match(error.errors[0], /\/deck-core-init approve/);
+  assert.equal(JSON.parse(run(root, ["zzz"]).stderr).ok, false);
+});
+
+
+if (!process.exitCode) console.log("\nAll tests passed");

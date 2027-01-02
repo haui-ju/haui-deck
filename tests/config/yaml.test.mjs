@@ -190,6 +190,17 @@ test("todas las copias de haui-config.mjs son idénticas a la de deck-core-init"
   }
 });
 
+test("workspace.apps con ruta absoluta o con .. se rechaza (no se escribe fuera del repo)", () => {
+  for (const bad of ["../x", "/tmp/x", "apps/../../x", "C:\\x"]) {
+    const root = projectWith(`version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: ${JSON.stringify(bad)}\npackages:\n  approved: true\n  core: packages/core\n`);
+    assert.throws(() => resolveApp(root, { cwd: root, app: "web" }), /workspace\.apps\.web.*(relativa|\.\.)/, bad);
+    assert.throws(() => resolveApp(root, { cwd: root }), /workspace\.apps\.web/, bad);
+  }
+  const root = projectWith("version: 1\nworkspace:\n  tool: turborepo\n  apps:\n    web: 5\n");
+  assert.throws(() => resolveApp(root, { app: "web" }), /workspace\.apps\.web/);
+});
+
+
 if (process.exitCode) {
   console.error("\nFAIL");
   process.exit(1);

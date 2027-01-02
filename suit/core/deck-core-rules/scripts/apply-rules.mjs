@@ -8,13 +8,17 @@
  * `<app>/src/**` (o `<app>/**` si la app no usa `src/`) por cada app de `workspace.apps` más `<packages.core>/src/**`, y `src/core/**` a `<packages.core>/src/**`.
  * Las reglas son de la raíz del proyecto, no de una app: se instalan en `<raíz>/.claude/rules/`.
  *
+ * Exige las rutas aprobadas (`paths.approved`, o `packages.approved` en un Turborepo): /deck-core-init y luego /deck-core-init approve.
+ * Si un archivo no se puede escribir (p. ej. solo lectura) sigue con los demás, deja el manifiesto coherente con lo escrito y falla con un JSON
+ * que lista el estado de cada regla (`written`).
+ *
  * Usage: node apply-rules.mjs [projectRoot] [--force]
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { MissingPathError, appSrc, readConfig, requirePath, resolveRoot } from "./haui-config.mjs";
+import { MissingPathError, appSrc, readConfig, requireApproved, requirePath, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -58,11 +62,22 @@ export function scopeRule(root, text) {
   return `---\npaths:\n${lines}---\n${text.slice(match[0].length)}`;
 }
 
+/** Se lanza si alguna regla no se pudo escribir: `results` dice qué pasó con cada archivo y el manifiesto ya quedó al día con lo escrito. */
+export class RulesWriteError extends Error {
+  constructor(errors, results) {
+    super(errors.join("; "));
+    this.name = "RulesWriteError";
+    this.errors = errors;
+    this.results = results;
+  }
+}
+
 export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {}) {
   const absRoot = path.resolve(root);
   if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
     throw new Error(`project root no existe: ${absRoot}`);
   }
+  requireApproved(absRoot);
   if (!readConfig(absRoot).workspace) appSrc(absRoot);
   const sources = fs
     .readdirSync(sourceDir)
@@ -75,14 +90,23 @@ export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {})
   const manifest = readManifest(manifestPath);
 
   const results = {};
+  const errors = [];
   for (const [name, next] of sources) {
     const dest = path.join(targetDir, name);
     const nextHash = hash(next);
+    const write = (status) => {
+      try {
+        fs.writeFileSync(dest, next, "utf8");
+        manifest[name] = nextHash;
+        results[name] = status;
+      } catch (error) {
+        results[name] = "error";
+        errors.push(`${name}: ${error.code ?? error.message} (no se pudo escribir ${path.join(".claude", "rules", name)})`);
+      }
+    };
 
     if (!fs.existsSync(dest)) {
-      fs.writeFileSync(dest, next, "utf8");
-      manifest[name] = nextHash;
-      results[name] = "created";
+      write("created");
       continue;
     }
     const current = fs.readFileSync(dest, "utf8");
@@ -97,12 +121,11 @@ export function applyRules(root, { force = false, sourceDir = SOURCE_DIR } = {})
       results[name] = "skipped";
       continue;
     }
-    fs.writeFileSync(dest, next, "utf8");
-    manifest[name] = nextHash;
-    results[name] = "updated";
+    write("updated");
   }
 
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  if (errors.length) throw new RulesWriteError(errors, results);
   return { root: absRoot, targetDir, results };
 }
 
@@ -118,7 +141,8 @@ if (isMain) {
     console.log(JSON.stringify(applyRules(root, { force }), null, 2));
   } catch (err) {
     if (err instanceof MissingPathError) console.error(JSON.stringify({ missing: err.key, suggestion: err.suggestion, message: err.message }));
-    else console.error(String(err?.message ?? err));
+    else if (err instanceof RulesWriteError) console.error(JSON.stringify({ ok: false, errors: err.errors, written: err.results, nota: "Las reglas con error no se escribieron; el manifiesto refleja solo lo escrito. Corrige los permisos y vuelve a ejecutar" }, null, 2));
+    else console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)] }, null, 2));
     process.exit(1);
   }
 }
