@@ -1,0 +1,8 @@
+## Decisiones
+
+- **Reloj:** (a) Lamport con hora fraccionaria (`max(visto + 1, hora)`), descartado: una ráfaga adelanta el reloj un milisegundo por escritura y un reloj forjado válido (`1e308`) lo deja sin avance por precisión de `number`; (b) reloj híbrido `{ hora, contador, pestaña }` con hora entera y acotada, elegido. Escribir: `hora = max(vista, física)`, contador `+1` si la hora no cambió y `0` si sí.
+- **Cota:** lo recibido con hora fuera de `[0, física + 60 s]` o contador que no es un entero seguro no negativo se rechaza y se avisa. El reloj solo avanza al aceptar (no al recibir): un mensaje rechazado no lo toca.
+- **Desempate:** se compara hora, luego un reinicio gana a una escritura con la misma hora (una pestaña sin el estado no sabe el contador de esa ráfaga), luego contador, luego pestaña. Para que una escritura posterior a un reinicio ya visto no pierda contra él, esa escritura sube la hora un milisegundo. El reinicio lleva el prefijo `~` en la pestaña, como antes.
+- **`set` local:** se valida igual que lo recibido (forma por defecto o `validate`); un valor inválido lanza y no cambia ni envía. `reset` no se valida. `validate` debe devolver `true` exacto: una promesa o un valor truthy se rechaza.
+- **Promesas en vez de excepciones:** un `timeout` inválido en `ask`, `waitFor` y `countTabs` rechaza la promesa, para que un `await` dentro de `try` lo atrape; los nombres inválidos siguen lanzando (son errores de uso al escribir el código).
+- **Fuera:** un script del mismo origen puede seguir enviando valores bien formados con hora dentro de la tolerancia; se valida con `validate`. Una pestaña con el reloj del sistema más de 60 s adelantado ve rechazadas sus escrituras.

@@ -1,22 +1,24 @@
 import type { Scope } from '@broadcast/broadcast-channel.type';
 import { acquire, post } from '@lib/channelPool';
+import {
+  describeStampProblem,
+  INITIAL_VERSION,
+  maxVersion,
+  nextVersion,
+  type Stamp,
+  type Version,
+} from '@lib/clock';
 import { reportError, resolveTimeout, watchRejection } from '@lib/config';
 import { createEnvelope, TAB_ID, type Envelope } from '@lib/envelope';
 import { isBrowser } from '@lib/isBrowser';
 import { assertNamespace, channelName, CONTROL_CHANNEL } from './lib/channelName';
 import { race } from './lib/race';
-import {
-  createSharedState,
-  nextClock,
-  resetVersion,
-  type SharedStateHandle,
-  type Version,
-} from './sharedState';
+import { createSharedState, type SharedStateHandle } from './sharedState';
 
 type RawListener = ((data: unknown) => void) | Record<string, ((data: never) => void) | undefined>;
 
 type ControlMessage =
-  | { op: 'reset'; target: string; clock: number }
+  | ({ op: 'reset'; target: string } & Stamp)
   | { op: 'unsubscribeAll'; namespace: string; channel: string };
 
 interface Subscription {
@@ -31,7 +33,7 @@ interface Registration {
 
 interface ScopeInternals {
   api: Scope<Record<string, unknown>>;
-  maxClock: () => number;
+  maxVersion: () => Version;
   resetLocal: (version: Version) => void;
   dispose: () => void;
 }
@@ -47,13 +49,36 @@ const call = (listener: RawListener, data: unknown): unknown => {
   return (listener[type] as ((data: unknown) => unknown) | undefined)?.(data);
 };
 
+const assertHandlers = (handlers: object): void => {
+  for (const [type, handler] of Object.entries(handlers)) {
+    if (handler === undefined || typeof handler === 'function') continue;
+    throw new Error(`El handler del type '${type}' de subscribe debe ser una función`);
+  }
+};
+
 const assertListener = (listener: unknown): void => {
   if (typeof listener === 'function') return;
-  if (typeof listener === 'object' && listener !== null && !Array.isArray(listener)) return;
+  if (typeof listener === 'object' && listener !== null && !Array.isArray(listener)) {
+    assertHandlers(listener);
+    return;
+  }
   throw new Error(
     'El listener de subscribe debe ser una función o un objeto con una función por type'
   );
 };
+
+const timeoutOrRejection = (
+  name: 'ask' | 'countTabs' | 'waitFor',
+  callTimeout: number | undefined
+): number | Promise<never> => {
+  try {
+    return resolveTimeout(name, callTimeout);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
+
+const resetVersionOf = (stamp: Stamp, tab: string): Version => ({ ...stamp, tab: `~${tab}` });
 
 const createInternals = (namespace: string): ScopeInternals => {
   const subscriptions = new Map<string, Set<Subscription>>();
@@ -62,13 +87,24 @@ const createInternals = (namespace: string): ScopeInternals => {
   const states = new Map<string, SharedStateHandle<unknown>>();
   let releaseControl: (() => void) | undefined;
 
-  const deliver = (name: string, data: unknown): void => {
+  const deliverTo = (
+    subscription: Subscription,
+    name: string,
+    data: unknown,
+    copy: boolean
+  ): void => {
+    try {
+      let given = data;
+      if (copy) given = structuredClone(data);
+      watchRejection(call(subscription.listener, given), name);
+    } catch (error) {
+      reportError(error, name);
+    }
+  };
+
+  const deliver = (name: string, data: unknown, copyEach = false): void => {
     for (const subscription of [...(subscriptions.get(name) ?? [])]) {
-      try {
-        watchRejection(call(subscription.listener, data), name);
-      } catch (error) {
-        reportError(error, name);
-      }
+      deliverTo(subscription, name, data, copyEach);
     }
   };
 
@@ -77,6 +113,7 @@ const createInternals = (namespace: string): ScopeInternals => {
     if (!registration) return;
     try {
       const value = await registration.responder();
+      if (answerers.get(name) !== registration) return;
       post(name, createEnvelope('answer', value, envelope.id));
     } catch (error) {
       reportError(error, name);
@@ -90,9 +127,9 @@ const createInternals = (namespace: string): ScopeInternals => {
       if (envelope.kind === 'ask') void respond(name, envelope);
     };
 
-  const maxClock = (): number => {
-    let max = 0;
-    for (const handle of states.values()) max = Math.max(max, handle.clock());
+  const maxStateVersion = (): Version => {
+    let max = INITIAL_VERSION;
+    for (const handle of states.values()) max = maxVersion(max, handle.version());
     return max;
   };
 
@@ -113,14 +150,16 @@ const createInternals = (namespace: string): ScopeInternals => {
   const onControl = (envelope: Envelope): void => {
     if (envelope.kind !== 'control' || typeof envelope.data !== 'object' || !envelope.data) return;
     const message = envelope.data as ControlMessage;
-    if (
-      message.op === 'reset' &&
-      (message.target === '*' || message.target === namespace) &&
-      typeof message.clock === 'number' &&
-      Number.isFinite(message.clock) &&
-      message.clock >= 0
-    ) {
-      resetLocal(resetVersion(message.clock, envelope.from));
+    if (message.op === 'reset' && (message.target === '*' || message.target === namespace)) {
+      const problem = describeStampProblem(message.wall, message.counter);
+      if (problem) {
+        reportError(
+          new Error(`Reinicio con reloj inválido en '${CONTROL_CHANNEL}': ${problem}`),
+          CONTROL_CHANNEL
+        );
+        return;
+      }
+      resetLocal(resetVersionOf(message, envelope.from));
     }
     if (message.op === 'unsubscribeAll' && message.namespace === namespace) {
       removeUserSubscriptions(channelName(namespace, message.channel));
@@ -172,14 +211,16 @@ const createInternals = (namespace: string): ScopeInternals => {
       const name = channelName(namespace, channel);
       if (!isBrowser()) return;
       post(name, createEnvelope('message', data));
-      if (options?.includeSelf) deliver(name, structuredClone(data));
+      if (options?.includeSelf) deliver(name, data, true);
     },
 
     ask: (channel, options) => {
       const name = channelName(namespace, channel);
       if (!isBrowser() || options?.signal?.aborted) return Promise.resolve(undefined);
+      const timeout = timeoutOrRejection('ask', options?.timeout);
+      if (typeof timeout !== 'number') return timeout;
       return race<unknown>(
-        resolveTimeout('ask', options?.timeout),
+        timeout,
         options?.signal,
         () => undefined,
         done => {
@@ -213,8 +254,10 @@ const createInternals = (namespace: string): ScopeInternals => {
     ): Promise<unknown> => {
       const name = channelName(namespace, channel);
       if (!isBrowser() || options?.signal?.aborted) return Promise.resolve(undefined);
+      const timeout = timeoutOrRejection('waitFor', options?.timeout);
+      if (typeof timeout !== 'number') return timeout;
       return race<unknown>(
-        resolveTimeout('waitFor', options?.timeout),
+        timeout,
         options?.signal,
         () => undefined,
         done =>
@@ -245,9 +288,11 @@ const createInternals = (namespace: string): ScopeInternals => {
     countTabs: (channel, options) => {
       const name = channelName(namespace, channel);
       if (!isBrowser()) return Promise.resolve(0);
+      const timeout = timeoutOrRejection('countTabs', options?.timeout);
+      if (typeof timeout !== 'number') return timeout;
       let count = 1;
       return race<number>(
-        resolveTimeout('countTabs', options?.timeout),
+        timeout,
         undefined,
         () => count,
         () => {
@@ -287,10 +332,15 @@ const createInternals = (namespace: string): ScopeInternals => {
 
     reset: () => {
       if (!isBrowser()) return;
-      const clock = nextClock(maxClock());
-      const message: ControlMessage = { op: 'reset', target: namespace, clock };
+      const version = nextVersion(maxStateVersion(), TAB_ID, true);
+      const message: ControlMessage = {
+        op: 'reset',
+        target: namespace,
+        wall: version.wall,
+        counter: version.counter,
+      };
       post(CONTROL_CHANNEL, createEnvelope('control', message));
-      resetLocal(resetVersion(clock, TAB_ID));
+      resetLocal(version);
     },
   };
 
@@ -305,7 +355,7 @@ const createInternals = (namespace: string): ScopeInternals => {
     states.clear();
   };
 
-  return { api, maxClock, resetLocal, dispose };
+  return { api, maxVersion: maxStateVersion, resetLocal, dispose };
 };
 
 /**
@@ -336,12 +386,17 @@ export const createScope = (namespace: string): Scope<Record<string, unknown>> =
  */
 export const resetAllScopes = (): void => {
   if (!isBrowser()) return;
-  let max = 0;
-  for (const internals of scopes.values()) max = Math.max(max, internals.maxClock());
-  const clock = nextClock(max);
-  const message: ControlMessage = { op: 'reset', target: '*', clock };
+  let max = INITIAL_VERSION;
+  for (const internals of scopes.values()) max = maxVersion(max, internals.maxVersion());
+  const version = nextVersion(max, TAB_ID, true);
+  const message: ControlMessage = {
+    op: 'reset',
+    target: '*',
+    wall: version.wall,
+    counter: version.counter,
+  };
   post(CONTROL_CHANNEL, createEnvelope('control', message));
-  for (const internals of scopes.values()) internals.resetLocal(resetVersion(clock, TAB_ID));
+  for (const internals of scopes.values()) internals.resetLocal(version);
 };
 
 /**

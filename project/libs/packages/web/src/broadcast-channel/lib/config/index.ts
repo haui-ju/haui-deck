@@ -7,6 +7,12 @@ const MAX_TIMEOUT = 2_147_483_647;
 
 let onSubscribeError: BroadcastConfig['onSubscribeError'];
 
+const describe = (value: unknown): string => {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'un arreglo';
+  return typeof value;
+};
+
 const assertTimeout = (option: string, value: unknown): void => {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_TIMEOUT) {
     return;
@@ -20,14 +26,26 @@ const assertTimeout = (option: string, value: unknown): void => {
  * Guarda las opciones globales; cada llamada se suma a lo configurado antes. Una opción ausente se conserva y una opción con `undefined` vuelve a su valor por defecto. Valida todo antes de guardar: si algo es inválido no cambia nada.
  *
  * @param config - `BroadcastConfig`. `timeouts` (ms) y `onSubscribeError`.
- * @throws `Error`. Si un tiempo no es un número entre 0 y 2 147 483 647, o si `onSubscribeError` no es una función; el mensaje nombra la opción.
+ * @throws `Error`. Si `config` o `timeouts` no son objetos, si un tiempo no es un número entre 0 y 2 147 483 647, o si `onSubscribeError` no es una función; el mensaje nombra la opción.
  *
  * @example
  * configure({ timeouts: { ask: 500 } });
  */
 export const configure = (config: BroadcastConfig): void => {
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+    throw new Error(
+      `La configuración de Broadcast.config debe ser un objeto, recibió ${describe(config)}`
+    );
+  }
   const next: Timeouts = { ...timeouts };
-  const given = config.timeouts ?? {};
+  let given: Partial<Record<keyof Timeouts, number | undefined>> = {};
+  if (config.timeouts !== undefined) {
+    const candidate: unknown = config.timeouts;
+    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+      throw new Error(`La opción 'timeouts' debe ser un objeto, recibió ${describe(candidate)}`);
+    }
+    given = candidate;
+  }
   for (const name of Object.keys(defaults) as (keyof Timeouts)[]) {
     if (!Object.hasOwn(given, name)) continue;
     const value = given[name];
@@ -75,8 +93,13 @@ export const resolveTimeout = (name: keyof Timeouts, callTimeout?: number): numb
   return callTimeout;
 };
 
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  (typeof value === 'object' || typeof value === 'function') &&
+  value !== null &&
+  typeof (value as { then?: unknown }).then === 'function';
+
 /**
- * Avisa de un error al escuchar: a `onSubscribeError` si existe, si no a `console.error`. Nunca lanza.
+ * Avisa de un error al escuchar: a `onSubscribeError` si existe, si no a `console.error`. Nunca lanza; si `onSubscribeError` lanza o devuelve una promesa que rechaza, eso va a `console.error`.
  *
  * @param error - `unknown`. Lo que falló.
  * @param channel - `string`. Nombre real del canal (`shop:cart`).
@@ -90,14 +113,17 @@ export const reportError = (error: unknown, channel: string): void => {
     return;
   }
   try {
-    onSubscribeError(error, channel);
+    const result: unknown = onSubscribeError(error, channel);
+    if (isThenable(result)) {
+      result.then(undefined, (failure: unknown) => console.error(failure, channel));
+    }
   } catch (failure) {
     console.error(failure, channel);
   }
 };
 
 /**
- * Si lo que devolvió un listener es una promesa, avisa de su rechazo con `reportError`; así un listener `async` que falla no termina en `unhandledRejection`. Nunca lanza.
+ * Si lo que devolvió un listener es una promesa, avisa de su rechazo con `reportError`; así un listener `async` que falla no termina en `unhandledRejection`. Nunca lanza, ni con un `then` que lanza.
  *
  * @param result - `unknown`. Lo que devolvió el listener.
  * @param channel - `string`. Nombre real del canal.
@@ -106,6 +132,10 @@ export const reportError = (error: unknown, channel: string): void => {
  * watchRejection(listener(data), 'root:session');
  */
 export const watchRejection = (result: unknown, channel: string): void => {
-  if (typeof (result as { then?: unknown } | null)?.then !== 'function') return;
-  (result as PromiseLike<unknown>).then(undefined, (error: unknown) => reportError(error, channel));
+  try {
+    if (!isThenable(result)) return;
+    result.then(undefined, (error: unknown) => reportError(error, channel));
+  } catch (error) {
+    reportError(error, channel);
+  }
 };

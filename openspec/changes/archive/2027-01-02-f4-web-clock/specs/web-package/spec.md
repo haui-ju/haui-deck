@@ -1,0 +1,97 @@
+## MODIFIED Requirements
+
+### Requirement: `sharedState` converge con escrituras simultáneas
+Cada valor de un `sharedState` SHALL viajar con una versión: reloj lógico híbrido `{ hora, contador, pestaña }`, con la hora en milisegundos enteros. Una pestaña MUST aplicar un valor recibido solo si su versión es mayor que la actual (hora, luego un reinicio gana a una escritura con la misma hora, luego contador, luego pestaña), y cada `set`, `reset` y reinicio de namespace o global MUST tomar una versión por encima de todo lo aceptado. Una ráfaga en el mismo milisegundo SHALL subir el contador y no la hora. Las respuestas de `ask` y el mensaje de control de `reset` MUST llevar la versión. `get` SHALL devolver la misma referencia mientras el valor no cambie.
+
+#### Scenario: Reset y sets simultáneos
+- **WHEN** 8 pestañas comparten un estado y una hace `reset` mientras otras dos hacen `set(+1)`, con las entregas en orden mezclado
+- **THEN** las 8 terminan con el mismo valor (prueba en `project/libs/packages/web/src/broadcast-channel/__test__/Broadcast.hardening.test.ts`)
+
+#### Scenario: Reinicio de namespace y global
+- **WHEN** `Broadcast.in(ns).reset()` o `Broadcast.reset()` ocurren a la vez que `set` en otras pestañas
+- **THEN** todas las pestañas terminan con el mismo valor
+
+#### Scenario: Reset de una pestaña sin el estado tras una ráfaga
+- **WHEN** una pestaña hace 50 `set` en el mismo milisegundo y otra pestaña que no tiene el estado hace `Broadcast.in(ns).reset()`
+- **THEN** todas terminan en el valor inicial (prueba en `project/libs/packages/web/src/broadcast-channel/__test__/Broadcast.clock.test.ts`)
+
+### Requirement: Valores recibidos de otra forma se descartan
+Por defecto `sharedState` MUST ignorar y avisar a `onSubscribeError` lo recibido (mensajes y respuestas de `ask`) que no traiga versión o cuya forma (`typeof`, `null`, arreglo) difiera de la del valor inicial; con valor inicial `null` o `undefined` no se revisa la forma. La opción `validate` de `sharedState` SHALL reemplazar esa revisión y aplicarse a todo valor recibido y a todo `set` local; MUST devolver exactamente `true` para aceptar (una promesa o un valor truthy se rechaza). Un `set` rechazado SHALL lanzar un error que nombra el canal y no cambiar ni enviar nada; `reset` no se valida.
+
+#### Scenario: `data: null` en un canal de estado
+- **WHEN** llega un sobre válido con `data: null` o con un valor `null`, texto o arreglo donde se espera un objeto
+- **THEN** el valor no cambia y `onSubscribeError` recibe un error
+
+#### Scenario: `validate` rechaza
+- **WHEN** `validate` devuelve `false` para una respuesta de `ask`
+- **THEN** el valor no cambia y `onSubscribeError` recibe un error
+
+#### Scenario: `validate` no devuelve `true`
+- **WHEN** `validate` devuelve `false`, un texto o una promesa para un valor recibido
+- **THEN** el valor no cambia y `onSubscribeError` recibe un error
+
+#### Scenario: `set` local inválido
+- **WHEN** `cart.set('texto')` con un `validate` que exige números
+- **THEN** lanza un error que nombra el canal, el valor no cambia y no se envía nada
+
+### Requirement: Tiempos y opciones globales válidos
+Un `timeout` de la llamada o de `config` MUST ser un número de 0 a 2 147 483 647; si no, `config` SHALL lanzar un error que nombra la opción, sin cambiar nada de lo configurado, y `ask`, `waitFor` y `countTabs` SHALL devolver una promesa rechazada con ese error. `Broadcast.config` SHALL lanzar un error claro si recibe `null` o algo que no es un objeto, o si `timeouts` no es un objeto. En `config`, `undefined` SHALL restaurar el valor por defecto (tiempos y `onSubscribeError`) y una opción ausente SHALL conservarse.
+
+#### Scenario: Tiempo inválido
+- **WHEN** se llama `Broadcast.ask('a', { timeout: NaN })` o `Broadcast.config({ timeouts: { ask: -1 } })`
+- **THEN** el primero devuelve una promesa rechazada y el segundo lanza, ambos con un error que nombra la opción
+
+#### Scenario: `config` inválido
+- **WHEN** se llama `Broadcast.config(null)` o `Broadcast.config({ timeouts: 'x' })`
+- **THEN** lanza un error claro que nombra la opción, no un `TypeError`
+
+#### Scenario: Restaurar
+- **WHEN** se llama `Broadcast.config({ timeouts: { ask: undefined }, onSubscribeError: undefined })`
+- **THEN** `ask` vuelve a 300 ms y los errores vuelven a `console.error`
+
+### Requirement: Errores asíncronos y de uso avisados
+El rechazo de un listener `async` de `subscribe`, `sharedState.subscribe` o del `predicate` de `waitFor` (que SHALL esperarse) y de un `answer` MUST llegar a `onSubscribeError`; si `onSubscribeError` lanza o devuelve una promesa que rechaza, el fallo MUST ir a `console.error`, y avisar un error nunca SHALL lanzar (ni con un `then` que lanza). Un nombre de canal o namespace que no es `string` SHALL lanzar el error de nombre. `subscribe` con algo que no es función ni objeto, o con un objeto de handlers con un valor que no es función, SHALL lanzar al suscribir. `send` con `includeSelf` SHALL entregar a cada suscriptor su propia copia (`structuredClone`).
+
+#### Scenario: Listener async
+- **WHEN** un `subscribe` `async` rechaza al recibir un mensaje
+- **THEN** `onSubscribeError` recibe el error con el nombre del canal y no hay `unhandledRejection`
+
+#### Scenario: Nombre no string
+- **WHEN** se llama `Broadcast.subscribe(123, fn)`
+- **THEN** lanza un error que dice que el canal debe ser un `string`
+
+#### Scenario: `onSubscribeError` async que rechaza
+- **WHEN** `onSubscribeError` es `async` y su promesa se rechaza
+- **THEN** el fallo va a `console.error` y no hay `unhandledRejection`
+
+#### Scenario: Handlers inválidos
+- **WHEN** se llama `Broadcast.subscribe('c', { login: 5 })`
+- **THEN** lanza al suscribir un error que nombra `login`
+
+#### Scenario: Copia por suscriptor
+- **WHEN** dos `subscribe` reciben un `send` con `includeSelf` y el primero muta lo recibido
+- **THEN** el segundo recibe el dato original
+
+### Requirement: `answer` por registro
+La función que devuelve `answer` SHALL quitar solo su propio registro, aunque se haya registrado la misma función dos veces. Un `answer` quitado o reemplazado mientras su función `async` está pendiente MUST NOT publicar su respuesta.
+
+#### Scenario: Mismo responder dos veces
+- **WHEN** se registra la misma función dos veces y se llama la primera `unsubscribe`
+- **THEN** el segundo registro sigue respondiendo a `ask`
+
+#### Scenario: Responder en vuelo que se quita
+- **WHEN** un `answer` `async` está pendiente, se llama su `unsubscribe` y luego la función resuelve
+- **THEN** el `ask` devuelve `undefined` al vencer su `timeout`
+
+## ADDED Requirements
+
+### Requirement: Relojes recibidos acotados
+Un valor, una respuesta de `ask` o un mensaje de control de `reset` cuya hora no sea un entero entre 0 y la hora de esta pestaña más 60 s, o cuyo contador no sea un entero seguro no negativo, MUST ignorarse y avisarse a `onSubscribeError`. El reloj de la pestaña MUST avanzar solo con lo aceptado: un mensaje rechazado por reloj, forma o `validate` no lo modifica.
+
+#### Scenario: Reloj forjado
+- **WHEN** llega al canal `:state` un valor con reloj `1e308`, `2 ** 53` o `1e20`, o un `::control` de reset con ese reloj
+- **THEN** el valor no cambia, `onSubscribeError` recibe un error y los `set` siguientes se propagan a todas las pestañas
+
+#### Scenario: Mensaje rechazado por forma
+- **WHEN** llega un valor de otra forma con un reloj enorme
+- **THEN** los `set` posteriores de dos pestañas convergen en el último valor

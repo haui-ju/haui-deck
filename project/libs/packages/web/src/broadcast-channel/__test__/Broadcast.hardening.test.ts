@@ -175,7 +175,7 @@ describe('sharedState descarta valores de otra forma', () => {
     ['número', 5],
   ])('un valor versionado %s donde se espera un objeto se ignora y se avisa', async (_, value) => {
     const { onError, cart } = await setup();
-    injectState('shop:cart:state', { value, clock: 99, tab: 'zzz' });
+    injectState('shop:cart:state', { value, wall: Date.now(), counter: 99, tab: 'zzz' });
     await flush();
     expect(cart.get()).toEqual({ items: [] });
     expect(onError).toHaveBeenCalledTimes(1);
@@ -183,7 +183,12 @@ describe('sharedState descarta valores de otra forma', () => {
 
   it('un valor de la misma forma sí se aplica', async () => {
     const { onError, cart } = await setup();
-    injectState('shop:cart:state', { value: { items: [1] }, clock: 99, tab: 'zzz' });
+    injectState('shop:cart:state', {
+      value: { items: [1] },
+      wall: Date.now(),
+      counter: 99,
+      tab: 'zzz',
+    });
     await flush();
     expect(cart.get()).toEqual({ items: [1] });
     expect(onError).not.toHaveBeenCalled();
@@ -202,11 +207,21 @@ describe('sharedState descarta valores de otra forma', () => {
       }
     );
     await flush();
-    injectState('shop:cart:state', { value: { items: 'x' }, clock: 5, tab: 'zzz' });
+    injectState('shop:cart:state', {
+      value: { items: 'x' },
+      wall: Date.now(),
+      counter: 5,
+      tab: 'zzz',
+    });
     await flush();
     expect(cart.get()).toEqual({ items: [] });
     expect(onError).toHaveBeenCalledTimes(1);
-    injectState('shop:cart:state', { value: { items: [2] }, clock: 6, tab: 'zzz' });
+    injectState('shop:cart:state', {
+      value: { items: [2] },
+      wall: Date.now(),
+      counter: 6,
+      tab: 'zzz',
+    });
     await flush();
     expect(cart.get()).toEqual({ items: [2] });
   });
@@ -223,7 +238,7 @@ describe('sharedState descarta valores de otra forma', () => {
         kind: 'answer',
         id: envelope.id,
         from: 'foreign-tab',
-        data: { value: { items: 'mal' }, clock: 7, tab: 'zzz' },
+        data: { value: { items: 'mal' }, wall: Date.now(), counter: 7, tab: 'zzz' },
       });
     };
     const cart = tab.Broadcast.in('shop').sharedState(
@@ -251,7 +266,7 @@ describe('sharedState descarta valores de otra forma', () => {
         kind: 'answer',
         id: envelope.id,
         from: 'foreign-tab',
-        data: { value: null, clock: 7, tab: 'zzz' },
+        data: { value: null, wall: Date.now(), counter: 7, tab: 'zzz' },
       });
     };
     const cart = tab.Broadcast.in('shop').sharedState('cart', { items: [] as number[] });
@@ -264,7 +279,7 @@ describe('sharedState descarta valores de otra forma', () => {
     const tab = await newTab();
     const user = tab.Broadcast.in('shop').sharedState('user', null as { id: number } | null);
     await flush();
-    injectState('shop:user:state', { value: { id: 1 }, clock: 3, tab: 'zzz' });
+    injectState('shop:user:state', { value: { id: 1 }, wall: Date.now(), counter: 3, tab: 'zzz' });
     await flush();
     expect(user.get()).toEqual({ id: 1 });
   });
@@ -276,11 +291,13 @@ describe('tiempos inválidos', () => {
     ['Infinity', Number.POSITIVE_INFINITY],
     ['negativo', -1],
     ['mayor que el máximo', 2_147_483_648],
-  ])('un timeout %s en la llamada lanza nombrando la opción', async (_, value) => {
+  ])('un timeout %s en la llamada rechaza la promesa nombrando la opción', async (_, value) => {
     const tab = await newTab();
-    expect(() => tab.Broadcast.ask('a', { timeout: value })).toThrow(/ask/);
-    expect(() => tab.Broadcast.countTabs('a', { timeout: value })).toThrow(/countTabs/);
-    expect(() => tab.Broadcast.waitFor('a', () => true, { timeout: value })).toThrow(/waitFor/);
+    await expect(tab.Broadcast.ask('a', { timeout: value })).rejects.toThrow(/ask/);
+    await expect(tab.Broadcast.countTabs('a', { timeout: value })).rejects.toThrow(/countTabs/);
+    await expect(tab.Broadcast.waitFor('a', () => true, { timeout: value })).rejects.toThrow(
+      /waitFor/
+    );
   });
 
   it('timeout 0 y el máximo se aceptan', async () => {
