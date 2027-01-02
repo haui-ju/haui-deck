@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
+import { FakeNetwork } from '../../../__test__/fakeBroadcast';
 import { createI18n } from '../createI18n';
 import type { Config, Dictionary } from '@typings/i18n.type';
 
@@ -41,18 +41,14 @@ const comeBack = async () => {
   await vi.advanceTimersByTimeAsync(0);
 };
 
-let restore: () => void;
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   clear('locale');
   clear('locale-pending');
-  restore = installFakeChannel();
 });
 
 afterEach(() => {
-  restore();
   Reflect.deleteProperty(document, 'visibilityState');
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -143,8 +139,9 @@ describe('guardado pendiente y cola', () => {
       if (fail) throw new Error('caído');
     };
     const persist = { storage: 'cookie', save } as const;
-    const tabA = make({ persist });
-    const tabB = make({ persist, resolve: async () => 'en' });
+    const net = new FakeNetwork();
+    const tabA = make({ persist, broadcast: net.tab() });
+    const tabB = make({ persist, resolve: async () => 'en', broadcast: net.tab() });
     await settle(tabA);
     await settle(tabB);
     await tabA.setLocale('en');
@@ -206,18 +203,21 @@ describe('ready', () => {
 });
 
 describe('dispose', () => {
-  it('cierra el canal y quita los listeners de visibilitychange de cada instancia', async () => {
+  it('deja el canal y quita los listeners de visibilitychange de cada instancia', async () => {
     const added = vi.spyOn(document, 'addEventListener');
     const removed = vi.spyOn(document, 'removeEventListener');
-    const instances = Array.from({ length: 50 }, () => make({ resolve: async () => 'es' }));
+    const net = new FakeNetwork();
+    const instances = Array.from({ length: 50 }, () =>
+      make({ resolve: async () => 'es', broadcast: net.tab() })
+    );
     for (const instance of instances) await settle(instance);
     const visibility = (spy: typeof added) =>
       spy.mock.calls.filter(([type]) => type === 'visibilitychange').length;
     expect(visibility(added)).toBe(50);
-    expect(FakeBroadcastChannel.instances.filter(channel => !channel.closed)).toHaveLength(50);
+    expect(net.open()).toBe(100);
     for (const instance of instances) instance.dispose();
     expect(visibility(removed)).toBe(50);
-    expect(FakeBroadcastChannel.instances.filter(channel => !channel.closed)).toHaveLength(0);
+    expect(net.open()).toBe(0);
   });
 
   it('detiene los reintentos del guardado pendiente', async () => {

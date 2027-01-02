@@ -1,0 +1,7 @@
+## Decisiones
+
+- **Tipo de `broadcast`.** Opción A: exigir `typeof Broadcast` (acopla i18n a `@haui-ju/web`). Opción B (elegida): interfaz estructural mínima con métodos, no propiedades. Con propiedades de función (`strictFunctionTypes`) la clase no es asignable cuando el proyecto declara `Namespaces` (`'string' is not assignable to '"shop"'`); con métodos la comparación es bivariante y cabe con o sin canales declarados. i18n usa `broadcast.in('i18n')` y canales `string` sin tipar, porque los namespaces declarados del proyecto no incluyen `i18n`. Se prueba con `tsc` sobre fixtures (`type-tests/`) con la clase real de `@haui-ju/web` como devDependency solo para pruebas, más un fixture negativo.
+- **Canal.** Namespace `i18n` y canal `locale-<cookie>` (`encodeURIComponent`: `@haui-ju/web` no admite `:`); dos cookies no se mezclan.
+- **Pestaña nueva.** `ask` una vez al abrir; se aplica solo si el backend no respondió, el usuario no eligió mientras tanto y no hay guardado pendiente (`adopt` en React, `apply` en Next). Un mensaje de otra pestaña sigue contando como elección del usuario.
+- **`add-broadcast-channel` en modo URL** responde primero (no tiene sentido guiar por dependencias de algo que no cambia nada).
+- **`I18nAppProvider` en Next reescrito** solo si es byte a byte el de `init`; si no, se rechaza con las 4 ediciones a mano. Decidido por el usuario con la sección 7 de `docs/usage/web/broadcast-channel.usage.md`.

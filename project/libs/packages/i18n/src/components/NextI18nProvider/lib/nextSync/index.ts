@@ -1,8 +1,7 @@
 import { DEFAULT_SAVE_TIMEOUT, RESOLVE_RETRY_DELAYS } from '@lib/defaults';
 import type { NextInstance } from '../createNextInstance';
 import type { Persistence } from '@lib/createPersist';
-import { openLocaleChannel } from '@lib/sync/localeChannel';
-import type { LocaleChannel } from '@lib/sync/localeChannel';
+import { LocaleBroadcast } from '@lib/sync/localeBroadcast';
 import { matchLocale } from '@lib/locale/matchLocale';
 import { PendingSave } from '@lib/sync/pendingSave';
 import { queryResolve } from '@lib/sync/queryResolve';
@@ -10,6 +9,7 @@ import { retryResolve } from '@lib/sync/retryResolve';
 import { SaveQueue } from '@lib/sync/saveQueue';
 import { watchVisibility } from '@lib/sync/watchVisibility';
 import { withTimeout } from '@lib/sync/withTimeout';
+import type { BroadcastLike } from '@typings/i18n.type';
 import type { Origin, ResolveAction } from '@typings/next.type';
 
 interface Snapshot {
@@ -27,12 +27,13 @@ interface StartOptions {
   origin?: Origin;
   interval?: number | false;
   routing?: boolean;
+  broadcast?: BroadcastLike;
 }
 
 /**
- * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario, el canal entre pestañas y los reintentos y revalidaciones de `resolve` desde el cliente.
+ * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario, el canal entre pestañas (`broadcast`) y los reintentos y revalidaciones de `resolve` desde el cliente.
  *
- * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar: si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba, sin que esta escuchara el canal) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie.
+ * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Con `broadcast` (y sin `routing`) las pestañas se avisan del idioma y, al montar, esta pregunta a las otras el idioma actual (`ask`) y lo aplica si es válido y el servidor no tomó el idioma del backend, el usuario no eligió y no hay un guardado pendiente; sin `broadcast` cada pestaña va por su cuenta. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar: si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie.
  *
  * @param options - `{ persistence, locales }`. `persistence`: la cookie de `persist`. `locales`: idiomas válidos.
  *
@@ -55,7 +56,7 @@ export class NextSync {
 
   private adopted?: string;
 
-  private channel?: LocaleChannel;
+  private channel?: LocaleBroadcast;
 
   constructor(options: { persistence: Persistence; locales: readonly string[] }) {
     this.persistence = options.persistence;
@@ -88,7 +89,7 @@ export class NextSync {
   start(options: StartOptions): () => void {
     const stops: (() => void)[] = [this.followOnline()];
     const { resolves, routing } = options;
-    if (!routing) stops.push(this.listen(options.cookieName));
+    if (!routing) stops.push(this.listen(options));
     if (resolves && !routing) stops.push(this.watch(options));
     this.pending.start();
     return () => {
@@ -147,13 +148,25 @@ export class NextSync {
     this.snapshot?.onError?.(error, locale);
   }
 
-  private listen(cookieName: string): () => void {
-    const channel = openLocaleChannel(cookieName, message => this.receive(message));
+  private listen(options: StartOptions): () => void {
+    const channel = new LocaleBroadcast(options.broadcast, options.cookieName);
+    channel.open({
+      onMessage: message => this.receive(message),
+      current: () => this.snapshot?.locale,
+    });
     this.channel = channel;
+    void this.catchUp(channel, options.origin);
     return () => {
       channel.close();
       this.channel = undefined;
     };
+  }
+
+  private async catchUp(channel: LocaleBroadcast, origin: Origin | undefined): Promise<void> {
+    if (origin === 'backend') return;
+    const mark = this.choices;
+    const answer = await channel.ask();
+    if (answer !== undefined) this.apply(answer, mark);
   }
 
   private receive(message: string): void {

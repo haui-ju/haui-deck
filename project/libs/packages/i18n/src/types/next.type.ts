@@ -72,7 +72,7 @@ type NextPersist =
 /**
  * `Config` para Next: igual que la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (el servidor no puede leer `localStorage` ni `sessionStorage`).
  */
-export type NextConfig = Omit<Config, 'persist' | 'loadTimeout' | 'saveTimeout'> & {
+export type NextConfig = Omit<Config, 'persist' | 'loadTimeout' | 'saveTimeout' | 'broadcast'> & {
   persist: NextPersist;
   /**
    * Idioma en la URL (`/es/…`, `/en/…`): `url` devuelve el parámetro de la carpeta `[lang]` (el getter `lang` de `next/root-params`) y `param` es el nombre de esa carpeta. Con él, el idioma sale de la URL y las páginas pueden ser estáticas; `resolve` no se usa.

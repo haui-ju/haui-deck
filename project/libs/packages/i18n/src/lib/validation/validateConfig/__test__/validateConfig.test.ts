@@ -39,4 +39,16 @@ describe('validateConfig', () => {
       })
     ).toThrow('sameSite');
   });
+
+  it('broadcast acepta la clase Broadcast (función con in) y rechaza lo demás', () => {
+    const Broadcast = Object.assign(function Broadcast() {}, { in: () => ({}) });
+    expect(() => validateConfig({ ...base, broadcast: Broadcast })).not.toThrow();
+    expect(() => validateConfig({ ...base, broadcast: { in: () => ({}) } })).not.toThrow();
+    expect(() => validateConfig({ ...base, broadcast: undefined })).not.toThrow();
+    for (const wrong of [null, 'x', {}, { in: 'no' }, 7, true]) {
+      expect(() => validateConfig({ ...base, broadcast: wrong })).toThrow(
+        'broadcast debe ser la clase Broadcast'
+      );
+    }
+  });
 });

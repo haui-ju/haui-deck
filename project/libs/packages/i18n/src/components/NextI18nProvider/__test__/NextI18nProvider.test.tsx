@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@hooks/useLocale';
 import { useT } from '@hooks/useT';
 import { blockCookies } from '../../../__test__/blockCookies';
-import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
+import { FakeNetwork } from '../../../__test__/fakeBroadcast';
 import NextI18nProvider from '../index';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -186,16 +186,12 @@ describe('NextI18nProvider', () => {
       });
     };
 
-    let restore: () => void;
-
     beforeEach(() => {
       vi.useFakeTimers();
       document.cookie = 'locale-pending=; max-age=0; path=/';
-      restore = installFakeChannel();
     });
 
     afterEach(() => {
-      restore();
       Reflect.deleteProperty(document, 'visibilityState');
       vi.useRealTimers();
     });
@@ -364,45 +360,49 @@ describe('NextI18nProvider', () => {
       expect(resolve).not.toHaveBeenCalled();
     });
 
+    let net: FakeNetwork;
+
+    beforeEach(() => {
+      net = new FakeNetwork();
+    });
+
     it('avisa a las demás pestañas al elegir un idioma', async () => {
       show(
-        <NextI18nProvider {...props} revalidate={false}>
+        <NextI18nProvider {...props} broadcast={net.tab()} revalidate={false}>
           <Probe />
         </NextI18nProvider>
       );
-      const other = new FakeBroadcastChannel('haui-i18n:locale');
-      const received = vi.fn();
-      other.onmessage = event => received(event.data);
+      const other = net.tab();
+      other.record();
       await act(async () => {
         button().click();
       });
-      expect(received).toHaveBeenCalledWith('en');
+      expect(other.received).toEqual(['en']);
     });
 
     it('aplica el idioma que elige otra pestaña (cookie y refresh) sin avisar de vuelta', async () => {
       show(
-        <NextI18nProvider {...props} revalidate={false}>
+        <NextI18nProvider {...props} broadcast={net.tab()} revalidate={false}>
           <Probe />
         </NextI18nProvider>
       );
-      const other = new FakeBroadcastChannel('haui-i18n:locale');
-      const echoed = vi.fn();
-      other.onmessage = event => echoed(event.data);
-      act(() => other.postMessage('en'));
+      const other = net.tab();
+      other.record();
+      act(() => other.post('en'));
       expect(document.cookie).toContain('locale=en');
       expect(refresh).toHaveBeenCalledTimes(1);
-      expect(echoed).not.toHaveBeenCalled();
+      expect(other.received).toEqual([]);
     });
 
     it('ignora un mensaje con un idioma que no existe o el que ya tiene', () => {
       show(
-        <NextI18nProvider {...props} revalidate={false}>
+        <NextI18nProvider {...props} broadcast={net.tab()} revalidate={false}>
           <Probe />
         </NextI18nProvider>
       );
-      const other = new FakeBroadcastChannel('haui-i18n:locale');
-      act(() => other.postMessage('xx'));
-      act(() => other.postMessage('es'));
+      const other = net.tab();
+      act(() => other.post('xx'));
+      act(() => other.post('es'));
       expect(refresh).not.toHaveBeenCalled();
     });
 
@@ -440,5 +440,67 @@ describe('NextI18nProvider', () => {
       expect(save).toHaveBeenCalledTimes(2);
       expect(button().textContent).not.toContain(':pending');
     });
+  });
+});
+
+describe('NextI18nProvider: broadcast', () => {
+  beforeEach(() => {
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+    refresh.mockClear();
+    replace.mockClear();
+    document.cookie = 'locale=; max-age=0; path=/';
+    document.cookie = 'locale-pending=; max-age=0; path=/';
+    host = document.createElement('div');
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    document.cookie = 'locale=; max-age=0; path=/';
+  });
+
+  it('una pestaña nueva aplica el idioma que responde otra (cookie y refresh)', async () => {
+    const net = new FakeNetwork();
+    net.tab().answering(() => 'en');
+    show(
+      <NextI18nProvider {...props} origin="local" broadcast={net.tab()} revalidate={false}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => undefined);
+    expect(net.asked).toEqual(['i18n:locale-locale']);
+    expect(document.cookie).toContain('locale=en');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el idioma en la URL no hay sincronía aunque se pase broadcast', async () => {
+    const net = new FakeNetwork();
+    net.tab().answering(() => 'en');
+    const tab = net.tab();
+    show(
+      <NextI18nProvider {...props} routing broadcast={tab} revalidate={false}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => undefined);
+    expect(net.asked).toEqual([]);
+    expect(tab.open()).toBe(0);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('sin broadcast cada pestaña va por su cuenta', async () => {
+    const net = new FakeNetwork();
+    const other = net.tab();
+    show(
+      <NextI18nProvider {...props} revalidate={false}>
+        <Probe />
+      </NextI18nProvider>
+    );
+    await act(async () => {
+      button().click();
+    });
+    other.post('en');
+    expect(net.sent).toEqual([{ channel: 'i18n:locale-locale', data: 'en' }]);
+    expect(other.open()).toBe(0);
   });
 });

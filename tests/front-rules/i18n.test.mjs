@@ -123,6 +123,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
     "src/i18n-app/es.locale.ts": "created",
     "src/i18n/actions/resolveLocale.ts": "created",
     "src/i18n/actions/saveLocale.ts": "created",
+    "src/providers/I18nAppProvider.tsx": "created",
   });
   const config = read(root, "src/i18n/config.ts");
   assert.match(config, /locales: \['es', 'en'\] as const,\n {2}defaultLocale: 'es',/);
@@ -665,6 +666,7 @@ test("init --routing url genera config con routing, proxy, saveLocale validada y
     "src/i18n/locale.map.ts": "created",
     "src/i18n-app/es.locale.ts": "created",
     "src/i18n/actions/saveLocale.ts": "created",
+    "src/providers/I18nAppProvider.tsx": "created",
     "src/proxy.ts": "created",
   });
   const config = read(root, "src/i18n/config.ts");
@@ -1058,4 +1060,235 @@ test("init --routing cookie sin cacheComponents o con cacheComponents: false no 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(json(result).files["next.config.ts"], undefined);
   assert.equal(read(root, "next.config.ts"), before);
+});
+
+const PROVIDER = "src/providers/I18nAppProvider.tsx";
+const asset = (name) => fs.readFileSync(path.join(repo, "suit/front/deck-front-i18n/assets", name), "utf8");
+
+test("init crea I18nAppProvider de React: envuelve I18nProvider con la instancia, y no lo pisa si se editó", () => {
+  const root = project(null);
+  pkg(root, VITE);
+  const out = json(runInit(root, "--locales", "es,en"));
+  assert.equal(out.files[PROVIDER], "created");
+  const text = read(root, PROVIDER);
+  assert.equal(text, asset("I18nAppProvider.react.tsx.tmpl"));
+  assert.match(text, /import \{ I18nProvider \} from '@haui-ju\/i18n\/react';\nimport \{ i18n \} from '@i18n\/config';/);
+  assert.match(text, /const I18nAppProvider: FC<Props> = \(\{ children \}\) => <I18nProvider i18n=\{i18n\}>\{children\}<\/I18nProvider>;/);
+  assert.ok(!text.includes("broadcast") && !text.includes("use client"));
+  const steps = out.next.join("\n");
+  assert.match(steps, /alias @providers\/\* → src\/providers\/\*/);
+  assert.match(steps, /src\/main\.tsx.*<I18nAppProvider>.*@providers\/I18nAppProvider/);
+  write(root, PROVIDER, "// mío\n");
+  assert.equal(json(runInit(root, "--locales", "es,en")).files[PROVIDER], "exists");
+  assert.equal(read(root, PROVIDER), "// mío\n");
+});
+
+test("init crea I18nAppProvider de Next (cookie y URL) sin 'use client' y el layout usa @providers/I18nAppProvider", () => {
+  for (const mode of ["cookie", "url"]) {
+    const root = project(null);
+    pkg(root, NEXT);
+    write(root, "src/app/layout.tsx", "export default () => null;\n");
+    const out = json(runInit(root, "--routing", mode));
+    assert.equal(out.files[PROVIDER], "created", mode);
+    const text = read(root, PROVIDER);
+    assert.equal(text, asset("I18nAppProvider.next.tsx.tmpl"));
+    assert.ok(!text.includes("use client") && !text.includes("broadcast"));
+    assert.match(text, /type Props = ComponentProps<typeof I18nProvider>;/);
+    assert.match(text, /=> <I18nProvider \{\.\.\.props\} \/>;/);
+    const steps = out.next.join("\n");
+    assert.match(steps, /<I18nAppProvider \{\.\.\.i18n\}>.*@providers\/I18nAppProvider/);
+    assert.ok(!steps.includes("<I18nProvider {...i18n}>"));
+    assert.match(steps, /alias @providers\/\* → src\/providers\/\*/);
+  }
+});
+
+const BC_CMD = "add-broadcast-channel";
+const emptyHome = () => fs.mkdtempSync(path.join(os.tmpdir(), "i18n-home-"));
+const runBc = (root, home, ...args) => spawnSync("node", [SCRIPT, BC_CMD, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, HOME: home }, encoding: "utf8" });
+const bcOut = (result) => JSON.parse(result.stdout || result.stderr);
+
+function bcApp(kind, { web = true, skill = true, webConfig = true, home = emptyHome() } = {}) {
+  const root = project(null);
+  const deps = { ...(kind === "vite" ? VITE : NEXT), ...(web ? { "@haui-ju/web": "1.0.0" } : {}) };
+  pkg(root, deps);
+  if (kind !== "vite") write(root, "src/app/layout.tsx", "export default () => null;\n");
+  assert.equal(runInit(root, ...(kind === "vite" ? [] : ["--routing", kind])).status, 0);
+  if (skill) write(root, ".claude/skills/deck-front-web/SKILL.md", "---\nname: deck-front-web\n---\n");
+  if (webConfig) write(root, "src/web/broadcast-channel/config.ts", "export {};\n");
+  return { root, home };
+}
+
+const GUIDE_PACKAGE = [
+  "Falta el paquete @haui-ju/web en esta app. Para sincronizar el idioma entre pestañas ejecuta, en orden:",
+  "  1. /deck-core-add web (instala el paquete @haui-ju/web)",
+  "  2. npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y (instala la skill deck-front-web)",
+  "  3. /deck-front-web init broadcast-channel (crea y carga la config de broadcast-channel)",
+  "Luego vuelve a ejecutar /deck-front-i18n add-broadcast-channel.",
+];
+
+test("add-broadcast-channel: falta @haui-ju/web -> guía fija con los 3 pasos y no cambia nada", () => {
+  const { root, home } = bcApp("cookie", { web: false, skill: false, webConfig: false });
+  const provider = read(root, PROVIDER);
+  const result = runBc(root, home);
+  assert.equal(result.status, 1);
+  assert.deepEqual(bcOut(result).guide, GUIDE_PACKAGE);
+  assert.equal(read(root, PROVIDER), provider);
+});
+
+test("add-broadcast-channel: falta la skill -> guía fija desde el paso 2; la skill en ~/.claude/skills también vale", () => {
+  const { root, home } = bcApp("cookie", { skill: false, webConfig: false });
+  const result = runBc(root, home);
+  assert.equal(result.status, 1);
+  assert.deepEqual(bcOut(result).guide, [
+    "Falta instalar la skill deck-front-web. Para sincronizar el idioma entre pestañas ejecuta, en orden:",
+    GUIDE_PACKAGE[2].replace("  2.", "  1."),
+    GUIDE_PACKAGE[3].replace("  3.", "  2."),
+    GUIDE_PACKAGE[4],
+  ]);
+  write(home, ".claude/skills/deck-front-web/SKILL.md", "---\nname: deck-front-web\n---\n");
+  assert.equal(bcOut(runBc(root, home)).guide[0].startsWith("Falta la config de broadcast-channel"), true);
+});
+
+test("add-broadcast-channel: falta src/web/broadcast-channel/config.ts -> guía con el único paso que queda", () => {
+  const { root, home } = bcApp("cookie", { webConfig: false });
+  const result = runBc(root, home);
+  assert.equal(result.status, 1);
+  assert.deepEqual(bcOut(result).guide, [
+    "Falta la config de broadcast-channel (src/web/broadcast-channel/config.ts). Para sincronizar el idioma entre pestañas ejecuta, en orden:",
+    "  1. /deck-front-web init broadcast-channel (crea y carga la config de broadcast-channel)",
+    GUIDE_PACKAGE[4],
+  ]);
+});
+
+test("add-broadcast-channel: sin config.ts de i18n pide init y no escribe nada", () => {
+  const root = project(null);
+  pkg(root, { ...NEXT, "@haui-ju/web": "1.0.0" });
+  const result = runBc(root, emptyHome());
+  assert.equal(result.status, 1);
+  assert.match(bcOut(result).errors[0], /config\.ts no existe.*\/deck-front-i18n init/);
+  assert.ok(!fs.existsSync(path.join(root, "src")));
+});
+
+test("add-broadcast-channel en modo URL: texto fijo, exit 0 y no cambia nada (ni con los pasos sin cumplir)", () => {
+  const { root, home } = bcApp("url", { web: false, skill: false, webConfig: false });
+  const files = [PROVIDER, "src/i18n/config.ts"].map((file) => read(root, file));
+  const result = runBc(root, home);
+  assert.equal(result.status, 0, result.stderr);
+  const out = bcOut(result);
+  assert.equal(out.status, "url");
+  assert.deepEqual(out.files, {});
+  assert.deepEqual(out.notes, ["En modo URL no hay nada que conectar: cada pestaña sigue su URL (/es, /en), así que el idioma no se sincroniza entre pestañas y broadcast no cambia nada. No se modificó ningún archivo."]);
+  assert.deepEqual([PROVIDER, "src/i18n/config.ts"].map((file) => read(root, file)), files);
+});
+
+test("add-broadcast-channel en Next (cookie): reescribe I18nAppProvider con broadcast y la segunda vez dice ya conectado", () => {
+  const { root, home } = bcApp("cookie");
+  const result = runBc(root, home);
+  assert.equal(result.status, 0, result.stderr);
+  const out = bcOut(result);
+  assert.equal(out.status, "connected");
+  assert.equal(out.files[PROVIDER], "updated");
+  const text = read(root, PROVIDER);
+  assert.equal(text, asset("I18nAppProvider.next.broadcast.tsx.tmpl"));
+  assert.match(text, /^'use client';\n\nimport type \{ ComponentProps, FC \} from 'react';\nimport \{ Broadcast \} from '@haui-ju\/web\/broadcast-channel';/);
+  assert.match(text, /type Props = Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>;/);
+  assert.match(text, /<I18nProvider \{\.\.\.props\} broadcast=\{Broadcast\} \/>/);
+  const again = bcOut(runBc(root, home));
+  assert.equal(again.status, "already");
+  assert.equal(again.files[PROVIDER], "same");
+  assert.deepEqual(again.notes, ["Ya conectado: i18n ya usa broadcast. No se modificó ningún archivo."]);
+  assert.equal(read(root, PROVIDER), text);
+});
+
+test("add-broadcast-channel en Next con I18nAppProvider editado: se niega con las 4 ediciones y no lo toca", () => {
+  const { root, home } = bcApp("cookie");
+  const edited = `${read(root, PROVIDER)}\nexport const extra = 1;\n`;
+  write(root, PROVIDER, edited);
+  const result = runBc(root, home);
+  assert.equal(result.status, 1);
+  const errors = bcOut(result).errors;
+  assert.equal(errors.length, 5);
+  assert.match(errors[0], /src\/providers\/I18nAppProvider\.tsx no es la versión de init/);
+  assert.match(errors[1], /'use client'; como primera línea/);
+  assert.match(errors[2], /import \{ Broadcast \} from '@haui-ju\/web\/broadcast-channel';/);
+  assert.match(errors[3], /Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>/);
+  assert.match(errors[4], /broadcast=\{Broadcast\}/);
+  assert.equal(read(root, PROVIDER), edited);
+});
+
+test("add-broadcast-channel en Next sin I18nAppProvider lo crea con broadcast y avisa del layout", () => {
+  const { root, home } = bcApp("cookie");
+  fs.rmSync(path.join(root, PROVIDER));
+  const out = bcOut(runBc(root, home));
+  assert.equal(out.files[PROVIDER], "created");
+  assert.match(out.notes[0], /<I18nAppProvider \{\.\.\.i18n\}>/);
+  assert.equal(read(root, PROVIDER), asset("I18nAppProvider.next.broadcast.tsx.tmpl"));
+});
+
+test("add-broadcast-channel en Vite: agrega el import y broadcast: Broadcast a createI18n, y es idempotente", () => {
+  const { root, home } = bcApp("vite");
+  const result = runBc(root, home);
+  assert.equal(result.status, 0, result.stderr);
+  const out = bcOut(result);
+  assert.equal(out.status, "connected");
+  assert.equal(out.files["src/i18n/config.ts"], "updated");
+  const config = read(root, "src/i18n/config.ts");
+  assert.match(config, /import \{ loaders \} from '\.\/generated';\nimport \{ Broadcast \} from '@haui-ju\/web\/broadcast-channel';\n/);
+  assert.match(config, /persist: \{ storage: 'cookie', save: saveLocale \},\n {2}broadcast: Broadcast,\n\}\);\n$/);
+  assert.equal(read(root, PROVIDER), asset("I18nAppProvider.react.tsx.tmpl"));
+  const again = bcOut(runBc(root, home));
+  assert.equal(again.status, "already");
+  assert.equal(again.files["src/i18n/config.ts"], "same");
+  assert.equal(read(root, "src/i18n/config.ts"), config);
+});
+
+test("add-broadcast-channel en Vite: agrega la coma que falta, conserva el resto y completa un import ya puesto", () => {
+  const { root, home } = bcApp("vite");
+  write(root, "src/i18n/config.ts", "import { createI18n } from '@haui-ju/i18n';\nimport { loaders } from './generated';\n\nexport const i18n = createI18n({\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n  loaders\n});\n");
+  assert.equal(runBc(root, home).status, 0);
+  assert.equal(read(root, "src/i18n/config.ts"), "import { createI18n } from '@haui-ju/i18n';\nimport { loaders } from './generated';\nimport { Broadcast } from '@haui-ju/web/broadcast-channel';\n\nexport const i18n = createI18n({\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n  loaders,\n  broadcast: Broadcast,\n});\n");
+  write(root, "src/i18n/config.ts", "import { createI18n } from '@haui-ju/i18n';\nimport { Broadcast } from '@haui-ju/web/broadcast-channel';\n\nexport const i18n = createI18n({\n  locales: ['es'] as const, // { no cierra\n  defaultLocale: 'es',\n  label: '}',\n});\n");
+  assert.equal(runBc(root, home).status, 0);
+  assert.match(read(root, "src/i18n/config.ts"), /label: '\}',\n {2}broadcast: Broadcast,\n\}\);\n$/);
+  assert.equal(read(root, "src/i18n/config.ts").match(/@haui-ju\/web\/broadcast-channel/g).length, 1);
+});
+
+test("add-broadcast-channel en Vite: si no encuentra createI18n({ o ya hay otra opción broadcast, se niega con las 2 ediciones", () => {
+  const { root, home } = bcApp("vite");
+  for (const body of ["export const i18n = build();\n// createI18n\n", "export const i18n = createI18n({\n  broadcast: mine,\n});\n"]) {
+    const text = `import { createI18n } from '@haui-ju/i18n';\n${body}`;
+    write(root, "src/i18n/config.ts", text);
+    const result = runBc(root, home);
+    assert.equal(result.status, 1);
+    const errors = bcOut(result).errors;
+    assert.equal(errors.length, 3);
+    assert.match(errors[0], /No se encontró la llamada createI18n\(\{ \.\.\. \}\) en src\/i18n\/config\.ts/);
+    assert.equal(errors[1], "  1. Agrega el import: import { Broadcast } from '@haui-ju/web/broadcast-channel';");
+    assert.equal(errors[2], "  2. Agrega la opción a createI18n: broadcast: Broadcast,");
+    assert.equal(read(root, "src/i18n/config.ts"), text);
+  }
+});
+
+test("add-broadcast-channel en Turborepo: --app elige la app y cada una usa su package.json, sus archivos y el proyecto para la skill", () => {
+  const root = turbo();
+  const home = emptyHome();
+  assert.equal(run(root, "init", "--app", "web", "--routing", "cookie").status, 0);
+  assert.equal(run(root, "init", "--app", "docs").status, 0);
+  const bc = (...args) => spawnSync("node", [SCRIPT, BC_CMD, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: home }, encoding: "utf8" });
+  assert.match(bc().stderr, /No se sabe en qué app trabajar/);
+  assert.deepEqual(bcOut(bc("--app", "web")).guide, GUIDE_PACKAGE);
+  pkg(root, { ...NEXT, "@haui-ju/web": "1.0.0" }, "apps/web");
+  pkg(root, { ...VITE, "@haui-ju/web": "1.0.0" }, "apps/docs");
+  assert.equal(bcOut(bc("--app", "web")).guide[0].startsWith("Falta instalar la skill"), true);
+  write(root, ".claude/skills/deck-front-web/SKILL.md", "---\nname: deck-front-web\n---\n");
+  write(root, "apps/web/src/web/broadcast-channel/config.ts", "export {};\n");
+  const web = bc("--app", "web");
+  assert.equal(web.status, 0, web.stderr);
+  assert.equal(bcOut(web).files["src/providers/I18nAppProvider.tsx"], "updated");
+  assert.match(read(root, "apps/web/src/providers/I18nAppProvider.tsx"), /broadcast=\{Broadcast\}/);
+  assert.equal(bcOut(bc("--app", "docs")).guide[0].startsWith("Falta la config de broadcast-channel"), true);
+  write(root, "apps/docs/src/web/broadcast-channel/config.ts", "export {};\n");
+  const docs = spawnSync("node", [SCRIPT, BC_CMD], { cwd: path.join(root, "apps/docs"), env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: home }, encoding: "utf8" });
+  assert.equal(docs.status, 0, docs.stderr);
+  assert.match(read(root, "apps/docs/src/i18n/config.ts"), /broadcast: Broadcast,/);
 });

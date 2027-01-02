@@ -174,6 +174,23 @@ type PersistObject = {
 
 export type Persist = null | StorageKind | PersistStorage | Save | PersistObject;
 
+/**
+ * Los métodos de `Broadcast.in(namespace)` de `@haui-ju/web/broadcast-channel` que usa i18n, declarados como métodos (comparación bivariante) para que la clase real se pueda pasar aunque el proyecto declare `Channels` o `Namespaces`.
+ */
+export interface BroadcastScope {
+  subscribe(channel: string, listener: (data: unknown) => void): () => void;
+  send(channel: string, data: unknown): void;
+  ask(channel: string, options?: { signal?: AbortSignal }): Promise<unknown>;
+  answer(channel: string, responder: () => unknown): () => void;
+}
+
+/**
+ * Lo mínimo que i18n necesita de la clase `Broadcast` de `@haui-ju/web/broadcast-channel` (i18n no depende de ese paquete): `in(namespace)` con los métodos de `BroadcastScope`.
+ */
+export interface BroadcastLike {
+  in(namespace: string): BroadcastScope;
+}
+
 export interface Config {
   /**
    * Idiomas disponibles, como literales (`['es', 'en'] as const`).
@@ -204,11 +221,17 @@ export interface Config {
    */
   resolveTimeout?: number;
   /**
-   * Vuelve a consultar `resolve` al volver a la pestaña (`visibilitychange`), como mucho una vez cada `minInterval` ms, para sincronizar el idioma entre dispositivos; `false` lo desactiva. Respeta el guardado pendiente y la elección del usuario. Las pestañas del mismo navegador se avisan por `BroadcastChannel` al cambiar de idioma, sin importar esta opción.
+   * Vuelve a consultar `resolve` al volver a la pestaña (`visibilitychange`), como mucho una vez cada `minInterval` ms, para sincronizar el idioma entre dispositivos; `false` lo desactiva. Respeta el guardado pendiente y la elección del usuario.
    *
    * @default { minInterval: 60_000 } (milisegundos)
    */
   revalidate?: false | { minInterval?: number };
+  /**
+   * Sincroniza las pestañas del mismo navegador: pásale la clase `Broadcast` de `@haui-ju/web/broadcast-channel`. Las demás pestañas se enteran cuando cambia el idioma o termina un guardado pendiente, y una pestaña nueva les pregunta el idioma actual (`ask`) y aplica una respuesta válida, salvo que el backend haya respondido, el usuario haya elegido o haya un guardado pendiente. Usa el namespace `i18n` y un canal por nombre de cookie (`locale-<nombre>`). Sin ella cada pestaña va por su cuenta. No se usa con el idioma en la URL (modo `routing` de Next).
+   *
+   * @default undefined (sin sincronía entre pestañas)
+   */
+  broadcast?: BroadcastLike;
   /**
    * Milisegundos máximos que se espera la carga de un diccionario, tanto la del idioma inicial (al vencer se pinta `defaultLocale`) como la de `setLocale` (al vencer devuelve `false`). Entero entre 1 y 2_147_483_647. Solo React: en Next el diccionario se carga en el servidor.
    *

@@ -4,6 +4,8 @@ export { directionOf } from './lib/locale/direction';
 export type { Direction } from './lib/locale/direction';
 export { loadScopes } from './lib/loadScopes';
 export type {
+  BroadcastLike,
+  BroadcastScope,
   Config,
   Dictionary,
   Flat,

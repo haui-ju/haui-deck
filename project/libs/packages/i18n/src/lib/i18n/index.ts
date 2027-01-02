@@ -7,8 +7,7 @@ import {
 } from '@lib/defaults';
 import { directionOf } from '@lib/locale/direction';
 import { loadLocale } from '@lib/loadLocale';
-import { openLocaleChannel } from '@lib/sync/localeChannel';
-import type { LocaleChannel } from '@lib/sync/localeChannel';
+import { LocaleBroadcast } from '@lib/sync/localeBroadcast';
 import { matchLocale } from '@lib/locale/matchLocale';
 import { MissingKey } from '@lib/translation/missingKey';
 import { PendingSave } from '@lib/sync/pendingSave';
@@ -34,7 +33,7 @@ interface Attempt {
 /**
  * Idioma activo de una aplicación: decide el idioma inicial, carga los diccionarios, cambia de idioma, lo guarda según `persist` y lo mantiene sincronizado.
  *
- * El idioma inicial (`await i18n.ready()`, antes del primer render) sale, por orden, de un guardado pendiente, de `resolve` (tu backend, la fuente de la verdad, como mucho `resolveTimeout`; su respuesta se escribe en la caché local), de la caché local, del navegador y de `defaultLocale`. Si `resolve` falla o vence se pinta con la caché (se avisa a `onError`) y el cliente reintenta a 1 s y a 3 s; cualquier respuesta tardía se aplica mientras el usuario no haya elegido otro idioma ni haya un guardado pendiente. `ready()` nunca cuelga ni rechaza: si cargar el diccionario del idioma inicial falla se usa `defaultLocale`, y si tarda más de `loadTimeout` se pinta `defaultLocale` y el idioma se aplica al terminar la carga (el idioma por defecto se carga en paralelo: el peor caso es `loadTimeout`, no el doble). La elección del usuario siempre gana: un `setLocale` o `applyLocale` hecho antes de que `ready()` termine, o mientras espera una respuesta tardía, no se pisa. `setLocale` normaliza el idioma como `matchLocale`, lo aplica y lo escribe en la caché en cuanto su diccionario está cargado, sin esperar a `persist.save`, que corre por detrás en una cola (de uno en uno y en orden: gana la última elección, y un reintento no repite el guardado en curso); devuelve `false` solo si no se pudo cargar el idioma (si la carga vence `loadTimeout` devuelve `false`, pero al llegar el diccionario el idioma se aplica salvo que el usuario haya elegido otro; una carga vencida se vuelve a pedir en el siguiente intento); si `save` falla o supera `saveTimeout` se avisa a `onError` y queda pendiente (`isPending()`, `retrySave()`); cuando un reintento lo guarda se avisa a las otras pestañas. `clearPending()` borra el pendiente y detiene sus reintentos: llámalo al cerrar la sesión. `dispose()` cierra el canal y quita los listeners de `visibilitychange` y `online`. El vencimiento de `resolveTimeout` se avisa a `onError` pero solo va a `console.error` con `dev: true`. `applyLocale` aplica un idioma que viene de la fuente de verdad: no llama a `save` y borra el pendiente. Sincronía: al volver a la pestaña se vuelve a consultar `resolve` (ver `revalidate`) y las pestañas del mismo navegador se avisan por `BroadcastChannel`. Una carga se comparte: el cargador de cada idioma se llama una vez mientras no falle. Escribir la cookie nunca lanza y un `onError` que lanza no rompe nada.
+ * El idioma inicial (`await i18n.ready()`, antes del primer render) sale, por orden, de un guardado pendiente, de `resolve` (tu backend, la fuente de la verdad, como mucho `resolveTimeout`; su respuesta se escribe en la caché local), de la caché local, del navegador y de `defaultLocale`. Si `resolve` falla o vence se pinta con la caché (se avisa a `onError`) y el cliente reintenta a 1 s y a 3 s; cualquier respuesta tardía se aplica mientras el usuario no haya elegido otro idioma ni haya un guardado pendiente. `ready()` nunca cuelga ni rechaza: si cargar el diccionario del idioma inicial falla se usa `defaultLocale`, y si tarda más de `loadTimeout` se pinta `defaultLocale` y el idioma se aplica al terminar la carga (el idioma por defecto se carga en paralelo: el peor caso es `loadTimeout`, no el doble). La elección del usuario siempre gana: un `setLocale` o `applyLocale` hecho antes de que `ready()` termine, o mientras espera una respuesta tardía, no se pisa. `setLocale` normaliza el idioma como `matchLocale`, lo aplica y lo escribe en la caché en cuanto su diccionario está cargado, sin esperar a `persist.save`, que corre por detrás en una cola (de uno en uno y en orden: gana la última elección, y un reintento no repite el guardado en curso); devuelve `false` solo si no se pudo cargar el idioma (si la carga vence `loadTimeout` devuelve `false`, pero al llegar el diccionario el idioma se aplica salvo que el usuario haya elegido otro; una carga vencida se vuelve a pedir en el siguiente intento); si `save` falla o supera `saveTimeout` se avisa a `onError` y queda pendiente (`isPending()`, `retrySave()`); cuando un reintento lo guarda se avisa a las otras pestañas (con `broadcast`). `clearPending()` borra el pendiente y detiene sus reintentos: llámalo al cerrar la sesión. `dispose()` deja el canal y quita los listeners de `visibilitychange` y `online`. El vencimiento de `resolveTimeout` se avisa a `onError` pero solo va a `console.error` con `dev: true`. `applyLocale` aplica un idioma que viene de la fuente de verdad: no llama a `save` y borra el pendiente. Sincronía: al volver a la pestaña se vuelve a consultar `resolve` (ver `revalidate`); con la opción `broadcast` (la clase `Broadcast` de `@haui-ju/web/broadcast-channel`) las pestañas del mismo navegador se avisan del idioma y una pestaña nueva pregunta el idioma actual a las otras (`ask`), y lo aplica si es válido y ni el backend respondió, ni el usuario eligió, ni hay un guardado pendiente; sin ella cada pestaña va por su cuenta. Una carga se comparte: el cargador de cada idioma se llama una vez mientras no falle. Escribir la cookie nunca lanza y un `onError` que lanza no rompe nada.
  *
  * @param config - `Config`. Idiomas, cargadores y las opciones de lectura y guardado.
  *
@@ -54,7 +53,9 @@ export class I18n {
 
   private readonly pendingSave: PendingSave;
 
-  private channel?: LocaleChannel;
+  private channel?: LocaleBroadcast;
+
+  private backendAnswered = false;
 
   private readonly missing;
 
@@ -281,7 +282,8 @@ export class I18n {
     const kind = await this.judge(first, wanted);
     if (kind === 'value') return wanted;
     const fallbackKind = await this.judge(second, this.defaultLocale);
-    if (fallbackKind === 'timeout') this.refreshWhenLoaded(second.loading, this.defaultLocale, mark);
+    if (fallbackKind === 'timeout')
+      this.refreshWhenLoaded(second.loading, this.defaultLocale, mark);
     if (kind === 'timeout') this.applyWhenLoaded(first.loading, wanted, mark);
     return this.defaultLocale;
   }
@@ -346,6 +348,7 @@ export class I18n {
 
   private answered(value: unknown): Locale {
     if (value === undefined || value === null) return this.fallback();
+    this.backendAnswered = true;
     const locale = this.matched(value);
     if (!locale) return this.defaultLocale;
     this.persistence.write(locale);
@@ -390,12 +393,23 @@ export class I18n {
 
   private watch() {
     if (this.disposed) return;
-    this.channel = openLocaleChannel(this.persistence.name, locale => this.receive(locale));
+    const channel = new LocaleBroadcast(this.config.broadcast, this.persistence.name);
+    channel.open({ onMessage: locale => this.receive(locale), current: () => this.getLocale() });
+    this.channel = channel;
+    void this.catchUp(channel);
     this.pendingSave.start();
     const { revalidate } = this.config;
     if (!this.config.resolve || revalidate === false) return;
     const interval = revalidate?.minInterval ?? DEFAULT_REVALIDATE_INTERVAL;
     this.stopVisibility = watchVisibility(interval, () => void this.revalidate());
+  }
+
+  private async catchUp(channel: LocaleBroadcast) {
+    if (this.backendAnswered) return;
+    const mark = this.chosen;
+    const answer = await channel.ask();
+    if (answer === undefined || this.disposed) return;
+    await this.adopt(answer, mark);
   }
 
   private async revalidate() {

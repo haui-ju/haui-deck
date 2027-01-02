@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeBroadcastChannel, installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
+import { FakeNetwork, localeChannel } from '../../../__test__/fakeBroadcast';
 import { createI18n } from '../createI18n';
 import type { Config } from '@typings/i18n.type';
 import { loadScopes } from '@lib/loadScopes';
@@ -46,18 +46,14 @@ const settle = async (i18n: ReturnType<typeof make>) => {
   await starting;
 };
 
-let restore: () => void;
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   clear('locale');
   clear('locale-pending');
-  restore = installFakeChannel();
 });
 
 afterEach(() => {
-  restore();
   Reflect.deleteProperty(document, 'visibilityState');
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -401,68 +397,263 @@ describe('revalidación al volver a la pestaña', () => {
   });
 });
 
-describe('BroadcastChannel entre pestañas', () => {
-  const peer = () => new FakeBroadcastChannel('haui-i18n:locale');
+describe('broadcast entre pestañas', () => {
+  let net: FakeNetwork;
+
+  beforeEach(() => {
+    net = new FakeNetwork();
+  });
+
+  const tabbed = (extra: Partial<Config> = {}) => make({ broadcast: net.tab(), ...extra });
 
   it('setLocale avisa a las demás pestañas y applyLocale no', async () => {
-    const i18n = make();
+    const i18n = tabbed();
     await settle(i18n);
-    const other = peer();
-    const received = vi.fn();
-    other.onmessage = event => received(event.data);
+    const other = net.tab();
+    other.record();
     await i18n.setLocale('en');
     await i18n.applyLocale('it');
-    expect(received).toHaveBeenCalledTimes(1);
-    expect(received).toHaveBeenCalledWith('en');
+    expect(other.received).toEqual(['en']);
   });
 
   it('aplica el idioma que elige otra pestaña sin llamar a save ni avisar de vuelta', async () => {
     const save = vi.fn(async () => undefined);
-    const i18n = make({ persist: { storage: 'cookie', save } });
+    const i18n = tabbed({ persist: { storage: 'cookie', save } });
     await settle(i18n);
-    const other = peer();
-    const echoed = vi.fn();
-    other.onmessage = event => echoed(event.data);
-    other.postMessage('en');
+    const other = net.tab();
+    other.record();
+    other.post('en');
     await vi.advanceTimersByTimeAsync(0);
     expect(i18n.getLocale()).toBe('en');
     expect(save).not.toHaveBeenCalled();
-    expect(echoed).not.toHaveBeenCalled();
+    expect(other.received).toEqual([]);
   });
 
-  it('ignora idiomas que no existen y el que ya tiene', async () => {
-    const i18n = make();
+  it('ignora idiomas que no existen, el que ya tiene y mensajes que no son texto', async () => {
+    const i18n = tabbed();
     await settle(i18n);
-    const other = peer();
-    other.postMessage('xx');
-    other.postMessage('es');
+    const other = net.tab();
+    other.post('xx');
+    other.post('es');
+    other.post({ locale: 'en' });
     await vi.advanceTimersByTimeAsync(0);
     expect(i18n.getLocale()).toBe('es');
   });
 
   it('lo que elige otra pestaña cuenta como elección: una respuesta tardía no lo pisa', async () => {
-    const i18n = make({
+    const i18n = tabbed({
       resolve: () => new Promise<string>(resolve => setTimeout(() => resolve('it'), 5_000)),
     });
     await settle(i18n);
     await vi.advanceTimersByTimeAsync(600);
-    peer().postMessage('en');
+    net.tab().post('en');
     await vi.advanceTimersByTimeAsync(10_000);
     expect(i18n.getLocale()).toBe('en');
   });
 
-  it('usa el nombre de la cookie en el canal', async () => {
-    const i18n = make({ persist: { storage: { type: 'cookie', name: 'idioma' } } });
+  it('usa el namespace i18n y un canal por nombre de cookie, sin ":"', async () => {
+    const mine = net.tab();
+    const i18n = make({
+      persist: { storage: { type: 'cookie', name: 'app:idioma' } },
+      broadcast: mine,
+    });
     await settle(i18n);
-    const names = FakeBroadcastChannel.instances.map(channel => channel.name);
-    expect(names).toContain('haui-i18n:idioma');
+    const other = net.tab();
+    other.record('app:idioma');
+    await i18n.setLocale('en');
+    expect(mine.namespaces).toEqual(['i18n']);
+    expect(net.sent).toEqual([{ channel: localeChannel('app:idioma'), data: 'en' }]);
+    expect(other.received).toEqual(['en']);
+    expect(net.sent[0].channel.split(':')).toHaveLength(2);
   });
 
-  it('sin BroadcastChannel todo sigue funcionando', async () => {
-    vi.stubGlobal('BroadcastChannel', undefined);
+  it('dos cookies distintas no mezclan sus pestañas', async () => {
+    const first = make({
+      persist: { storage: { type: 'cookie', name: 'uno' } },
+      broadcast: net.tab(),
+    });
+    const second = make({
+      persist: { storage: { type: 'cookie', name: 'dos' } },
+      broadcast: net.tab(),
+    });
+    await settle(first);
+    await settle(second);
+    await first.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.getLocale()).toBe('es');
+    clear('uno');
+    clear('dos');
+  });
+
+  it('dos instancias con broadcast se sincronizan en las dos direcciones', async () => {
+    const first = tabbed();
+    const second = tabbed();
+    await settle(first);
+    await settle(second);
+    await first.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.getLocale()).toBe('en');
+    await second.setLocale('it');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first.getLocale()).toBe('it');
+  });
+
+  it('cuando un reintento guarda el pendiente avisa a las otras pestañas', async () => {
+    const save = vi
+      .fn<(locale: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('caído'))
+      .mockResolvedValue(undefined);
+    const i18n = tabbed({ persist: { storage: 'cookie', save } });
+    await settle(i18n);
+    const other = net.tab();
+    await i18n.setLocale('en');
+    other.record();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.isPending()).toBe(true);
+    other.received.length = 0;
+    expect(await i18n.retrySave()).toBe(true);
+    expect(other.received).toEqual(['en']);
+  });
+
+  it('sin broadcast cada pestaña va por su cuenta y no abre nada', async () => {
+    const mine = net.tab();
     const i18n = make();
     await settle(i18n);
+    await i18n.setLocale('en');
+    net.tab().post('it');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.getLocale()).toBe('en');
+    expect(net.sent).toEqual([{ channel: localeChannel(), data: 'it' }]);
+    expect(mine.open()).toBe(0);
+  });
+
+  it('un broadcast que lanza no rompe el cambio de idioma', async () => {
+    const broken = {
+      in: () => {
+        throw new Error('sin canal');
+      },
+    };
+    const i18n = make({ broadcast: broken });
+    await settle(i18n);
     expect(await i18n.setLocale('en')).toBe(true);
+  });
+
+  it('dispose deja de escuchar y de responder', async () => {
+    const mine = net.tab();
+    const i18n = make({ broadcast: mine });
+    await settle(i18n);
+    expect(mine.open()).toBe(2);
+    i18n.dispose();
+    expect(mine.open()).toBe(0);
+  });
+});
+
+describe('una pestaña nueva pregunta el idioma a las otras', () => {
+  let net: FakeNetwork;
+
+  beforeEach(() => {
+    net = new FakeNetwork();
+  });
+
+  const opened = (extra: Partial<Config> = {}) => make({ broadcast: net.tab(), ...extra });
+
+  it('aplica el idioma que responde otra pestaña', async () => {
+    const other = net.tab();
+    other.answering(() => 'en');
+    const i18n = opened();
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(net.asked).toEqual([localeChannel()]);
+    expect(i18n.getLocale()).toBe('en');
+    expect(jar()).toContain('locale=en');
+  });
+
+  it('responde a las preguntas de otras pestañas con su idioma actual', async () => {
+    const i18n = opened();
+    await settle(i18n);
+    await i18n.setLocale('it');
+    expect(await net.tab().ask()).toBe('it');
+  });
+
+  it('dos pestañas nuevas se ponen de acuerdo con la que ya estaba abierta', async () => {
+    const first = opened();
+    await settle(first);
+    await first.setLocale('en');
+    const second = opened();
+    await settle(second);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.getLocale()).toBe('en');
+  });
+
+  it('una respuesta que no es un idioma válido se ignora', async () => {
+    const other = net.tab();
+    other.answering(() => 'xx');
+    const i18n = opened();
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.getLocale()).toBe('es');
+    other.answering(() => 42);
+    const again = opened();
+    await settle(again);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(again.getLocale()).toBe('es');
+  });
+
+  it('sin otras pestañas o sin respuesta no cambia nada', async () => {
+    const i18n = opened();
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(i18n.getLocale()).toBe('es');
+  });
+
+  it('si el backend respondió, el idioma de otra pestaña no lo pisa y no se pregunta', async () => {
+    const other = net.tab();
+    other.answering(() => 'en');
+    const i18n = opened({ resolve: async () => 'it' });
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.getLocale()).toBe('it');
+    expect(net.asked).toEqual([]);
+  });
+
+  it('si resolve no devolvió nada (sin sesión) sí se pregunta', async () => {
+    const other = net.tab();
+    other.answering(() => 'en');
+    const i18n = opened({ resolve: async () => null });
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.getLocale()).toBe('en');
+  });
+
+  it('un guardado pendiente no se pisa con la respuesta', async () => {
+    document.cookie = 'locale-pending=it; path=/';
+    const save = vi.fn<(locale: string) => Promise<void>>().mockRejectedValue(new Error('x'));
+    const other = net.tab();
+    other.answering(() => 'en');
+    const i18n = opened({ persist: { storage: 'cookie', save } });
+    await settle(i18n);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i18n.getLocale()).toBe('it');
+  });
+
+  it('la elección del usuario mientras espera la respuesta no se pisa', async () => {
+    const other = net.tab();
+    other.answering(() => new Promise<string>(resolve => setTimeout(() => resolve('en'), 200)));
+    const i18n = opened();
+    await settle(i18n);
+    await i18n.setLocale('it');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(i18n.getLocale()).toBe('it');
+  });
+
+  it('una respuesta que llega después de dispose no hace nada', async () => {
+    const other = net.tab();
+    other.answering(() => new Promise<string>(resolve => setTimeout(() => resolve('en'), 2_000)));
+    const i18n = opened();
+    await settle(i18n);
+    i18n.dispose();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(i18n.getLocale()).toBe('es');
   });
 });
 

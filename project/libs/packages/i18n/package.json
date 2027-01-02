@@ -52,7 +52,8 @@
   },
   "devDependencies": {
     "jsdom": "31.3.0",
-    "next": "16.5.3"
+    "next": "16.5.3",
+    "@haui-ju/web": "workspace:*"
   },
   "peerDependenciesMeta": {
     "next": {

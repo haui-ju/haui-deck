@@ -15,6 +15,17 @@
  *                      next.config es un conflicto (la cookie se lee en cada petición y con Cache Components eso exige Suspense
  *                      alrededor del layout): las salidas son desactivarlo (`--write-next-config`, tras la aprobación del
  *                      usuario, escribe `cacheComponents: false`; init nunca edita next.config sin esa opción) o --routing url.
+ *                      Crea siempre <src>/providers/I18nAppProvider.tsx (React y Next, sin broadcast) y sus pasos usan `@providers/*`.
+ *   add-broadcast-channel
+ *                      conecta la sincronía entre pestañas de @haui-ju/web (opción `broadcast`). En modo URL solo explica que no
+ *                      cambia nada (sale con 0). Si no, valida en orden y se detiene en el primer paso que falta, con un texto fijo y
+ *                      el comando exacto: (1) @haui-ju/web en el package.json de la app (/deck-core-add web), (2) la skill
+ *                      deck-front-web instalada (en el proyecto o en ~/.claude/skills) y (3) <src>/web/broadcast-channel/config.ts
+ *                      (/deck-front-web init broadcast-channel); sale con 1. Después, en Next (cookie) reescribe
+ *                      <src>/providers/I18nAppProvider.tsx a la versión con broadcast solo si es la de `init` sin tocar (si no,
+ *                      la rechaza mostrando las 4 ediciones a mano) y, en Vite, agrega el import y `broadcast: Broadcast,` al
+ *                      createI18n de <src>/i18n/config.ts (o lo rechaza si no encuentra la llamada). Idempotente: repetirlo dice
+ *                      que ya está conectado y no cambia nada. Los textos que ve el usuario están escritos aquí: la skill los muestra tal cual.
  *   check              valida el config y el estado (también que locale.map.ts tenga los idiomas de config.ts); sale con 1 y sin tocar nada si hay un error o ok es false
  *   status             JSON con lo pendiente por ámbito e idioma (claves nuevas o cambiadas, sobrantes, conflictos,
  *                      traducciones con valores perdidos, `retranslate`: lo que `sync` retraduce sin preguntar =
@@ -39,10 +50,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { pathToFileURL } from "node:url";
+import os from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG_FILE, appSrc, assertRelativePath, readConfig, requireApprovedPaths, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
+
+const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets");
 
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
 const APP_DIR = "i18n-app";
@@ -708,6 +722,12 @@ export const config = {
 };
 `;
 
+const asset = (name) => fs.readFileSync(path.join(ASSETS, name), "utf8");
+
+const PROVIDER_TEMPLATES = { vite: "I18nAppProvider.react.tsx.tmpl", cookie: "I18nAppProvider.next.tsx.tmpl", url: "I18nAppProvider.next.tsx.tmpl" };
+const PROVIDER_BROADCAST_TEMPLATE = "I18nAppProvider.next.broadcast.tsx.tmpl";
+const providerRel = (src) => inSrc(src, "providers/I18nAppProvider.tsx");
+
 const CONFIG_TEMPLATES = { vite: viteTemplate, cookie: nextTemplate, url: urlTemplate };
 
 const RESOLVE_VITE = `export async function resolveLocale(): Promise<string | undefined> {
@@ -874,6 +894,7 @@ export function init(root, config, mode, explicit = {}, options = {}) {
     [inSrc(config.src, APP_DIR, `${config.main}.locale.ts`)]: "export default {} as const;\n",
   };
   for (const [name, text] of Object.entries(ACTION_TEMPLATES[mode])) files[inSrc(config.src, `i18n/actions/${name}.ts`)] = text;
+  files[providerRel(config.src)] = asset(PROVIDER_TEMPLATES[mode]);
   if (mode === "url") files[proxyRel()] = proxyTemplate(config);
   const conflicts = initConflicts(root, config, mode, explicit);
   let cacheFile = null;
@@ -909,13 +930,17 @@ export function init(root, config, mode, explicit = {}, options = {}) {
     "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
     `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
   ];
+  steps.push(PROVIDERS_ALIAS_NOTE(config.src));
   steps.push(`Declara también el alias de cada carpeta con diccionarios, p. ej. @views/* → ${inSrc(config.src, "views/*")} (los imports de generated.ts lo usan)`);
   steps.push(...actionSteps(mode));
+  if (mode === "vite") steps.push(...viteSteps(config));
   if (mode === "cookie") steps.push(...cookieSteps(root, config));
   if (mode === "url") steps.push(...urlSteps(root, config));
   steps.push("Ejecuta /deck-front-i18n (sync) para escribir generated.ts y traducir");
   return { files: result, conflicts, next: steps };
 }
+
+const PROVIDERS_ALIAS_NOTE = (src) => `Declara también el alias @providers/* → ${inSrc(src, "providers/*")} en tsconfig y en el bundler (y en vitest si lo usas): I18nAppProvider y quien lo importa lo usan`;
 
 function actionSteps(mode) {
   if (mode === "url") {
@@ -926,11 +951,17 @@ function actionSteps(mode) {
   ];
 }
 
+function viteSteps(config) {
+  return [
+    `En ${inSrc(config.src, "main.tsx")} renderiza \`<I18nAppProvider>\` (de '@providers/I18nAppProvider') alrededor de la app, en vez del \`I18nProvider\` de la librería`,
+  ];
+}
+
 function cookieSteps(root, config) {
   let layout = "app/layout.tsx";
   if (fs.existsSync(path.join(root, config.src, "app"))) layout = inSrc(config.src, "app/layout.tsx");
   return [
-    `En ${layout} usa \`const i18n = await loadI18n(i18nConfig);\` (loadI18n viene de '@haui-ju/i18n/next'), renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nProvider {...i18n}>\` (de '@haui-ju/i18n/next/client')`,
+    `En ${layout} usa \`const i18n = await loadI18n(i18nConfig);\` (loadI18n viene de '@haui-ju/i18n/next'), renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nAppProvider {...i18n}>\` (de '@providers/I18nAppProvider')`,
   ];
 }
 
@@ -940,9 +971,165 @@ function urlSteps(root, config) {
   return [
     `Mueve el contenido de ${appDir}/ a ${appDir}/[lang]/ (init no mueve tus archivos); el idioma llega en la URL (/${config.main}, ...)`,
     `En ${appDir}/[lang]/layout.tsx agrega \`export const generateStaticParams = () => localeParams(i18nConfig);\` (localeParams viene de '@haui-ju/i18n/next')`,
-    `En ese layout usa \`const i18n = await loadI18n(i18nConfig);\`, renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nProvider {...i18n}>\` (de '@haui-ju/i18n/next/client')`,
+    `En ese layout usa \`const i18n = await loadI18n(i18nConfig);\`, renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nAppProvider {...i18n}>\` (de '@providers/I18nAppProvider')`,
     `${proxyRel()} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
   ];
+}
+
+const WEB_PACKAGE = "@haui-ju/web";
+const WEB_SKILL = "deck-front-web";
+const BROADCAST_IMPORT = "import { Broadcast } from '@haui-ju/web/broadcast-channel';";
+const BROADCAST_IMPORT_PATTERN = /@haui-ju\/web\/broadcast-channel/;
+const BROADCAST_OPTION = /^[ \t]*broadcast[ \t]*:/m;
+
+const URL_MODE_NOTE = "En modo URL no hay nada que conectar: cada pestaña sigue su URL (/es, /en), así que el idioma no se sincroniza entre pestañas y broadcast no cambia nada. No se modificó ningún archivo.";
+
+const ALREADY_NOTE = "Ya conectado: i18n ya usa broadcast. No se modificó ningún archivo.";
+
+/** Pasos para sincronizar el idioma entre pestañas, en orden; el texto de cada uno es fijo. */
+const BROADCAST_STEPS = [
+  { key: "package", text: "/deck-core-add web (instala el paquete @haui-ju/web)" },
+  { key: "skill", text: "npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y (instala la skill deck-front-web)" },
+  { key: "config", text: "/deck-front-web init broadcast-channel (crea y carga la config de broadcast-channel)" },
+];
+
+const BROADCAST_MISSING = {
+  package: `Falta el paquete ${WEB_PACKAGE} en esta app.`,
+  skill: `Falta instalar la skill ${WEB_SKILL}.`,
+  config: "Falta la config de broadcast-channel (src/web/broadcast-channel/config.ts).",
+};
+
+/** Guía fija: lo que falta y los pasos que quedan, con su comando exacto, y repetir el comando. */
+function broadcastGuide(missing) {
+  const left = BROADCAST_STEPS.slice(BROADCAST_STEPS.findIndex((step) => step.key === missing));
+  return [
+    `${BROADCAST_MISSING[missing]} Para sincronizar el idioma entre pestañas ejecuta, en orden:`,
+    ...left.map((step, index) => `  ${index + 1}. ${step.text}`),
+    "Luego vuelve a ejecutar /deck-front-i18n add-broadcast-channel.",
+  ];
+}
+
+const NEXT_MANUAL = (file) => [
+  `${file} no es la versión de init (se editó a mano), así que no se reescribió. Haz estas 4 ediciones:`,
+  "  1. Agrega 'use client'; como primera línea.",
+  "  2. Agrega el import: import { Broadcast } from '@haui-ju/web/broadcast-channel';",
+  "  3. Cambia el tipo a: type Props = Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>;",
+  "  4. Pasa la prop al provider: <I18nProvider {...props} broadcast={Broadcast} />",
+];
+
+const VITE_MANUAL = (file) => [
+  `No se encontró la llamada createI18n({ ... }) en ${file} (o ya tiene una opción broadcast distinta), así que no se modificó. Haz estas 2 ediciones:`,
+  `  1. Agrega el import: ${BROADCAST_IMPORT}`,
+  "  2. Agrega la opción a createI18n: broadcast: Broadcast,",
+];
+
+const normalize = (text) => text.replaceAll("\r\n", "\n");
+
+/** Índice del `}` que cierra el objeto de `createI18n({ ... })`, o -1. Salta textos y comentarios. */
+function createI18nObjectEnd(text) {
+  const call = text.search(/\bcreateI18n\s*\(\s*\{/);
+  if (call === -1) return { open: -1, close: -1 };
+  const open = text.indexOf("{", call);
+  let depth = 0;
+  for (let at = open; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === "/" && text[at + 1] === "/") at = text.indexOf("\n", at) === -1 ? text.length : text.indexOf("\n", at);
+    else if (char === "/" && text[at + 1] === "*") at = text.indexOf("*/", at) === -1 ? text.length : text.indexOf("*/", at) + 1;
+    else if (char === "'" || char === '"' || char === "`") {
+      let end = at + 1;
+      while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
+      at = end;
+    } else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return { open, close: at };
+    }
+  }
+  return { open, close: -1 };
+}
+
+/** Agrega el import y la opción `broadcast` al `createI18n` de un config.ts de Vite; `null` si no se puede de forma segura. */
+function connectViteConfig(text) {
+  const hasOption = BROADCAST_OPTION.test(text);
+  const hasImport = BROADCAST_IMPORT_PATTERN.test(text);
+  if (hasOption && hasImport) return { text, changed: false };
+  if (hasOption) return null;
+  const { open, close } = createI18nObjectEnd(text);
+  if (close === -1) return null;
+  const body = text.slice(open + 1, close);
+  const indent = /\n([ \t]+)\S/.exec(body)?.[1] ?? "  ";
+  const head = body.trimEnd();
+  const comma = head.endsWith(",") || head.trim() === "" ? "" : ",";
+  const tail = body.slice(head.length);
+  let next = `${text.slice(0, open + 1)}${head}${comma}\n${indent}broadcast: Broadcast,${tail}${text.slice(close)}`;
+  if (!hasImport) {
+    const imports = [...next.matchAll(/^import\b[^;]*;[ \t]*$/gm)];
+    const last = imports.at(-1);
+    if (last) {
+      const end = last.index + last[0].length;
+      next = `${next.slice(0, end)}\n${BROADCAST_IMPORT}${next.slice(end)}`;
+    } else next = `${BROADCAST_IMPORT}\n${next}`;
+  }
+  return { text: next, changed: true };
+}
+
+function skillInstalled(root) {
+  const relative = path.join(".claude", "skills", WEB_SKILL, "SKILL.md");
+  return [path.join(root, relative), path.join(os.homedir(), relative)].some((file) => fs.existsSync(file));
+}
+
+const failBroadcast = (payload) => {
+  console.error(JSON.stringify({ ok: false, ...payload, nota: "No se modificó nada" }, null, 2));
+  process.exit(1);
+};
+
+const printBroadcast = (ctx, type, mode, result) => console.log(JSON.stringify({ ok: true, app: ctx.name, type, routing: mode, ...result }, null, 2));
+
+function connectNext(ctx, type) {
+  const rel = providerRel(ctx.src);
+  const file = path.join(ctx.root, rel);
+  const connected = normalize(asset(PROVIDER_BROADCAST_TEMPLATE));
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, connected, "utf8");
+    const note = "Se creó I18nAppProvider con broadcast: en app/layout.tsx usa <I18nAppProvider {...i18n}> (de '@providers/I18nAppProvider') en vez del I18nProvider de la librería.";
+    return printBroadcast(ctx, type, "cookie", { status: "connected", files: { [rel]: "created" }, notes: [note] });
+  }
+  const current = normalize(fs.readFileSync(file, "utf8"));
+  if (current === connected) return printBroadcast(ctx, type, "cookie", { status: "already", files: { [rel]: "same" }, notes: [ALREADY_NOTE] });
+  if (current !== normalize(asset(PROVIDER_TEMPLATES.cookie))) failBroadcast({ errors: NEXT_MANUAL(rel), files: { [rel]: "exists" } });
+  fs.writeFileSync(file, connected, "utf8");
+  printBroadcast(ctx, type, "cookie", { status: "connected", files: { [rel]: "updated" }, notes: ["Conectado: I18nAppProvider ahora pasa broadcast a I18nProvider."] });
+}
+
+function connectVite(ctx, type) {
+  const rel = inSrc(ctx.src, CONFIG_TS);
+  const file = path.join(ctx.root, rel);
+  const result = connectViteConfig(normalize(fs.readFileSync(file, "utf8")));
+  if (!result) failBroadcast({ errors: VITE_MANUAL(rel), files: { [rel]: "exists" } });
+  if (!result.changed) return printBroadcast(ctx, type, "vite", { status: "already", files: { [rel]: "same" }, notes: [ALREADY_NOTE] });
+  fs.writeFileSync(file, result.text, "utf8");
+  printBroadcast(ctx, type, "vite", { status: "connected", files: { [rel]: "updated" }, notes: ["Conectado: createI18n ahora recibe broadcast: Broadcast."] });
+}
+
+/** `add-broadcast-channel`: guía por los pasos que faltan y conecta `broadcast` (ver la cabecera). */
+function runAddBroadcast(ctx) {
+  approvedSrc(ctx);
+  const configRel = inSrc(ctx.src, CONFIG_TS);
+  const configFile = path.join(ctx.root, configRel);
+  if (!fs.existsSync(configFile)) failBroadcast({ errors: [`${configRel} no existe: ejecuta /deck-front-i18n init y vuelve a ejecutar /deck-front-i18n add-broadcast-channel`] });
+  const mode = modeOf(fs.readFileSync(configFile, "utf8"));
+  const type = detectType(ctx.root);
+  if (mode === "url") return printBroadcast(ctx, type, "url", { status: "url", files: {}, notes: [URL_MODE_NOTE] });
+  if (!type) failBroadcast({ errors: ["No se detectó el tipo de app: su package.json debe tener next, o react y vite"] });
+  const deps = appDependencies(ctx.root);
+  if (!(WEB_PACKAGE in deps)) failBroadcast({ errors: [`${WEB_PACKAGE} no está en el package.json de la app`], guide: broadcastGuide("package") });
+  if (!skillInstalled(ctx.configRoot)) failBroadcast({ errors: [`La skill ${WEB_SKILL} no está instalada`], guide: broadcastGuide("skill") });
+  if (!fs.existsSync(path.join(ctx.root, inSrc(ctx.src, "web/broadcast-channel/config.ts")))) {
+    failBroadcast({ errors: ["Falta src/web/broadcast-channel/config.ts"], guide: broadcastGuide("config") });
+  }
+  if (type === "next") return connectNext(ctx, type);
+  connectVite(ctx, type);
 }
 
 function option(args, name) {
@@ -954,6 +1141,16 @@ function stripOption(args, name) {
   const at = args.indexOf(name);
   if (at === -1) return args;
   return [...args.slice(0, at), ...args.slice(at + 2)];
+}
+
+/** Dependencias (y devDependencies) del package.json de la app. */
+function appDependencies(root) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    return { ...pkg.dependencies, ...pkg.devDependencies };
+  } catch {
+    return {};
+  }
 }
 
 /** Tipo de app según su package.json: `next`, `react` (con vite) o null. */
@@ -1029,6 +1226,7 @@ function main(argv) {
   const root = ctx.root;
   const rest = stripOption(args, "--app");
   if (command === "init") return runInit(ctx, rest);
+  if (command === "add-broadcast-channel") return runAddBroadcast(ctx);
   const { errors, locales, main: mainLocale, src } = validateConfig(root, ctx.src);
   if (errors.length) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
@@ -1054,7 +1252,7 @@ function main(argv) {
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.ok ? 0 : 1);
   }
-  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config] (todos: [--app <nombre>] en un Turborepo)");
+  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config] | add-broadcast-channel (todos: [--app <nombre>] en un Turborepo)");
   process.exit(1);
 }
 

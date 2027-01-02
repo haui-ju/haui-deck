@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@hooks/useLocale';
-import { installFakeChannel } from '../../../__test__/fakeBroadcastChannel';
 import NextI18nProvider from '../index';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -50,7 +49,6 @@ const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 let host: HTMLElement;
 let root: Root;
-let restore: () => void;
 
 const show = (element: ReactElement) => {
   act(() => root.render(element));
@@ -74,14 +72,12 @@ describe('NextI18nProvider: pasada final', () => {
     replace.mockClear();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     reset();
-    restore = installFakeChannel();
     host = document.createElement('div');
     root = createRoot(host);
   });
 
   afterEach(() => {
     act(() => root.unmount());
-    restore();
     reset();
     vi.restoreAllMocks();
   });
