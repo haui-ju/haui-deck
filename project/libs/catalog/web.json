@@ -1,0 +1,9 @@
+{
+  "kind": "package",
+  "package": "@haui-ju/web",
+  "description": "Envoltorios tipados de las APIs del navegador (BroadcastChannel: Broadcast y useSharedState para sincronizar pestañas), para Vite y Next",
+  "notes": [
+    "Instala la skill: npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y",
+    "Luego ejecuta /deck-front-web init broadcast-channel para crear src/web/broadcast-channel y cargar la config."
+  ]
+}

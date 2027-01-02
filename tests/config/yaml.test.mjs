@@ -15,6 +15,7 @@ const COPIES = [
   "suit/front/deck-front-rules/scripts/haui-config.mjs",
   "suit/front/deck-front-tooling/scripts/haui-config.mjs",
   "suit/front/deck-front-i18n/scripts/haui-config.mjs",
+  "suit/front/deck-front-web/scripts/haui-config.mjs",
   "suit/front/deck-front-endpoint/scripts/haui-config.mjs",
   "suit/front/deck-front-view-dictionary/scripts/haui-config.mjs",
 ];

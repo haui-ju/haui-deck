@@ -26,12 +26,12 @@
       "sourceType": "local"
     },
     "deck-front-i18n": {
-      "computedHash": "ac7dcf81bc3f2766858f858f64333ea3e47f62ba6e3d4750509796103e1bf23c",
+      "computedHash": "6765f7f8584808bf211869b658d8ce98b3da70c73d960c255f728a4dbc4de5c2",
       "source": "./suit/front",
       "sourceType": "local"
     },
     "deck-front-rules": {
-      "computedHash": "b607f86a3a52e074b41feea990c724fcd8c4a62c6e505767aabec66db8a51a73",
+      "computedHash": "7bde4dea5199874c24005c98b15df20a84ce18c6ae228887135d0eb2f29214b9",
       "source": "./suit/front",
       "sourceType": "local"
     },
@@ -45,8 +45,13 @@
       "source": "./suit/front",
       "sourceType": "local"
     },
+    "deck-front-web": {
+      "computedHash": "4ac4e3b553ababba60962a26e23580fbde84c720cdee20c093a68249cb167a6c",
+      "source": "./suit/front",
+      "sourceType": "local"
+    },
     "deck-meta-review-skill": {
-      "computedHash": "cf644322594521c170c0209f20728add77a9355fe528e43b85bf9fd7b29a688b",
+      "computedHash": "1adfa1a01e0da5c009618c7c6b6bbabf9e4a5608ed5617ecea9ef6c886d7c5e2",
       "source": "./suit/meta",
       "sourceType": "local"
     },

@@ -28,6 +28,7 @@ npx skills update
 | 7 | front | `deck-front-domain-doc` | `/deck-front-domain-doc` | `DOMAIN.md` de una vista o recurso de core |
 | 8 | front | `deck-front-view-dictionary` | `/deck-front-view-dictionary` | `dictionary.tsx` de una vista sobre el `dictionary.ts` del core, con claves `i18n` |
 | 9 | front | `deck-front-i18n` | `/deck-front-i18n [init \| sync]` | Opcional: `init` crea las plantillas de i18n (`config.ts`, `locale.map.ts`, idioma base, action de Next) sin pisar nada; `sync` deja los demás idiomas iguales al principal (traduce, borra los de idiomas quitados) y genera `generated.ts` |
+| 10 | front | `deck-front-web` | `/deck-front-web init broadcast-channel` | Opcional: `init broadcast-channel` crea `src/web/broadcast-channel/` (`channels.type.ts`, `config.ts`) y carga la config al iniciar; si falta `@haui-ju/web` indica `/deck-core-add web` |
 | — | meta | `deck-meta-review-skill` | `/deck-meta-review-skill` | Auditoría de las skills de este repo antes de mergear (solo mantenedores) |
 
 ## Documentos

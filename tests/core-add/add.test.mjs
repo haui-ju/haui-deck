@@ -412,6 +412,15 @@ test("plan de un paquete avisa los peers declarados que no cumplen su rango, con
   assert.deepEqual(out(run(root, ["plan", "p", "--source", cat])).libs[0].peersOutOfRange, []);
 });
 
+test("el catálogo real: plan web es un paquete con la guía de la skill deck-front-web", () => {
+  const [lib] = out(run(project(), ["plan", "web", "--source", REAL_CATALOG])).libs;
+  assert.equal(lib.kind, "package");
+  assert.deepEqual(Object.keys(lib.dependencies), ["@haui-ju/web"]);
+  assert.deepEqual(lib.files, []);
+  assert.match(lib.notes.join("\n"), /npx skills add haui-ju\/haui-deck\/suit\/front --skill deck-front-web -a claude-code -y/);
+  assert.match(lib.notes.join("\n"), /\/deck-front-web init broadcast-channel/);
+});
+
 test("satisfies entiende exacto, ^, ~, comparadores y ||", async () => {
   const { satisfies } = await import(path.join(repo, "suit/core/deck-core-add/scripts/add.mjs"));
   const cases = [["19.3.1", "19.3.1", true], ["19.3.2", "19.3.1", false], ["19.4.0", "^19.0.0", true], ["18.3.0", "^19.0.0", false], ["16.2.0", "~16.2.0", true], ["16.3.0", "~16.2.0", false], ["19.0.0", ">=18 <20", true], ["20.0.0", ">=18 <20", false], ["18.2.0", "^18 || ^19", true], ["17.0.0", "^18 || ^19", false], ["19.9.9", "19.x", true], ["0.2.5", "^0.2.0", true], ["0.3.0", "^0.2.0", false]];

@@ -59,6 +59,8 @@ Any **Critical** miss ⇒ overall FAIL.
 | J3 | Action skills **read** project config; they do not re-bootstrap every call | Critical |
 | J4 | Smoke/test skills do not load DESIGN/PRODUCT/.haui-deck | Warning |
 | J5 | Fragile FS/config done via `scripts/`; prose does not improvise paths | Warning |
+| J6 | A skill that depends on another piece (package, skill, its `init`) stops and prints, in order, only the missing steps with exact commands (`/deck-core-add <lib>`, `npx skills add haui-ju/haui-deck/suit/<suit> --skill <name> -a claude-code -y`, `/<skill> init …`) | Warning |
+| J7 | Fixed user-facing texts (notices, explanations) are printed by the script, and SKILL.md says to show them as they are; the agent does not rewrite them | Warning |
 
 ## 6. Install footprint
 
