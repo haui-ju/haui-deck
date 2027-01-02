@@ -21,22 +21,21 @@ const MAX_TAB_LENGTH = 64;
 
 const ORIGIN: LocaleVersion = Object.freeze({ wall: 0, counter: 0, tab: '' });
 
-const wallNow = (): number => {
-  const perf = globalThis.performance;
-  if (perf && typeof perf.timeOrigin === 'number') return Math.floor(perf.timeOrigin + perf.now());
-  return Date.now();
-};
-
 const randomTab = (): string => {
   const uuid = globalThis.crypto?.randomUUID?.();
   if (uuid) return uuid;
   return `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 };
 
+const isValidTab = (tab: unknown): tab is string =>
+  typeof tab === 'string' && tab.length > 0 && tab.length <= MAX_TAB_LENGTH;
+
 /**
  * Reloj de las elecciones de idioma de una pestaña. Guarda la versión de la elección vigente (la propia o la última que se aceptó de otra pestaña): cada elección propia la supera (`tick`) y un mensaje recibido solo se acepta si su versión es mayor (`accepts`), así todas las pestañas acaban en la última elección sin importar el orden ni la latencia con que lleguen los mensajes. Solo avanza con versiones aceptadas: un mensaje rechazado no adelanta el reloj.
  *
- * @param tab - `string`. Identificador de esta pestaña (por defecto aleatorio); una cadena no vacía de hasta 64 caracteres.
+ * La hora es `Date.now()` con monotonía por pestaña (nunca baja aunque el reloj del sistema retroceda) y un mensaje recibido se acepta si su hora no pasa de `max(Date.now(), mayor hora aceptada) + 60 000 ms`: así un salto del reloj o una suspensión no hacen que las pestañas se rechacen entre sí. Si el contador llega al máximo entero seguro, la versión siguiente pasa a `wall + 1` con contador 0. El id aleatorio de la pestaña se crea la primera vez que se usa (nunca al construir el reloj), para no generar valores inestables al prerenderizar en el servidor.
+ *
+ * @param tab - `string`. Identificador de esta pestaña (por defecto aleatorio y perezoso); una cadena no vacía de hasta 64 caracteres, si no lanza `RangeError`.
  *
  * @example
  * const clock = new LocaleClock();
@@ -44,12 +43,24 @@ const randomTab = (): string => {
  * if (clock.accepts(received)) clock.take(received);
  */
 export class LocaleClock {
-  readonly tab: string;
+  private id?: string;
 
   private current: LocaleVersion = ORIGIN;
 
-  constructor(tab: string = randomTab()) {
-    this.tab = tab;
+  constructor(tab?: string) {
+    if (tab === undefined) return;
+    if (!isValidTab(tab)) {
+      throw new RangeError('tab debe ser una cadena no vacía de hasta 64 caracteres');
+    }
+    this.id = tab;
+  }
+
+  /**
+   * Identificador de esta pestaña; si no se dio uno, se crea al primer uso.
+   */
+  get tab(): string {
+    this.id ??= randomTab();
+    return this.id;
   }
 
   /**
@@ -64,9 +75,13 @@ export class LocaleClock {
    * Estrena la versión de una elección propia: mayor que todo lo visto hasta ahora.
    */
   tick(): LocaleVersion {
-    const wall = Math.max(wallNow(), this.current.wall);
+    let wall = Math.max(Date.now(), this.current.wall);
     let counter = 0;
     if (wall === this.current.wall) counter = this.current.counter + 1;
+    if (counter > Number.MAX_SAFE_INTEGER) {
+      wall += 1;
+      counter = 0;
+    }
     this.current = { wall, counter, tab: this.tab };
     return this.version();
   }
@@ -78,7 +93,7 @@ export class LocaleClock {
    * @returns `LocaleVersion | undefined`. La versión ya validada o `undefined`.
    */
   accepts(value: unknown): LocaleVersion | undefined {
-    const version = LocaleClock.parse(value);
+    const version = LocaleClock.parse(value, this.current.wall);
     if (!version) return undefined;
     if (LocaleClock.compare(version, this.current) <= 0) return undefined;
     return version;
@@ -92,19 +107,20 @@ export class LocaleClock {
   }
 
   /**
-   * Valida la forma de una versión: `wall` y `counter` enteros seguros, `wall` entre 0 y la hora actual más 60 000 ms, `tab` una cadena no vacía de hasta 64 caracteres.
+   * Valida la forma de una versión: `wall` y `counter` enteros seguros, `wall` entre 0 y `max(Date.now(), highest) + 60 000 ms`, `tab` una cadena no vacía de hasta 64 caracteres.
+   *
+   * @param value - `unknown`. Lo recibido.
+   * @param highest - `number`. Mayor hora ya aceptada (por defecto 0).
    */
-  static parse(value: unknown): LocaleVersion | undefined {
+  static parse(value: unknown, highest = 0): LocaleVersion | undefined {
     if (typeof value !== 'object' || value === null) return undefined;
     const { wall, counter, tab } = value as Record<string, unknown>;
     if (typeof wall !== 'number' || !Number.isSafeInteger(wall)) return undefined;
-    if (wall < 0 || wall > wallNow() + MAX_CLOCK_SKEW) return undefined;
+    if (wall < 0 || wall > Math.max(Date.now(), highest) + MAX_CLOCK_SKEW) return undefined;
     if (typeof counter !== 'number' || !Number.isSafeInteger(counter) || counter < 0) {
       return undefined;
     }
-    if (typeof tab !== 'string' || tab.length === 0 || tab.length > MAX_TAB_LENGTH) {
-      return undefined;
-    }
+    if (!isValidTab(tab)) return undefined;
     return { wall, counter, tab };
   }
 

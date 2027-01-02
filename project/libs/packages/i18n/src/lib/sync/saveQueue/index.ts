@@ -19,6 +19,30 @@ export class SaveQueue {
 
   private last?: Entry;
 
+  private active = 0;
+
+  private readonly idle = new Set<() => void>();
+
+  /**
+   * Indica si hay algún guardado esperando turno o en curso.
+   */
+  isBusy(): boolean {
+    return this.active > 0;
+  }
+
+  /**
+   * Registra un aviso que se llama cada vez que la cola queda sin guardados.
+   */
+  onIdle(listener: () => void): void {
+    this.idle.add(listener);
+  }
+
+  private finish(): void {
+    this.active -= 1;
+    if (this.active > 0) return;
+    for (const listener of this.idle) listener();
+  }
+
   run(key: string, task: () => Promise<void>, stale: () => boolean): Promise<boolean> {
     const { last } = this;
     if (last?.open && last.key === key) {
@@ -27,7 +51,9 @@ export class SaveQueue {
     }
     const entry: Entry = { key, stale, open: true, turn: Promise.resolve(false) };
     entry.turn = this.tail.then(() => this.execute(entry, task));
+    this.active += 1;
     this.tail = entry.turn.then(ignore, ignore);
+    void this.tail.then(() => this.finish());
     this.last = entry;
     return entry.turn;
   }

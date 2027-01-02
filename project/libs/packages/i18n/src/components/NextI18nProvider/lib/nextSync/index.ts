@@ -34,9 +34,9 @@ interface StartOptions {
 }
 
 /**
- * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario y el idioma al que va la página (`wanted`: lo último que eligió el usuario o adoptó un mensaje, hasta que la página lo muestra o pasan 10 s (`WANTED_TTL`: si el refresco se perdió o el servidor pinta otro idioma vuelven a valer `resolve`, los mensajes y `reconcile`); un mensaje se compara con él y no con lo pintado, así en una ráfaga alternada un mensaje intermedio que ya se repintó no hace ignorar al último), el idioma de la última elección versionada (`target`, misma caducidad), el canal entre pestañas (`broadcast`) y los reintentos y revalidaciones de `resolve` desde el cliente.
+ * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario y el idioma al que va la página (`wanted`: lo último que eligió el usuario o adoptó un mensaje, hasta que la página lo muestra o pasan 10 s (`WANTED_TTL`, que solo corre mientras no hay un guardado en curso: si el refresco se perdió o el servidor pinta otro idioma vuelven a valer `resolve`, los mensajes y `reconcile`); un mensaje se compara con él y no con lo pintado, así en una ráfaga alternada un mensaje intermedio que ya se repintó no hace ignorar al último), el idioma de la última elección versionada (`target`, misma caducidad), el canal entre pestañas (`broadcast`) y los reintentos y revalidaciones de `resolve` desde el cliente.
  *
- * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Con `broadcast` (y sin `routing`) las pestañas se avisan del idioma (`{ locale, version }`, reloj híbrido de `LocaleClock`: solo se aplica un mensaje con una versión mayor que la de la elección vigente, y cada elección propia sube la versión, así todas acaban en la última sea cual sea el orden de llegada) y, al montar, esta pregunta a las otras el idioma actual (`ask`, cuya respuesta lleva versión) y lo aplica si es válido y el servidor no tomó el idioma del backend, el usuario no eligió y no hay un guardado pendiente; sin `broadcast` cada pestaña va por su cuenta. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar y en cada cambio del idioma pintado (no actúa mientras la página va hacia un idioma elegido que aún no pinta: la cookie la comparten las pestañas y en una ráfaga alternada tendría valores intermedios que harían volver atrás): si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie. Con `broadcast` la cookie (que no tiene versión) no se sigue: si un repintado viejo llega después de la última elección versionada, `reconcile` vuelve a adoptar `target` (no con `origin: 'backend'`, que manda, ni con el idioma en la URL).
+ * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Con `broadcast` (y sin `routing`) las pestañas se avisan del idioma (`{ locale, version }`, reloj híbrido de `LocaleClock`: solo se aplica un mensaje con una versión mayor que la de la elección vigente, y cada elección propia sube la versión, así todas acaban en la última sea cual sea el orden de llegada) y, al montar, esta pregunta a las otras el idioma actual (`ask`, cuya respuesta lleva versión) y lo aplica si es válido y el servidor no tomó el idioma del backend, el usuario no eligió y no hay un guardado pendiente; sin `broadcast` cada pestaña va por su cuenta. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente ni en curso; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar y en cada cambio del idioma pintado (no actúa mientras la página va hacia un idioma elegido que aún no pinta: la cookie la comparten las pestañas y en una ráfaga alternada tendría valores intermedios que harían volver atrás): si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie. Con `broadcast` la cookie (que no tiene versión) no se sigue: si un repintado viejo llega después de la última elección versionada, `reconcile` vuelve a adoptar `target` (no con `origin: 'backend'`, que manda, ni con el idioma en la URL).
  *
  * @param options - `{ persistence, locales }`. `persistence`: la cookie de `persist`. `locales`: idiomas válidos.
  *
@@ -63,6 +63,8 @@ export class NextSync {
 
   private expiry?: ReturnType<typeof setTimeout>;
 
+  private deferred = false;
+
   private readonly clock = new LocaleClock();
 
   private channel?: LocaleBroadcast;
@@ -70,6 +72,7 @@ export class NextSync {
   constructor(options: { persistence: Persistence; locales: readonly string[] }) {
     this.persistence = options.persistence;
     this.locales = options.locales;
+    this.queue.onIdle(() => this.resume());
     this.pending = new PendingSave({
       persistence: options.persistence,
       locales: options.locales,
@@ -151,6 +154,12 @@ export class NextSync {
     );
   }
 
+  private resume(): void {
+    if (!this.deferred) return;
+    this.deferred = false;
+    this.arm();
+  }
+
   private async send(next: string): Promise<void> {
     const action = this.snapshot?.save;
     const outcome = await withTimeout(
@@ -200,11 +209,20 @@ export class NextSync {
     this.expiry = undefined;
     this.wanted = wanted;
     this.target = target;
-    if (wanted === undefined && target === undefined) return;
+    this.deferred = false;
+    this.arm();
+  }
+
+  private arm(): void {
+    if (this.wanted === undefined && this.target === undefined) return;
     this.expiry = setTimeout(() => {
+      this.expiry = undefined;
+      if (this.queue.isBusy()) {
+        this.deferred = true;
+        return;
+      }
       this.wanted = undefined;
       this.target = undefined;
-      this.expiry = undefined;
     }, WANTED_TTL);
   }
 
@@ -231,7 +249,7 @@ export class NextSync {
   }
 
   private alive(mark: number): boolean {
-    return this.choices === mark && !this.pending.isPending();
+    return this.choices === mark && !this.pending.isPending() && !this.queue.isBusy();
   }
 
   private apply(value: unknown, mark: number, versioned?: { version: unknown }): void {

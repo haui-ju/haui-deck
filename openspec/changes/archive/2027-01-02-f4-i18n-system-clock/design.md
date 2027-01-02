@@ -1,0 +1,8 @@
+## Decisiones
+
+- **Fuente de la hora:** (a) mantener `performance.timeOrigin + now`, descartada: tras un salto del reloj o una suspensión difiere entre pestañas y se rechazan; (b) `Date.now()` con monotonía por pestaña (`max(Date.now(), wall vigente)`), elegida: misma hora que ven las demás pestañas y nunca baja.
+- **Cota de aceptación:** (a) `Date.now() + 60 000` absoluta, descartada: tras un salto local una pestaña rechaza a otra que ya estaba en el tope; (b) `max(Date.now(), mayor wall aceptado) + 60 000`, elegida: relativa a lo ya visto. Un mensaje forjado adelanta como mucho 60 s por aceptación.
+- **Desbordamiento del contador:** (a) rechazar el `tick`, descartada: el usuario no podría elegir; (b) pasar a `wall + 1` con contador 0, elegida (igual que `@haui-ju/web`).
+- **Id de pestaña:** (a) generarlo al construir, descartada: rompe el prerender de Next con `cacheComponents`; (b) generarlo en el primer uso (getter), elegida: el primer uso ocurre en el navegador (`tick`, `version`), nunca al renderizar. Un `tab` dado al constructor se valida (1 a 64 caracteres, `RangeError`).
+- **`wanted` con un guardado en vuelo:** (a) subir `WANTED_TTL` sobre `DEFAULT_SAVE_TIMEOUT`, descartada: sigue habiendo cola de guardados y solo mueve el problema; (b) contar el guardado en curso de `SaveQueue` (`isBusy`, `onIdle`): el plazo se aplaza mientras haya uno y se rearma al terminar, y `resolve` no se aplica hasta entonces, elegida.
+- **Reintento sin red en `vite dev`:** el navegador guarda el fallo de un `import()` dinámico en su mapa de módulos y no se puede reintentar sin recargar; se documenta como limitación (en `vite preview` funciona) y no se altera la URL del módulo.

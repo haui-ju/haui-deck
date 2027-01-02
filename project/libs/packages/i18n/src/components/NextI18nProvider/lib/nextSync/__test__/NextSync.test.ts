@@ -191,6 +191,54 @@ describe('NextSync', () => {
     expect(onError).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('mientras un guardado de la elección sigue en curso, una respuesta de resolve con el idioma viejo no se adopta', async () => {
+    const { sync, adopt, snapshot } = setup();
+    const resolve = vi.fn(async () => 'es');
+    sync.update({ ...snapshot, resolve } as never);
+    const stop = sync.start({
+      cookieName: 'locale',
+      resolves: true,
+      origin: 'backend',
+      interval: 1000,
+    });
+    sync.choose('en');
+    const mark = sync.latest();
+    const saving = sync.queue.run(
+      'en',
+      () => new Promise<void>(done => setTimeout(done, 15_000)),
+      () => mark !== sync.latest()
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    await comeBack();
+    expect(resolve).toHaveBeenCalled();
+    expect(adopt).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await saving;
+    stop();
+  });
+
+  it('el TTL de wanted no vence con un guardado en curso y corre completo al terminar', async () => {
+    const { sync, snapshot } = setup();
+    sync.update({ ...snapshot, locale: 'es' } as never);
+    const stop = sync.start({ cookieName: 'locale', resolves: false, origin: 'backend' });
+    sync.choose('en');
+    const mark = sync.latest();
+    const saving = sync.queue.run(
+      'en',
+      () => new Promise<void>(done => setTimeout(done, 15_000)),
+      () => mark !== sync.latest()
+    );
+    const wanted = () => (sync as unknown as { wanted?: string }).wanted;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(wanted()).toBe('en');
+    await vi.advanceTimersByTimeAsync(4_100);
+    await saving;
+    expect(wanted()).toBe('en');
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(wanted()).toBeUndefined();
+    stop();
+  });
 });
 
 describe('NextSync: hidratación y reinicios', () => {

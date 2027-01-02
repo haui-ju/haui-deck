@@ -61,4 +61,24 @@ describe('SaveQueue', () => {
     await expect(failing).rejects.toThrow('x');
     expect(await next).toBe(true);
   });
+
+  it('isBusy y onIdle reflejan los guardados esperando o en curso', async () => {
+    const queue = new SaveQueue();
+    const idle = vi.fn();
+    queue.onIdle(idle);
+    expect(queue.isBusy()).toBe(false);
+    let finish: () => void = () => undefined;
+    const running = queue.run(
+      'a',
+      () => new Promise<void>(done => (finish = done)),
+      () => false
+    );
+    expect(queue.isBusy()).toBe(true);
+    await sleep(0);
+    finish();
+    await running;
+    await Promise.resolve();
+    expect(queue.isBusy()).toBe(false);
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
 });

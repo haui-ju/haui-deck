@@ -80,4 +80,65 @@ describe('LocaleClock', () => {
     expect(LocaleClock.parse(version(now() + 60_000))).toBeDefined();
     expect(LocaleClock.parse(version(0))).toBeDefined();
   });
+
+  it('la hora sale de Date.now y nunca baja aunque el reloj del sistema retroceda', () => {
+    const clock = new LocaleClock('a');
+    const first = clock.tick();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    const second = clock.tick();
+    expect(second.wall).toBe(first.wall);
+    expect(LocaleClock.compare(second, first)).toBeGreaterThan(0);
+  });
+
+  it('tras un salto hacia adelante del reloj del sistema, sigue aceptando mensajes de pestañas que ya lo vieron y rechaza los que pasan del tope relativo', () => {
+    const clock = new LocaleClock('a');
+    const ahead = Date.now() + 50_000;
+    clock.take(version(ahead, 0, 'b'));
+    vi.setSystemTime(Date.now() - 3_600_000);
+    expect(clock.accepts(version(ahead + 59_000, 0, 'c'))).toBeDefined();
+    expect(clock.accepts(version(ahead + 61_000, 0, 'c'))).toBeUndefined();
+  });
+
+  it('un salto del reloj no hace que una pestaña rechace a otra que quedó en el tope previo', () => {
+    const clock = new LocaleClock('a');
+    const high = Date.now() + 59_000;
+    clock.take(version(high, 0, 'b'));
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(clock.accepts(version(high + 1, 0, 'c'))).toBeDefined();
+  });
+
+  it('con el contador al máximo, tick pasa a wall + 1 con contador 0 y la versión es válida', () => {
+    const clock = new LocaleClock('a');
+    const wall = Date.now();
+    clock.take(version(wall, Number.MAX_SAFE_INTEGER, 'b'));
+    const next = clock.tick();
+    expect(next).toEqual(version(wall + 1, 0, 'a'));
+    expect(LocaleClock.parse(next)).toBeDefined();
+    expect(LocaleClock.compare(next, version(wall, Number.MAX_SAFE_INTEGER, 'b'))).toBeGreaterThan(
+      0
+    );
+  });
+
+  it.each([
+    ['vacío', ''],
+    ['de más de 64 caracteres', 'x'.repeat(65)],
+    ['que no es texto', 5 as unknown as string],
+  ])('rechaza construir con un id %s', (_name, tab) => {
+    expect(() => new LocaleClock(tab)).toThrow(RangeError);
+  });
+
+  it('acepta un id de exactamente 64 caracteres', () => {
+    const tab = 'x'.repeat(64);
+    expect(new LocaleClock(tab).tick().tab).toBe(tab);
+  });
+
+  it('no crea el id aleatorio al construir, solo al usarlo por primera vez', () => {
+    const uuid = vi.spyOn(globalThis.crypto, 'randomUUID');
+    const clock = new LocaleClock();
+    expect(uuid).not.toHaveBeenCalled();
+    const { tab } = clock.tick();
+    expect(uuid).toHaveBeenCalledTimes(1);
+    expect(clock.tab).toBe(tab);
+    expect(uuid).toHaveBeenCalledTimes(1);
+  });
 });
