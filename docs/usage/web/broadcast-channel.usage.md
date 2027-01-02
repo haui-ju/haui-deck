@@ -70,7 +70,7 @@ Cada proyecto tiene una carpeta `src/web/` con una carpeta por subruta de `@haui
 | Carpeta          | Para qué                                                                                               | Puede importar de        |
 | ---------------- | ------------------------------------------------------------------------------------------------------ | ------------------------ |
 | `src/web/`       | configuración del proyecto para cada subruta de `@haui-ju/web`                                         | paquetes y `lib`         |
-| `src/providers/` | providers de cliente que envuelven la app (hoy `I18nClientProvider`; mañana otros, como el de queries) | paquetes, `i18n` y `web` |
+| `src/providers/` | providers de cliente que envuelven la app (hoy `I18nAppProvider`; mañana otros, como el de queries) | paquetes, `i18n` y `web` |
 
 ```
 src/web/
@@ -527,52 +527,98 @@ export default AddToCart;
 
 i18n no depende de `@haui-ju/web`: recibe la sincronía como opción (`broadcast`). Sin ella, cada pestaña va por su cuenta. Solo aplica en **modo cookie**: en modo URL cada pestaña sigue su URL y no hay sincronía entre pestañas.
 
+`/deck-front-i18n init` crea siempre el provider de la app en `src/providers/I18nAppProvider.tsx` (React y Next), sin broadcast. `/deck-front-i18n add-broadcast-channel` conecta broadcast: valida en orden el paquete (`/deck-core-add web`), la skill (`npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y`) y el config (`/deck-front-web init broadcast-channel`), y da el comando exacto de lo que falte. En modo URL imprime un texto fijo: no hace ningún cambio.
+
 ### React (Vite)
 
+`src/providers/I18nAppProvider.tsx` (de `init`; broadcast no lo toca):
+
+```tsx
+import type { FC, ReactNode } from 'react';
+import { I18nProvider } from '@haui-ju/i18n/react';
+import { i18n } from '@i18n/config';
+
+interface Props {
+  children: ReactNode;
+}
+
+/**
+ * Provider de i18n de la app: conecta la instancia de src/i18n/config.ts con los useT y useLocale.
+ *
+ * @param children - `ReactNode`. La app.
+ */
+const I18nAppProvider: FC<Props> = ({ children }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>;
+
+export default I18nAppProvider;
+```
+
+`add-broadcast-channel` solo agrega el import y la opción en `src/i18n/config.ts`:
+
 ```ts
-import { Broadcast } from "@haui-ju/web/broadcast-channel";
+import { Broadcast } from '@haui-ju/web/broadcast-channel';
 
 export const i18n = createI18n({
-  locales: ["es", "en"] as const,
-  defaultLocale: "es",
+  locales: ['es', 'en'] as const,
+  defaultLocale: 'es',
   loaders,
   resolve: resolveLocale,
-  persist: { storage: "cookie", save: saveLocale },
+  persist: { storage: 'cookie', save: saveLocale },
   broadcast: Broadcast,
 });
 ```
 
+La línea `import '@web/broadcast-channel/config';` al inicio de `src/main.tsx` la pone `/deck-front-web init broadcast-channel`.
+
 ### Next
 
-El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en un provider de cliente del proyecto, que genera la skill de i18n en `src/providers/I18nClientProvider.tsx` (un archivo: no tiene partes propias; es un componente, con `FC` y `export default`):
+El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en el provider de la app.
+
+`src/providers/I18nAppProvider.tsx` de `init`, sin broadcast. No lleva `'use client'`: solo pasa props serializables a `I18nProvider`, que ya es de cliente.
 
 ```tsx
-"use client";
+import type { ComponentProps, FC } from 'react';
+import { I18nProvider } from '@haui-ju/i18n/next/client';
 
-import type { ComponentProps, FC } from "react";
-import { Broadcast } from "@haui-ju/web/broadcast-channel";
-import { I18nProvider } from "@haui-ju/i18n/next/client";
-
-type Props = Omit<ComponentProps<typeof I18nProvider>, "broadcast">;
+type Props = ComponentProps<typeof I18nProvider>;
 
 /**
- * Provider de i18n para Next que le pasa `Broadcast` desde el cliente.
- * @param props Las mismas props de `I18nProvider`, menos `broadcast`.
+ * Provider de i18n de la app: el layout le pasa lo que devuelve loadI18n.
+ *
+ * @param props - `Props`. Lo que devuelve `loadI18n`, tal cual.
  */
-const I18nClientProvider: FC<Props> = (props) => (
-  <I18nProvider {...props} broadcast={Broadcast} />
-);
+const I18nAppProvider: FC<Props> = props => <I18nProvider {...props} />;
 
-export default I18nClientProvider;
+export default I18nAppProvider;
 ```
 
-El layout importa `import I18nClientProvider from '@providers/I18nClientProvider';` y usa `<I18nClientProvider {...i18n}>` en lugar de `<I18nProvider {...i18n}>`.
+Después de `add-broadcast-channel`, que agrega `'use client'`, el import de `Broadcast`, el `Omit` y la prop:
+
+```tsx
+'use client';
+
+import type { ComponentProps, FC } from 'react';
+import { Broadcast } from '@haui-ju/web/broadcast-channel';
+import { I18nProvider } from '@haui-ju/i18n/next/client';
+
+type Props = Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>;
+
+/**
+ * Provider de i18n de la app, con la sincronía entre pestañas de @haui-ju/web.
+ *
+ * @param props - `Props`. Lo que devuelve `loadI18n`, tal cual.
+ */
+const I18nAppProvider: FC<Props> = props => <I18nProvider {...props} broadcast={Broadcast} />;
+
+export default I18nAppProvider;
+```
+
+El layout siempre importa `import I18nAppProvider from '@providers/I18nAppProvider';` y usa `<I18nAppProvider {...i18n}>`.
 
 ### Qué hace i18n con `broadcast`
 
 - Avisa a las demás pestañas cuando cambia el idioma o termina un guardado pendiente.
 - Al abrir una pestaña, pregunta a las otras el idioma actual con `ask` (arregla el caso de la pestaña que aún no escuchaba cuando otra cambió el idioma).
-- Deja de usar su canal interno actual.
+- i18n ya no tiene canal interno (3.0.0): sin `broadcast`, no hay sincronía entre pestañas.
 
 ## 8. Casos y problemas en Next y React
 
@@ -741,7 +787,7 @@ Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `
 | `answer` repetido                              | El último reemplaza al anterior                                                                                                                                                                                                                         | Decidido  |
 | Mensajes ajenos                                | Se descartan y se avisa a `onSubscribeError`                                                                                                                                                                                                               | Decidido  |
 | Navegadores                                    | Solo modernos; sin alternativa para los viejos                                                                                                                                                                                                          | Decidido  |
-| i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider.tsx`                                                                                                                               | Decidido  |
+| i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nAppProvider.tsx`                                                                                                                               | Decidido  |
 | `timeout` de `waitFor`                         | Global en `config` (30 000 ms) y opcional en la llamada; deja de escuchar al cumplirse, vencer o cancelarse                                                                                                                                             | Decidido  |
 | Canal del `sharedState`                        | Propio: `<namespace>:<canal>:state` (global `root:<canal>:state`); no se mezcla con `send`, `answer`, `ask` ni `subscribe` de `<canal>`; el tipo es el declarado para el canal                                                                         | Decidido  |
 | `reset` de un namespace o global               | Un solo mensaje de control; cada pestaña reinicia los estados que tiene, aunque otra no los tenga                                                                                                                                                       | Decidido  |
