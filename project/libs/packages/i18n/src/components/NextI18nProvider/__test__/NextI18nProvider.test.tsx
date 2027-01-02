@@ -45,6 +45,11 @@ const show = (element: ReactElement) => {
   act(() => root.render(element));
 };
 
+const navigated = () =>
+  act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+  });
+
 const button = () => host.querySelector('button') as HTMLButtonElement;
 
 describe('NextI18nProvider', () => {
@@ -119,6 +124,7 @@ describe('NextI18nProvider', () => {
     await act(async () => {
       button().click();
     });
+    await navigated();
     expect(save).toHaveBeenCalledWith('en');
     expect(replace).toHaveBeenCalledWith('/en/about?tab=1#top');
     expect(refresh).not.toHaveBeenCalled();
@@ -142,6 +148,7 @@ describe('NextI18nProvider', () => {
     await act(async () => {
       button().click();
     });
+    await navigated();
     expect(replace).toHaveBeenCalledWith('/en/about');
     expect(document.cookie).toContain('locale-pending=en');
     expect(button().textContent).toContain(':pending');

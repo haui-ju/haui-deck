@@ -3,11 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FC, ReactNode } from 'react';
 import { createNextInstance } from '@lib/createNextInstance';
 import { createPersist } from '@lib/i18n/persist/createPersist';
+import { LatestNavigation } from '@lib/latestNavigation';
 import { NextSync } from '@lib/nextSync';
 import { notFoundPage } from '@lib/notFoundPage';
 import { swapLocale } from '@lib/swapLocale';
 import { I18nContext } from '@store/I18nContext';
 import type { LoadedI18n } from '../../next/next.type';
+
+const navigation = new LatestNavigation();
 
 interface Props extends Omit<LoadedI18n, 'dir'> {
   dir?: LoadedI18n['dir'];
@@ -19,7 +22,7 @@ interface Props extends Omit<LoadedI18n, 'dir'> {
 /**
  * Reparte por contexto lo que devuelve `loadI18n` a los `useT` y `useLocale` de un layout de Next y mantiene el idioma sincronizado.
  *
- * Cambiar de idioma guarda (`save`, un server action), escribe la cookie y hace `router.refresh()`: el layout se vuelve a ejecutar en el servidor y trae el diccionario nuevo por las props. Con el idioma en la URL (`routing`) en vez de refrescar navega con `router.replace` a la misma ruta, query y hash con el idioma nuevo. Si `save` falla el idioma se aplica igual y queda pendiente (`useLocale().pending`): se reintenta al volver la red, al cargar y a los 2 s, 10 s y 30 s. Si el idioma recibido difiere de la cookie (el backend manda), al montar se corrige la cookie; si la cookie cambió después de que el servidor decidió (otra pestaña eligió otro idioma mientras esta cargaba), se aplica la de la cookie. Con el idioma en la URL la cookie solo se actualiza al mostrar una página que existe, no en un 404. Los reintentos y revalidaciones no se reinician aunque cambie la identidad de `resolve`. `clearPending()` del `useLocale` borra el guardado pendiente (para el cierre de sesión). Si el servidor no obtuvo respuesta de `resolve` (`origin: 'fallback'`) y `resolve` es una server action, se reintenta desde el cliente a 1 s y 3 s; también se consulta al volver a la pestaña (`revalidate`); una respuesta distinta se aplica con la cookie y `router.refresh()`, salvo que el usuario haya elegido otro idioma o haya un guardado pendiente. Las pestañas del mismo navegador se avisan por `BroadcastChannel`.
+ * Cambiar de idioma guarda (`save`, un server action), escribe la cookie y hace `router.refresh()`: el layout se vuelve a ejecutar en el servidor y trae el diccionario nuevo por las props. Con el idioma en la URL (`routing`) en vez de refrescar navega con `router.replace` a la misma ruta, query y hash con el idioma nuevo, de una navegación en una (`LatestNavigation`, una sola para toda la página porque al cambiar el idioma el layout `[lang]` se remonta y el provider con él): en una ráfaga de cambios se navega al primero y, al confirmarse, una sola vez al último. Si `save` falla el idioma se aplica igual y queda pendiente (`useLocale().pending`): se reintenta al volver la red, al cargar y a los 2 s, 10 s y 30 s. Si el idioma recibido difiere de la cookie (el backend manda), al montar se corrige la cookie; si la cookie cambió después de que el servidor decidió (otra pestaña eligió otro idioma mientras esta cargaba), se aplica la de la cookie. Con el idioma en la URL la cookie solo se actualiza al mostrar una página que existe, no en un 404. Los reintentos y revalidaciones no se reinician aunque cambie la identidad de `resolve`. `clearPending()` del `useLocale` borra el guardado pendiente (para el cierre de sesión). Si el servidor no obtuvo respuesta de `resolve` (`origin: 'fallback'`) y `resolve` es una server action, se reintenta desde el cliente a 1 s y 3 s; también se consulta al volver a la pestaña (`revalidate`); una respuesta distinta se aplica con la cookie y `router.refresh()`, salvo que el usuario haya elegido otro idioma o haya un guardado pendiente. Las pestañas del mismo navegador se avisan por `BroadcastChannel`.
  *
  * @param props - `LoadedI18n & { children, onError?, onMissingKey? }`. `onMissingKey` va aquí porque una función no viaja del servidor al cliente: es la del navegador. Se pasa `{...i18n}` tal cual.
  *
@@ -46,11 +49,8 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
 
   const navigate = useMemo(() => {
     if (!routing) return undefined;
-    return (next: string) => {
-      const { search, hash } = window.location;
-      router.replace(swapLocale(locales, next, `${pathname}${search}${hash}`));
-    };
-  }, [routing, locales, pathname, router]);
+    return (next: string) => navigation.request(next);
+  }, [routing]);
 
   const instance = useMemo(
     () =>
@@ -87,6 +87,17 @@ const NextI18nProvider: FC<Props> = ({ children, onError, onMissingKey, ...i18n 
       navigate,
     ]
   );
+
+  useEffect(() => {
+    navigation.attach(next => {
+      const { search, hash } = window.location;
+      router.replace(swapLocale(locales, next, `${pathname}${search}${hash}`));
+    });
+  });
+
+  useEffect(() => {
+    navigation.settle(locale);
+  }, [locale]);
 
   useEffect(() => {
     sync.update({ locale, locales, save, resolve, onError, instance });

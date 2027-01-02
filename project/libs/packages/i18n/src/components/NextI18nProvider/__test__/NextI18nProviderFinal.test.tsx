@@ -24,6 +24,20 @@ const Clear = () => {
   );
 };
 
+const Burst = ({ choices = ['en', 'es', 'en', 'es', 'en'] }: { choices?: string[] }) => {
+  const { setLocale } = useLocale();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        for (const next of choices) void setLocale(next);
+      }}
+    >
+      burst
+    </button>
+  );
+};
+
 const props = {
   locale: 'es',
   locales: ['es', 'en'],
@@ -41,6 +55,11 @@ let restore: () => void;
 const show = (element: ReactElement) => {
   act(() => root.render(element));
 };
+
+const navigated = () =>
+  act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+  });
 
 const reset = () => {
   document.cookie = 'locale=; max-age=0; path=/';
@@ -120,6 +139,53 @@ describe('NextI18nProvider: pasada final', () => {
     );
     expect(document.cookie).toContain('locale=es');
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('con el idioma en la URL una ráfaga de cambios navega una sola vez y la última gana', async () => {
+    show(
+      <NextI18nProvider {...props} origin="local" routing>
+        <Burst />
+      </NextI18nProvider>
+    );
+    const button = host.querySelector('button') as HTMLButtonElement;
+    act(() => button.click());
+    await navigated();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenLastCalledWith('/en/about');
+    show(
+      <NextI18nProvider {...props} locale="en" origin="local" routing>
+        <Burst />
+      </NextI18nProvider>
+    );
+    await navigated();
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el idioma en la URL, si la navegación en vuelo confirma otro idioma navega al último pedido', async () => {
+    show(
+      <NextI18nProvider {...props} origin="local" routing>
+        <Burst choices={['en']} />
+      </NextI18nProvider>
+    );
+    const button = host.querySelector('button') as HTMLButtonElement;
+    act(() => button.click());
+    await navigated();
+    expect(replace).toHaveBeenCalledTimes(1);
+    show(
+      <NextI18nProvider {...props} origin="local" routing>
+        <Burst choices={['es']} />
+      </NextI18nProvider>
+    );
+    act(() => button.click());
+    await navigated();
+    expect(replace).toHaveBeenCalledTimes(1);
+    show(
+      <NextI18nProvider {...props} locale="en" origin="local" routing>
+        <Burst choices={['es']} />
+      </NextI18nProvider>
+    );
+    expect(replace).toHaveBeenCalledTimes(2);
+    expect(replace).toHaveBeenLastCalledWith('/es/about');
   });
 
   it('clearPending del useLocale borra el pendiente', () => {
