@@ -67,4 +67,41 @@ describe('LatestNavigation', () => {
     vi.advanceTimersByTime(150);
     expect(run).toHaveBeenLastCalledWith('de');
   });
+
+  describe('sin espera y con reintentos (refresco del modo cookie)', () => {
+    const refreshing = () => {
+      const run = vi.fn();
+      const navigation = new LatestNavigation(0, 1_500, 2);
+      navigation.attach(run);
+      navigation.settle('es');
+      return { run, navigation };
+    };
+
+    it('el primero sale enseguida y el resto se juntan mientras está en vuelo', () => {
+      const { run, navigation } = refreshing();
+      for (const locale of ['en', 'es', 'en']) navigation.request(locale);
+      expect(run).toHaveBeenCalledExactlyOnceWith('en');
+      navigation.settle('en');
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el refresco termina sin cambiar el idioma mostrado, repite hasta el último pedido', () => {
+      const { run, navigation } = refreshing();
+      navigation.request('en');
+      vi.advanceTimersByTime(1_500);
+      expect(run).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1_500);
+      expect(run).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(1_500);
+      expect(run).toHaveBeenCalledTimes(3);
+    });
+
+    it('no repite si lo mostrado ya es lo último pedido', () => {
+      const { run, navigation } = refreshing();
+      navigation.request('en');
+      navigation.request('es');
+      vi.advanceTimersByTime(1_500);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+  });
 });

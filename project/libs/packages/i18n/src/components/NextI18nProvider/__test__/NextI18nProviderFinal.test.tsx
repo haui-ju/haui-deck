@@ -188,6 +188,43 @@ describe('NextI18nProvider: pasada final', () => {
     expect(replace).toHaveBeenLastCalledWith('/es/about');
   });
 
+  it('en modo cookie una ráfaga refresca una sola vez y no vuelve a hacerlo al confirmarse el último idioma', async () => {
+    show(
+      <NextI18nProvider {...props} origin="local">
+        <Burst />
+      </NextI18nProvider>
+    );
+    const button = host.querySelector('button') as HTMLButtonElement;
+    act(() => button.click());
+    await navigated();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    show(
+      <NextI18nProvider {...props} locale="en" origin="local">
+        <Burst />
+      </NextI18nProvider>
+    );
+    await navigated();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('en modo cookie, si el refresco en vuelo confirma otro idioma refresca otra vez por el último pedido', async () => {
+    show(
+      <NextI18nProvider {...props} origin="local">
+        <Burst choices={['en', 'es', 'en', 'es']} />
+      </NextI18nProvider>
+    );
+    const button = host.querySelector('button') as HTMLButtonElement;
+    act(() => button.click());
+    await navigated();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    show(
+      <NextI18nProvider {...props} locale="en" origin="local">
+        <Burst choices={['en', 'es', 'en', 'es']} />
+      </NextI18nProvider>
+    );
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('clearPending del useLocale borra el pendiente', () => {
     document.cookie = 'locale-pending=en; path=/';
     show(

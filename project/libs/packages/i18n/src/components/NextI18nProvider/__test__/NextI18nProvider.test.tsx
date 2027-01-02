@@ -255,6 +255,17 @@ describe('NextI18nProvider', () => {
       await act(async () => {
         button().click();
       });
+      show(
+        <NextI18nProvider
+          {...props}
+          locale="en"
+          origin="fallback"
+          resolve={resolve}
+          revalidate={false}
+        >
+          <Probe />
+        </NextI18nProvider>
+      );
       refresh.mockClear();
       await act(() => vi.advanceTimersByTimeAsync(5_000));
       expect(resolve).not.toHaveBeenCalled();
