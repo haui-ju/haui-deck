@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, MissingPathError, endpointDocs, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
+import { CONFIG_FILE, MissingPathError, assertRealInside, assertRelativePath, endpointDocs, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -26,7 +26,13 @@ export const isTurbo = (root) => Boolean(readConfig(root).workspace);
 /** Apps del Turborepo (`workspace.apps`); una app normal no tiene. */
 export function appsOf(root) {
   const apps = readConfig(root).workspace?.apps ?? {};
-  return Object.entries(apps).map(([name, dir]) => ({ name, dir, root: path.resolve(root, dir) }));
+  return Object.entries(apps).map(([name, dir]) => {
+    if (typeof dir !== "string" || dir.trim() === "") throw new Error(`workspace.apps.${name} debe ser una ruta (texto): corrígela en ${CONFIG_FILE}`);
+    assertRelativePath(`workspace.apps.${name}`, dir);
+    const appRoot = path.resolve(root, dir);
+    assertRealInside(root, appRoot, `workspace.apps.${name}`);
+    return { name, dir, root: appRoot };
+  });
 }
 
 /**

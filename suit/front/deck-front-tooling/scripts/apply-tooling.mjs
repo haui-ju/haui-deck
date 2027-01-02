@@ -17,7 +17,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readConfig, requireApproved, resolveApp, resolveRoot } from "./haui-config.mjs";
+import { assertRealInside, readConfig, requireApproved, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -46,7 +46,15 @@ function readJson(file) {
   }
 }
 
-function installInto(appRoot, { manifest, prefix, force, sourceDir }) {
+/** Comprueba, antes de escribir nada, que ningún destino de la app sale del proyecto por un enlace simbólico. */
+function assertTargets(appRoot, projectRoot, sourceDir) {
+  for (const rel of listFiles(sourceDir)) {
+    const target = rel.endsWith(TEMPLATE_SUFFIX) ? rel.slice(0, -TEMPLATE_SUFFIX.length) : rel;
+    assertRealInside(projectRoot, path.join(appRoot, target), `tooling: ${target}`);
+  }
+}
+
+function installInto(appRoot, { manifest, prefix, force, sourceDir, projectRoot }) {
   const results = {};
   for (const rel of listFiles(sourceDir).sort()) {
     const next = fs.readFileSync(path.join(sourceDir, rel), "utf8");
@@ -100,6 +108,7 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
   }
   requireApproved(absRoot);
   const manifestPath = path.join(absRoot, MANIFEST);
+  assertRealInside(absRoot, manifestPath, MANIFEST);
   const manifest = readJson(manifestPath);
   const apps = readConfig(absRoot).workspace?.apps;
   const saveManifest = () => {
@@ -108,16 +117,18 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
   };
 
   if (!apps) {
-    const results = installInto(absRoot, { manifest, prefix: "", force, sourceDir });
+    assertTargets(absRoot, absRoot, sourceDir);
+    const results = installInto(absRoot, { manifest, prefix: "", force, sourceDir, projectRoot: absRoot });
     saveManifest();
     return { root: absRoot, results, ...checkApp(absRoot) };
   }
 
   const chosen = app ? [resolveApp(absRoot, { app })] : Object.keys(apps).map((name) => resolveApp(absRoot, { app: name }));
   const byApp = {};
+  for (const target of chosen) assertTargets(target.root, absRoot, sourceDir);
   for (const target of chosen) {
     const prefix = `${target.dir}/`;
-    byApp[target.name] = { root: target.root, results: installInto(target.root, { manifest, prefix, force, sourceDir }), ...checkApp(target.root, APP_ALIASES) };
+    byApp[target.name] = { root: target.root, results: installInto(target.root, { manifest, prefix, force, sourceDir, projectRoot: absRoot }), ...checkApp(target.root, APP_ALIASES) };
   }
   saveManifest();
   return { root: absRoot, apps: byApp };
@@ -137,7 +148,7 @@ if (isMain) {
     const root = positional[0] ?? resolveRoot();
     console.log(JSON.stringify(applyTooling(root, { force, app }), null, 2));
   } catch (err) {
-    console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)] }, null, 2));
+    console.error(JSON.stringify({ ok: false, errors: [String(err?.message ?? err)], nota: "No se modificó nada" }, null, 2));
     process.exit(1);
   }
 }

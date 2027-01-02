@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MissingPathError, assertRelativePath, readConfig, requireApprovedPaths, resolveApp } from "./haui-config.mjs";
+import { MissingPathError, assertRealInside, assertRelativePath, readConfig, requireApprovedPaths, resolveApp } from "./haui-config.mjs";
 
 const APP_VIEWS = "src/views";
 
@@ -74,7 +74,8 @@ export function i18nEntries({ constant, keys, hasUnknown, viewName }) {
   return all.map((key) => [`${base}.${key}`, humanize(key)]);
 }
 
-function addKeys(file, entries) {
+function addKeys(file, entries, root) {
+  assertRealInside(root, file, "el diccionario de la vista");
   const exists = fs.existsSync(file);
   const text = exists ? fs.readFileSync(file, "utf8") : "export default {\n} as const;\n";
   const missing = entries.filter(([key]) => !text.includes(tsString(key)));
@@ -135,15 +136,20 @@ export function run({ root, view, coreFile, importFrom, app, cwd = process.cwd()
   if (!fs.existsSync(viewDir)) throw new Error(`la vista no existe: ${path.relative(root, viewDir)}`);
   const coreAbs = path.resolve(root, coreFile);
   if (!inside(path.resolve(root), coreAbs)) throw new Error(`--core "${coreFile}" sale del proyecto`);
+  assertRealInside(root, coreAbs, "--core");
   const parsed = parseCoreDictionary(fs.readFileSync(coreAbs, "utf8"));
   const file = path.join(viewDir, "dictionary.tsx");
+  assertRealInside(root, file, "dictionary.tsx");
+  const localeFiles = localesOf(target.root).map((l) => path.join(viewDir, "i18n", `${l}.locale.ts`));
+  for (const localeFile of localeFiles) assertRealInside(root, localeFile, "el diccionario de la vista");
+  assertRealInside(root, path.join(viewDir, "i18n"), "la carpeta i18n de la vista");
   const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined;
   const next = renderDictionary({ ...parsed, importFrom, viewName, existing });
   const changed = next !== existing;
   if (changed) fs.writeFileSync(file, next);
   const entries = i18nEntries({ ...parsed, viewName });
   const locales = localesOf(target.root);
-  const i18n = Object.fromEntries(locales.map((l) => [l, addKeys(path.join(viewDir, "i18n", `${l}.locale.ts`), entries)]));
+  const i18n = Object.fromEntries(locales.map((l) => [l, addKeys(path.join(viewDir, "i18n", `${l}.locale.ts`), entries, root)]));
   return { app: target.name, file: path.relative(root, file), changed, constant: `${parsed.constant}_VIEW`, i18nKeys: entries.map(([k]) => k), i18nAdded: i18n, i18nSkipped: locales.length === 0 };
 }
 

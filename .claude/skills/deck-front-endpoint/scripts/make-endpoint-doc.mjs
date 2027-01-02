@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { MissingPathError, assertRelativePath, endpointDocs, readConfig, resolveRoot } from "./haui-config.mjs";
+import { MissingPathError, assertRealInside, assertRelativePath, endpointDocs, readConfig, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 import { requireApproved } from "./scan.mjs";
@@ -384,6 +384,7 @@ async function main() {
   if (!args.dryRun) requireApproved(root);
   const spec = await loadSpec(args.url);
   const written = [];
+  const pending = [];
   const unchanged = [];
   const missing = [];
   for (const endpoint of args.endpoint) {
@@ -391,6 +392,7 @@ async function main() {
     if (!methods.length) missing.push(endpoint);
     for (const method of methods) {
       const file = assertInside("el doc", out, path.join(out, docRelativePath(args.service, endpoint, method)));
+      assertRealInside(root, file, "el doc");
       const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
       const md = mergeWithExisting(renderEndpointDoc(spec, endpoint, method, args.url, { service: args.service }), existing);
       const rel = path.relative(root, file);
@@ -398,11 +400,15 @@ async function main() {
         unchanged.push(rel);
         continue;
       }
-      if (!args.dryRun) {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, md, "utf8");
-      }
+      pending.push({ file, md });
       written.push(rel);
+    }
+  }
+  if (!args.dryRun) {
+    for (const { file } of pending) assertRealInside(root, file, "el doc");
+    for (const { file, md } of pending) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, md, "utf8");
     }
   }
   console.log(JSON.stringify({ dryRun: Boolean(args.dryRun), written, unchanged, notFound: missing }, null, 2));

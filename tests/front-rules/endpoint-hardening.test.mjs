@@ -34,7 +34,9 @@ const put = (root, rel, body) => {
   fs.writeFileSync(path.join(root, rel), body);
 };
 const project = (config = `version: 1\n${PATHS}`) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "harden-"));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "harden-"));
+  const root = path.join(base, "repo");
+  fs.mkdirSync(root);
   put(root, ".haui-deck/config.yaml", config);
   put(root, "package.json", "{}\n");
   return root;

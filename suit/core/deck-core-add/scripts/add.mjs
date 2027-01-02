@@ -21,7 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { MissingPathError, appSrc, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
+import { MissingPathError, appSrc, assertRealInside, readConfig, requireApprovedPaths, requirePath, resolveApp, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 
@@ -207,6 +207,7 @@ function npmrcPlan(root, manifest) {
   const host = manifest.registry.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const wanted = [`${scope}:registry=${manifest.registry}`, `//${host}/:_authToken=\${${TOKEN_ENV}}`];
   const file = path.join(root, ".npmrc");
+  assertRealInside(root, file, ".npmrc");
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(/\r?\n/) : [];
   const has = (line) => current.some((item) => item.split("=")[0] === line.split("=")[0]);
   const configured = npmrcHasToken(file, host) || npmrcHasToken(path.join(os.homedir(), ".npmrc"), host);
@@ -240,13 +241,14 @@ function notesErrors(manifest) {
   const valid = (note) =>
     typeof note === "string" ||
     (note !== null && typeof note === "object" && !Array.isArray(note) && typeof note.text === "string" &&
-      ["unlessExists", "unlessSkill"].every((key) => !(key in note) || (typeof note[key] === "string" && note[key] !== "")));
+      ["unlessExists", "unlessSkill"].every((key) => !(key in note) || (typeof note[key] === "string" && note[key] !== "")) &&
+      ![".", ".."].includes(note.unlessSkill));
   return Array.isArray(manifest.notes) && manifest.notes.every(valid) ? [] : ["notes debe ser una lista de textos u objetos { text, unlessExists?, unlessSkill? }"];
 }
 
 /** Si la skill está instalada en `.claude/skills/` del proyecto, de la app (Turborepo) o en `~/.claude/skills/`. */
 function skillInstalled(name, ...roots) {
-  if (!/^[\w.-]+$/.test(name)) return false;
+  if (!/^[\w.-]+$/.test(name) || name === "." || name === "..") return false;
   return [...roots, os.homedir()].some((dir) => fs.existsSync(path.join(dir, SKILLS_DIR, name)));
 }
 
@@ -379,6 +381,9 @@ export function applyPlan(root, plan, { install, force, manager, dryRun, app = {
   if (missingDeps && install === undefined) {
     throw new Error("Faltan dependencias: pide la aprobación del usuario y ejecuta con --install (instalar y copiar) o --no-install (solo copiar)");
   }
+  for (const lib of plan) for (const file of lib.files) assertRealInside(root, path.join(root, file.to), file.to);
+  assertRealInside(root, path.join(root, ".npmrc"), ".npmrc");
+  assertRealInside(root, path.join(root, LOCK), LOCK);
   const lock = readJson(path.join(root, LOCK));
   const results = [];
   for (const lib of plan) {
@@ -411,6 +416,7 @@ export function applyPlan(root, plan, { install, force, manager, dryRun, app = {
       notes: lib.notes,
     });
   }
+  assertRealInside(root, path.join(root, LOCK), LOCK);
   fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
   fs.writeFileSync(path.join(root, LOCK), `${JSON.stringify(lock, null, 2)}\n`, "utf8");
   return results;

@@ -246,13 +246,45 @@ export function readConfig(root) {
  * @throws {Error} si es absoluta o sale de la raíz.
  */
 export function assertRelativePath(label, value) {
-  if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value)) {
+  if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value) || /^[A-Za-z]:/.test(value)) {
     throw new Error(`${label} "${value}" debe ser relativa a la raíz del proyecto: corrígela en ${CONFIG_FILE}`);
   }
   if (value.split(/[\\/]/).includes("..")) {
     throw new Error(`${label} "${value}" no puede salir de la raíz del proyecto (..): corrígela en ${CONFIG_FILE}`);
   }
   return value;
+}
+
+/**
+ * Confirma que `target` queda dentro de `root` también tras seguir enlaces simbólicos: resuelve con `realpath` el ancestro
+ * existente más profundo (y el propio destino si existe, incluso un enlace a un archivo) y exige que esté dentro de `realpath(root)`.
+ * Un destino ya dentro del proyecto es válido aunque pase por un enlace; uno que sale (o un enlace roto) se rechaza.
+ * @throws {Error} si la ruta real queda fuera de la raíz.
+ */
+export function assertRealInside(root, target, label = "la ruta") {
+  const realRoot = fs.realpathSync(path.resolve(root));
+  let probe = path.resolve(target);
+  for (;;) {
+    try {
+      fs.lstatSync(probe);
+      break;
+    } catch {
+      const parent = path.dirname(probe);
+      if (parent === probe) break;
+      probe = parent;
+    }
+  }
+  let real;
+  try {
+    real = fs.realpathSync(probe);
+  } catch {
+    throw new Error(`${label} pasa por un enlace simbólico roto (${probe}): no se escribe ni se lee a través de él`);
+  }
+  const rel = path.relative(realRoot, real);
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`${label} sale del proyecto por un enlace simbólico (${real}): no se escribe ni se lee fuera de ${realRoot}`);
+  }
+  return target;
 }
 
 function ancestors(start) {
@@ -380,7 +412,11 @@ export function resolveApp(root, { cwd = process.cwd(), app } = {}) {
   const absRoot = path.resolve(root);
   const apps = readConfig(absRoot).workspace?.apps;
   if (!apps || typeof apps !== "object") return { name: null, dir: ".", root: absRoot };
-  const found = (name) => ({ name, dir: apps[name], root: path.resolve(absRoot, apps[name]) });
+  const found = (name) => {
+    const appRoot = path.resolve(absRoot, apps[name]);
+    assertRealInside(absRoot, appRoot, `workspace.apps.${name}`);
+    return { name, dir: apps[name], root: appRoot };
+  };
   for (const [name, dir] of Object.entries(apps)) {
     if (typeof dir !== "string" || dir.trim() === "") throw new Error(`workspace.apps.${name} debe ser una ruta (texto): corrígela en ${CONFIG_FILE}`);
     assertRelativePath(`workspace.apps.${name}`, dir);
