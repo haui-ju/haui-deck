@@ -3,7 +3,10 @@
  */
 export const CONTROL_CHANNEL = '::control';
 
-const assertName = (value: string, label: string): void => {
+const assertName = (value: unknown, label: string): void => {
+  if (typeof value !== 'string') {
+    throw new Error(`El ${label} debe ser un string, recibió ${typeof value}`);
+  }
   if (value === '') throw new Error(`El ${label} no puede estar vacío`);
   if (value.includes(':')) throw new Error(`El ${label} '${value}' no puede llevar ':'`);
 };
@@ -11,13 +14,13 @@ const assertName = (value: string, label: string): void => {
 /**
  * Valida un nombre de namespace.
  *
- * @param namespace - `string`. Nombre a validar.
- * @throws `Error`. Si está vacío o lleva `:`.
+ * @param namespace - `unknown`. Nombre a validar.
+ * @throws `Error`. Si no es un `string`, está vacío o lleva `:`.
  *
  * @example
  * assertNamespace('shop');
  */
-export const assertNamespace = (namespace: string): void => assertName(namespace, 'namespace');
+export const assertNamespace = (namespace: unknown): void => assertName(namespace, 'namespace');
 
 /**
  * Arma el nombre real del canal: `<namespace>:<canal>`, o `<namespace>:<canal>:state` para un `sharedState`.
@@ -26,7 +29,7 @@ export const assertNamespace = (namespace: string): void => assertName(namespace
  * @param channel - `string`. Nombre del canal declarado por el proyecto.
  * @param suffix - `'state'`. Sufijo del canal propio de un `sharedState`.
  * @returns `string`. Nombre real del `BroadcastChannel`.
- * @throws `Error`. Si el canal está vacío o lleva `:`.
+ * @throws `Error`. Si el canal no es un `string`, está vacío o lleva `:`.
  *
  * @example
  * channelName('shop', 'cart'); // 'shop:cart'

@@ -132,8 +132,10 @@ Broadcast.config({
 ```
 
 - **`timeouts`** (en milisegundos, como todo el estándar: `30_000` son 30 s) es el tiempo de espera global de `ask`, `countTabs` y `waitFor`. Cada llamada puede pasar su propio `timeout`, que tiene prioridad. Orden: **la llamada → `config` → el valor por defecto de la librería** (300, 100 y 30 000 ms). El archivo generado trae los valores por defecto escritos.
+  - Un tiempo válido es un número de **0 a 2 147 483 647** ms; `0` es inmediato. `NaN`, `Infinity`, negativos, mayores que el máximo o que no son número **lanzan** un error que nombra la opción (`timeouts.ask` en `config`, `ask.timeout` en la llamada); antes vencían al instante sin avisar.
+  - En `config`, `undefined` **restaura el valor por defecto** de esa opción (`config({ timeouts: { ask: undefined } })`) y una opción ausente se **conserva**. Si algo es inválido no cambia nada. En la llamada, `timeout: undefined` usa el de `config`.
 - **Sin reintentos.** `BroadcastChannel` no usa red: un `ask` sin respuesta significa que no hay otra pestaña o que ninguna respondió a tiempo, no un error pasajero. Para esperar más se sube el `timeout`.
-- **`onSubscribeError`** recibe lo que falla al escuchar: un mensaje que el navegador no pudo leer (`messageerror`), un mensaje ajeno sin nuestro sobre, o una función de `subscribe` que lanzó (las demás siguen recibiendo el mensaje). Sin `config`, esos errores van a `console.error`.
+- **`onSubscribeError`** recibe lo que falla al escuchar: un mensaje que el navegador no pudo leer (`messageerror`), un mensaje ajeno sin nuestro sobre, una función de `subscribe` que lanzó (las demás siguen recibiendo el mensaje) o un valor de `sharedState` rechazado (sección 4). Si la función es `async` y su promesa se rechaza, también llega aquí (lo mismo con `answer`, el `predicate` de `waitFor` y el `subscribe` de un `sharedState`), en vez de quedar como `unhandledRejection`. Sin `config`, esos errores van a `console.error`; `config({ onSubscribeError: undefined })` vuelve a ese comportamiento.
 
 Se carga una vez, antes de cualquier `subscribe` o `send`, en un archivo que solo corre en el navegador:
 
@@ -175,6 +177,9 @@ Broadcast.send(
 
 - Todos los `subscribe` de un canal comparten un solo `BroadcastChannel`, que se abre con el primer uso y se cierra solo cuando ya nadie escucha.
 - Si los datos no se pueden clonar (una función, un elemento del DOM), `send` lanza un error que nombra el canal.
+- Con `includeSelf` los `subscribe` de esta pestaña reciben una **copia** (`structuredClone`), igual que las demás pestañas: mutar lo recibido no toca el objeto enviado. Un `send` con `includeSelf` **dentro del propio `subscribe` del canal** se llama a sí mismo sin fin: es un error de uso, la librería no lo corta.
+- `subscribe` exige una función o un objeto con una función por `type`; con `undefined`, `null`, un arreglo u otro valor **lanza al suscribir** (no en cada mensaje).
+- El nombre del canal (y el del namespace en `in`) debe ser un `string` sin `:` y no vacío; cualquier otra cosa lanza un error que lo dice, en todos los métodos.
 
 ### Preguntar y responder
 
@@ -186,8 +191,8 @@ Broadcast.in("shop").answer("filters", () => currentFilters());
 const filters = await Broadcast.in("shop").ask("filters");
 ```
 
-- `ask` devuelve la primera respuesta, o `undefined` si no hay otras pestañas o nadie responde antes del `timeout` (300 ms por defecto). Acepta `signal` para cancelar.
-- `answer` registra una función por canal (puede ser `async`) y devuelve cómo quitarla. Si se registra otra en el mismo canal, **la última reemplaza a la anterior** (así la recarga en caliente no la duplica ni lanza).
+- `ask` devuelve la primera respuesta, o `undefined` si no hay otras pestañas o nadie responde antes del `timeout` (300 ms por defecto). Acepta `signal` para cancelar. Si el `answer` lanza (o su promesa se rechaza) no contesta: el error va a `onSubscribeError` y el `ask` **espera el `timeout` completo** antes de devolver `undefined`.
+- `answer` registra una función por canal (puede ser `async`) y devuelve cómo quitarla. Si se registra otra en el mismo canal, **la última reemplaza a la anterior** (así la recarga en caliente no la duplica ni lanza). Cada registro es independiente aunque se use la misma función: la `unsubscribe` de un registro ya reemplazado **no quita** el nuevo.
 
 ### Esperar un mensaje
 
@@ -247,6 +252,22 @@ Por dentro son los mismos métodos, ya armados: `subscribe` (actualiza el valor 
 
 - **`get`** lee el valor actual. **`set`** acepta un valor o una función del valor anterior, y avisa a las demás pestañas. **`subscribe`** avisa de cada cambio (de esta pestaña o de otra) y devuelve `unsubscribe`. **`initial`** es el valor inicial (lo usa la hidratación, sección 8.3).
 - **`reset()`** vuelve el valor al inicial en esta pestaña y en todas las demás.
+- **Converge siempre.** Cada valor viaja con una **versión**: un reloj lógico (tipo Lamport, que además sigue la hora de la pestaña) y el id de la pestaña que lo escribió. Una pestaña aplica un valor recibido **solo si su versión es mayor** que la del actual (reloj mayor; a reloj igual, id de pestaña mayor); cada `set` o `reset` local toma un reloj por encima de todo lo que la pestaña ha visto. Las respuestas de `ask` llevan la versión del valor, y el `reset` de un namespace o global viaja en su mensaje de control con su propia versión (a reloj igual el reinicio gana a la escritura). Así, tras cualquier ráfaga de escrituras simultáneas y en **cualquier orden de llegada**, todas las pestañas quedan con el mismo valor (el de mayor versión). `get` devuelve la misma referencia mientras el valor no cambie.
+- **Valores de otra forma se descartan.** Lo recibido (mensajes y respuestas de `ask`) se ignora y se avisa a `onSubscribeError` si no trae versión o si su forma difiere de la del valor inicial: `typeof`, `null` y arreglo contra objeto (un `data: null` o un texto donde se espera `{ items }` ya no rompe a quien lee `cart.items`). Con un valor inicial `null` o `undefined` no se revisa la forma.
+- **`validate`** (opcional) reemplaza esa revisión por la tuya y se aplica a cada valor recibido; si devuelve `false` o lanza, el valor se ignora y se avisa:
+
+```ts
+export const cartState = Broadcast.in("shop").sharedState(
+  "cart",
+  { items: [] as CartItem[] },
+  {
+    validate: (value): value is { items: CartItem[] } =>
+      typeof value === "object" && value !== null && Array.isArray((value as { items?: unknown }).items),
+  },
+);
+```
+
+- **Un script del mismo origen sí puede enviar un valor bien formado** (con versión y de la forma correcta). La revisión de forma y `validate` frenan datos rotos, no datos maliciosos: los datos críticos se validan con `validate` (o al usarlos) antes de actuar. `validate` es del primer `sharedState('cart', …)` del canal; el segundo se ignora igual que su valor inicial.
 - **Uno por canal:** llamar dos veces a `sharedState('cart', …)` devuelve el mismo estado y **ignora el segundo valor inicial**. Regla: cada `sharedState` se crea en **un solo archivo** y se importa desde ahí.
 - **Vuelve a preguntar** cuando la página sale de la caché atrás/adelante (`pageshow`) o se descongela una pestaña dormida (`resume`), porque en ese tiempo se perdió mensajes. Así un estado se recupera al despertar (sección 8.8).
 - **Un mensaje por `set`.** La librería no agrupa: un `set` dentro de un `onChange` que se dispara en cada tecla envía un mensaje por tecla. Para eso se usa un debounce (una librería futura del estándar), no `set` directo.
@@ -694,7 +715,7 @@ Una página restaurada desde la caché atrás/adelante, o una pestaña que Chrom
 ### 8.9 Iframes
 
 - Un iframe del **mismo origen** recibe los mensajes igual que una pestaña y cuenta en `countTabs`.
-- Un iframe de **otro sitio** tiene sus canales separados de los de la pestaña principal (el navegador los aísla por sitio de primer nivel): no se comunica con ella.
+- Un iframe de **otro sitio** puede tener sus canales separados de los de la pestaña principal, pero eso **depende del particionado de almacenamiento del navegador**, no de la librería: en Playwright Chromium se observó que el canal se comparte. No se debe confiar en ese aislamiento; los datos críticos se validan (sección 8.10).
 
 ### 8.10 Mensajes ajenos y seguridad
 
@@ -737,7 +758,7 @@ Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `
 - **No detecta versiones entre despliegues ni recarga la página.** Si cambia la forma de los datos de un canal, las pestañas viejas y nuevas pueden no entenderse; se renombra el canal (sección 8.13).
 - **No guarda historial de mensajes.** Una pestaña dormida pierde los `send` normales; solo un `sharedState` se recupera al despertar, y una pestaña que no recibió `unsubscribeAllTabs` conserva sus suscripciones (sección 8.8).
 - **No agrupa mensajes.** Un `set` o `send` por tecla envía un mensaje por tecla; se usa un debounce.
-- **No resuelve escrituras simultáneas.** Si dos pestañas hacen `set` casi al mismo tiempo, gana la última y un incremento se pierde. Evitarlo necesita Web Locks (`web-locks`, futuro).
+- **No fusiona escrituras simultáneas.** Si dos pestañas hacen `set` casi al mismo tiempo, todas convergen al mismo valor (gana la versión mayor, sección 4), pero la otra escritura se pierde: un incremento puede perderse. Evitarlo necesita Web Locks (`web-locks`, futuro).
 - **No elige una pestaña líder.** También es trabajo de `web-locks`.
 - **No cruza orígenes ni navegadores.** La sincronía entre dispositivos la da el backend (en i18n, `resolve`).
 - **No persiste el estado todavía.** A futuro, una opción de `config` (por ejemplo `persistState`) la conectará con la librería de `localStorage`, `sessionStorage` y cookies; no está en esta versión.

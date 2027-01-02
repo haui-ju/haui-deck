@@ -6,6 +6,16 @@ import { vi } from 'vitest';
 export class FakeBroadcastChannel {
   static instances: FakeBroadcastChannel[] = [];
 
+  /**
+   * Entregas retenidas mientras el modo de orden mezclado está activo.
+   */
+  static held: (() => void)[] = [];
+
+  /**
+   * Si existe, las entregas no se hacen solas: quedan en `held` hasta `drainShuffled`, que las reparte en el orden que elige este azar.
+   */
+  static random: (() => number) | undefined;
+
   onmessage: ((event: { data: unknown }) => void) | null = null;
 
   onmessageerror: (() => void) | null = null;
@@ -24,9 +34,11 @@ export class FakeBroadcastChannel {
     const copy = structuredClone(data);
     for (const other of FakeBroadcastChannel.instances) {
       if (other === this || other.name !== this.name || other.closed) continue;
-      queueMicrotask(() => {
+      const deliver = (): void => {
         if (!other.closed) other.onmessage?.({ data: copy });
-      });
+      };
+      if (FakeBroadcastChannel.random) FakeBroadcastChannel.held.push(deliver);
+      else queueMicrotask(deliver);
     }
   }
 
@@ -47,9 +59,13 @@ export class FakeBroadcastChannel {
  */
 export const installFakeChannel = (): (() => void) => {
   FakeBroadcastChannel.instances = [];
+  FakeBroadcastChannel.held = [];
+  FakeBroadcastChannel.random = undefined;
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
   return () => {
     FakeBroadcastChannel.instances = [];
+    FakeBroadcastChannel.held = [];
+    FakeBroadcastChannel.random = undefined;
     vi.unstubAllGlobals();
   };
 };
@@ -59,4 +75,31 @@ export const installFakeChannel = (): (() => void) => {
  */
 export const flush = async (): Promise<void> => {
   for (let index = 0; index < 5; index += 1) await Promise.resolve();
+};
+
+/**
+ * Genera un azar repetible (mulberry32) para reproducir un orden de entrega.
+ */
+export const seededRandom = (seed: number): (() => number) => {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/**
+ * Reparte las entregas retenidas del modo mezclado, una a una en orden aleatorio, hasta que no quede ninguna (incluidas las que nacen de responder).
+ */
+export const drainShuffled = async (): Promise<void> => {
+  const random = FakeBroadcastChannel.random ?? Math.random;
+  for (let round = 0; round < 20_000; round += 1) {
+    await flush();
+    if (FakeBroadcastChannel.held.length === 0) return;
+    const index = Math.floor(random() * FakeBroadcastChannel.held.length);
+    const [deliver] = FakeBroadcastChannel.held.splice(index, 1);
+    deliver?.();
+  }
 };

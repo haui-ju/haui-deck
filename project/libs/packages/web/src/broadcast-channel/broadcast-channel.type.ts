@@ -56,7 +56,7 @@ export interface SendOptions {
  * Opciones de `ask`.
  */
 export interface AskOptions {
-  /** `number`. Milisegundos de espera; si falta usa el de `config` y luego 300. */
+  /** `number`. Milisegundos de espera, de 0 a 2 147 483 647; si falta usa el de `config` y luego 300. */
   timeout?: number;
   /** `AbortSignal`. Cancela la pregunta y devuelve `undefined`. */
   signal?: AbortSignal;
@@ -66,7 +66,7 @@ export interface AskOptions {
  * Opciones de `waitFor`.
  */
 export interface WaitForOptions {
-  /** `number`. Milisegundos de espera; si falta usa el de `config` y luego 30 000. */
+  /** `number`. Milisegundos de espera, de 0 a 2 147 483 647; si falta usa el de `config` y luego 30 000. */
   timeout?: number;
   /** `AbortSignal`. Cancela la espera y devuelve `undefined`. */
   signal?: AbortSignal;
@@ -76,7 +76,7 @@ export interface WaitForOptions {
  * Opciones de `countTabs`.
  */
 export interface CountTabsOptions {
-  /** `number`. Milisegundos de espera; si falta usa el de `config` y luego 100. */
+  /** `number`. Milisegundos de espera, de 0 a 2 147 483 647; si falta usa el de `config` y luego 100. */
   timeout?: number;
 }
 
@@ -94,6 +94,14 @@ export interface SharedState<T> {
   reset: () => void;
   /** Valor inicial; lo usa la hidratación. */
   readonly initial: T;
+}
+
+/**
+ * Opciones de `sharedState`.
+ */
+export interface SharedStateOptions<T> {
+  /** `(value) => value is T`. Se aplica a cada valor recibido (mensajes y respuestas de `ask`); si devuelve `false` o lanza, el valor se ignora y se avisa a `onSubscribeError`. Reemplaza la revisión de forma por defecto. */
+  validate?: (value: unknown) => value is T;
 }
 
 /**
@@ -117,14 +125,18 @@ export interface Scope<M extends object> {
     ): Promise<S | undefined>;
     <K extends ChannelOf<M>>(
       channel: K,
-      predicate: (data: M[K]) => boolean,
+      predicate: (data: M[K]) => boolean | Promise<boolean>,
       options?: WaitForOptions
     ): Promise<M[K] | undefined>;
   };
   /** Cuenta las pestañas con el canal abierto, incluida la actual. */
   countTabs: <K extends ChannelOf<M>>(channel: K, options?: CountTabsOptions) => Promise<number>;
   /** Valor compartido entre pestañas; uno por canal. */
-  sharedState: <K extends ChannelOf<M>>(channel: K, initial: M[K]) => SharedState<M[K]>;
+  sharedState: <K extends ChannelOf<M>>(
+    channel: K,
+    initial: M[K],
+    options?: SharedStateOptions<M[K]>
+  ) => SharedState<M[K]>;
   /** Quita las suscripciones de usuario de un canal en esta pestaña. */
   unsubscribeAll: <K extends ChannelOf<M>>(channel: K) => void;
   /** Quita las suscripciones de usuario de un canal en todas las pestañas. */
@@ -146,8 +158,8 @@ export interface Timeouts {
  * Opciones de `Broadcast.config`.
  */
 export interface BroadcastConfig {
-  /** Tiempos de espera globales de `ask`, `countTabs` y `waitFor`, en milisegundos. */
-  timeouts?: Partial<Timeouts>;
-  /** Recibe lo que falla al escuchar: un mensaje ilegible, un mensaje ajeno sin sobre o una función de `subscribe` que lanzó. */
-  onSubscribeError?: (error: unknown, channel: string) => void;
+  /** Tiempos de espera globales de `ask`, `countTabs` y `waitFor`, en milisegundos (0 a 2 147 483 647); `undefined` en uno vuelve a su valor por defecto. */
+  timeouts?: { [K in keyof Timeouts]?: Timeouts[K] | undefined };
+  /** Recibe lo que falla al escuchar: un mensaje ilegible, un mensaje ajeno sin sobre, un valor de `sharedState` inválido o una función (también `async`) que lanzó; `undefined` vuelve a `console.error`. */
+  onSubscribeError?: ((error: unknown, channel: string) => void) | undefined;
 }

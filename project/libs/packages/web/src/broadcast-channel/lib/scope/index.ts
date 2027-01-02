@@ -1,25 +1,38 @@
 import type { Scope } from '@broadcast/broadcast-channel.type';
 import { acquire, post } from '@lib/channelPool';
-import { reportError, resolveTimeout } from '@lib/config';
-import { createEnvelope, type Envelope } from '@lib/envelope';
+import { reportError, resolveTimeout, watchRejection } from '@lib/config';
+import { createEnvelope, TAB_ID, type Envelope } from '@lib/envelope';
 import { isBrowser } from '@lib/isBrowser';
 import { assertNamespace, channelName, CONTROL_CHANNEL } from './lib/channelName';
 import { race } from './lib/race';
-import { createSharedState, type SharedStateHandle } from './sharedState';
+import {
+  createSharedState,
+  nextClock,
+  resetVersion,
+  type SharedStateHandle,
+  type Version,
+} from './sharedState';
 
 type RawListener = ((data: unknown) => void) | Record<string, ((data: never) => void) | undefined>;
 
 type ControlMessage =
-  { op: 'reset'; target: string } | { op: 'unsubscribeAll'; namespace: string; channel: string };
+  | { op: 'reset'; target: string; clock: number }
+  | { op: 'unsubscribeAll'; namespace: string; channel: string };
 
 interface Subscription {
   listener: RawListener;
   user: boolean;
 }
 
+interface Registration {
+  token: symbol;
+  responder: () => unknown;
+}
+
 interface ScopeInternals {
   api: Scope<Record<string, unknown>>;
-  resetLocal: () => void;
+  maxClock: () => number;
+  resetLocal: (version: Version) => void;
   dispose: () => void;
 }
 
@@ -27,27 +40,32 @@ const scopes = new Map<string, ScopeInternals>();
 
 const noop = (): void => undefined;
 
-const call = (listener: RawListener, data: unknown): void => {
-  if (typeof listener === 'function') {
-    listener(data);
-    return;
-  }
+const call = (listener: RawListener, data: unknown): unknown => {
+  if (typeof listener === 'function') return listener(data);
   const type = (data as { type?: unknown } | null)?.type;
-  if (typeof type !== 'string' || !Object.hasOwn(listener, type)) return;
-  (listener[type] as ((data: unknown) => void) | undefined)?.(data);
+  if (typeof type !== 'string' || !Object.hasOwn(listener, type)) return undefined;
+  return (listener[type] as ((data: unknown) => unknown) | undefined)?.(data);
+};
+
+const assertListener = (listener: unknown): void => {
+  if (typeof listener === 'function') return;
+  if (typeof listener === 'object' && listener !== null && !Array.isArray(listener)) return;
+  throw new Error(
+    'El listener de subscribe debe ser una función o un objeto con una función por type'
+  );
 };
 
 const createInternals = (namespace: string): ScopeInternals => {
   const subscriptions = new Map<string, Set<Subscription>>();
   const bindings = new Map<string, () => void>();
-  const answerers = new Map<string, () => unknown>();
+  const answerers = new Map<string, Registration>();
   const states = new Map<string, SharedStateHandle<unknown>>();
   let releaseControl: (() => void) | undefined;
 
   const deliver = (name: string, data: unknown): void => {
     for (const subscription of [...(subscriptions.get(name) ?? [])]) {
       try {
-        call(subscription.listener, data);
+        watchRejection(call(subscription.listener, data), name);
       } catch (error) {
         reportError(error, name);
       }
@@ -55,10 +73,10 @@ const createInternals = (namespace: string): ScopeInternals => {
   };
 
   const respond = async (name: string, envelope: Envelope): Promise<void> => {
-    const responder = answerers.get(name);
-    if (!responder) return;
+    const registration = answerers.get(name);
+    if (!registration) return;
     try {
-      const value = await responder();
+      const value = await registration.responder();
       post(name, createEnvelope('answer', value, envelope.id));
     } catch (error) {
       reportError(error, name);
@@ -72,8 +90,14 @@ const createInternals = (namespace: string): ScopeInternals => {
       if (envelope.kind === 'ask') void respond(name, envelope);
     };
 
-  const resetLocal = (): void => {
-    for (const handle of states.values()) handle.resetLocal();
+  const maxClock = (): number => {
+    let max = 0;
+    for (const handle of states.values()) max = Math.max(max, handle.clock());
+    return max;
+  };
+
+  const resetLocal = (version: Version): void => {
+    for (const handle of states.values()) handle.resetLocal(version);
   };
 
   const removeUserSubscriptions = (name: string): void => {
@@ -89,8 +113,14 @@ const createInternals = (namespace: string): ScopeInternals => {
   const onControl = (envelope: Envelope): void => {
     if (envelope.kind !== 'control' || typeof envelope.data !== 'object' || !envelope.data) return;
     const message = envelope.data as ControlMessage;
-    if (message.op === 'reset' && (message.target === '*' || message.target === namespace)) {
-      resetLocal();
+    if (
+      message.op === 'reset' &&
+      (message.target === '*' || message.target === namespace) &&
+      typeof message.clock === 'number' &&
+      Number.isFinite(message.clock) &&
+      message.clock >= 0
+    ) {
+      resetLocal(resetVersion(message.clock, envelope.from));
     }
     if (message.op === 'unsubscribeAll' && message.namespace === namespace) {
       removeUserSubscriptions(channelName(namespace, message.channel));
@@ -132,14 +162,17 @@ const createInternals = (namespace: string): ScopeInternals => {
   };
 
   const api: Scope<Record<string, unknown>> = {
-    subscribe: (channel, listener) =>
-      add(channelName(namespace, channel), listener as RawListener, true),
+    subscribe: (channel, listener) => {
+      const name = channelName(namespace, channel);
+      assertListener(listener);
+      return add(name, listener as RawListener, true);
+    },
 
     send: (channel, data, options) => {
       const name = channelName(namespace, channel);
       if (!isBrowser()) return;
       post(name, createEnvelope('message', data));
-      if (options?.includeSelf) deliver(name, data);
+      if (options?.includeSelf) deliver(name, structuredClone(data));
     },
 
     ask: (channel, options) => {
@@ -163,10 +196,11 @@ const createInternals = (namespace: string): ScopeInternals => {
     answer: (channel, responder) => {
       const name = channelName(namespace, channel);
       if (!isBrowser()) return noop;
-      answerers.set(name, responder);
+      const token = Symbol(name);
+      answerers.set(name, { token, responder });
       syncBinding(name);
       return () => {
-        if (answerers.get(name) !== responder) return;
+        if (answerers.get(name)?.token !== token) return;
         answerers.delete(name);
         syncBinding(name);
       };
@@ -188,7 +222,17 @@ const createInternals = (namespace: string): ScopeInternals => {
             name,
             data => {
               try {
-                if (predicate(data)) done(data);
+                const result: unknown = predicate(data);
+                if (typeof (result as { then?: unknown } | null)?.then === 'function') {
+                  (result as PromiseLike<unknown>).then(
+                    accepted => {
+                      if (accepted) done(data);
+                    },
+                    (error: unknown) => reportError(error, name)
+                  );
+                  return;
+                }
+                if (result) done(data);
               } catch (error) {
                 reportError(error, name);
               }
@@ -217,11 +261,11 @@ const createInternals = (namespace: string): ScopeInternals => {
       );
     },
 
-    sharedState: (channel, initial) => {
+    sharedState: (channel, initial, options) => {
       const name = channelName(namespace, channel, 'state');
       const existing = states.get(channel);
       if (existing) return existing.state;
-      const handle = createSharedState<unknown>(name, initial);
+      const handle = createSharedState<unknown>(name, initial, options);
       states.set(channel, handle);
       syncControl();
       return handle.state;
@@ -243,9 +287,10 @@ const createInternals = (namespace: string): ScopeInternals => {
 
     reset: () => {
       if (!isBrowser()) return;
-      const message: ControlMessage = { op: 'reset', target: namespace };
+      const clock = nextClock(maxClock());
+      const message: ControlMessage = { op: 'reset', target: namespace, clock };
       post(CONTROL_CHANNEL, createEnvelope('control', message));
-      resetLocal();
+      resetLocal(resetVersion(clock, TAB_ID));
     },
   };
 
@@ -260,7 +305,7 @@ const createInternals = (namespace: string): ScopeInternals => {
     states.clear();
   };
 
-  return { api, resetLocal, dispose };
+  return { api, maxClock, resetLocal, dispose };
 };
 
 /**
@@ -291,9 +336,12 @@ export const createScope = (namespace: string): Scope<Record<string, unknown>> =
  */
 export const resetAllScopes = (): void => {
   if (!isBrowser()) return;
-  const message: ControlMessage = { op: 'reset', target: '*' };
+  let max = 0;
+  for (const internals of scopes.values()) max = Math.max(max, internals.maxClock());
+  const clock = nextClock(max);
+  const message: ControlMessage = { op: 'reset', target: '*', clock };
   post(CONTROL_CHANNEL, createEnvelope('control', message));
-  for (const internals of scopes.values()) internals.resetLocal();
+  for (const internals of scopes.values()) internals.resetLocal(resetVersion(clock, TAB_ID));
 };
 
 /**

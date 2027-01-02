@@ -17,6 +17,7 @@ export type {
   Scope,
   SendOptions,
   SharedState,
+  SharedStateOptions,
   Timeouts,
   TypedHandlers,
   WaitForOptions,
