@@ -3,12 +3,15 @@ import { acquire, post } from '@lib/channelPool';
 import { reportError, watchRejection } from '@lib/config';
 import {
   describeStampProblem,
+  describeTabProblem,
   INITIAL_VERSION,
   isNewer,
+  isReset,
   nextVersion,
+  noteAcceptedWall,
   type Version,
 } from '@lib/clock';
-import { createEnvelope, TAB_ID, type Envelope } from '@lib/envelope';
+import { createEnvelope, getTabId, type Envelope } from '@lib/envelope';
 import { isBrowser } from '@lib/isBrowser';
 
 /**
@@ -39,19 +42,20 @@ const kindOf = (value: unknown): string => {
 const asVersioned = (data: unknown): Versioned<unknown> | string => {
   if (typeof data !== 'object' || data === null || !('value' in data)) return 'no trae versión';
   const candidate = data as Record<string, unknown>;
-  if (typeof candidate.tab !== 'string') return 'no trae la pestaña';
+  const tabProblem = describeTabProblem(candidate.tab);
+  if (tabProblem) return tabProblem;
   const problem = describeStampProblem(candidate.wall, candidate.counter);
   if (problem) return problem;
   return {
     value: candidate.value,
     wall: candidate.wall as number,
     counter: candidate.counter as number,
-    tab: candidate.tab,
+    tab: candidate.tab as string,
   };
 };
 
 /**
- * Crea un valor compartido que viaja por su propio canal (`<namespace>:<canal>:state`). Cada valor lleva una versión (reloj lógico híbrido: hora en milisegundos, contador y pestaña): una pestaña solo aplica lo recibido si su versión es mayor que la actual, y cada escritura local toma una por encima de todo lo visto, así todas las pestañas terminan con el mismo valor sin importar el orden de llegada. Lo recibido se ignora y se avisa a `onSubscribeError` si no trae una versión creíble (hora entera hasta 60 s por delante de la de esta pestaña y contador entero seguro), si su forma (`typeof`, `null`, arreglo) difiere de la del valor inicial o si `validate` no devuelve `true`; con valor inicial `null` o `undefined` no se revisa la forma. Solo lo aceptado adelanta el reloj. El mismo control se aplica a `set`: un valor inválido lanza un error que nombra el canal y no cambia ni envía nada (`reset` no se valida). En el navegador escucha los cambios de otras pestañas, responde a las pestañas nuevas (solo si ya tiene un valor distinto del inicial) y al crearse, en `pageshow` (restaurada de la caché atrás/adelante) y en `resume` (descongelada) pregunta el valor actual. Sin navegador `get` devuelve el inicial y `set` no hace nada.
+ * Crea un valor compartido que viaja por su propio canal (`<namespace>:<canal>:state`). Cada valor lleva una versión (reloj lógico híbrido: hora en milisegundos, contador y pestaña): una pestaña solo aplica lo recibido si su versión es mayor que la actual, y cada escritura local toma una por encima de todo lo visto, así todas las pestañas terminan con el mismo valor sin importar el orden de llegada. Lo recibido se ignora y se avisa a `onSubscribeError` si no trae una versión creíble (hora entera hasta 60 s por delante de la mayor entre la del sistema y la mayor ya aceptada, pestaña de hasta 64 caracteres y contador entero seguro), si su forma (`typeof`, `null`, arreglo) difiere de la del valor inicial o si `validate` no devuelve `true`; con valor inicial `null` o `undefined` no se revisa la forma. Solo lo aceptado adelanta el reloj. Un reinicio (versión de pestaña con prefijo `~`) se aplica en cada pestaña con su propio valor inicial, sin validar ni usar el valor enviado. El mismo control se aplica a `set`: un valor inválido lanza un error que nombra el canal y no cambia ni envía nada (`reset` no se valida). En el navegador escucha los cambios de otras pestañas, responde a las pestañas nuevas (solo si ya tiene un valor distinto del inicial) y al crearse, en `pageshow` (restaurada de la caché atrás/adelante) y en `resume` (descongelada) pregunta el valor actual. Sin navegador `get` devuelve el inicial y `set` no hace nada.
  *
  * @param name - `string`. Nombre real del canal, con el sufijo `:state`.
  * @param initial - `T`. Valor inicial; también el de `reset` y el de la hidratación.
@@ -92,6 +96,7 @@ export const createSharedState = <T>(
   const commit = (next: T, nextVersion: Version): void => {
     value = next;
     version = nextVersion;
+    noteAcceptedWall(nextVersion.wall);
     touched = true;
     notify();
   };
@@ -125,6 +130,10 @@ export const createSharedState = <T>(
       return;
     }
     if (!isNewer(received, version)) return;
+    if (isReset(received)) {
+      commit(initial, { wall: received.wall, counter: received.counter, tab: received.tab });
+      return;
+    }
     const problem = describeProblem(received.value);
     if (problem) {
       reportError(problem, name);
@@ -166,7 +175,7 @@ export const createSharedState = <T>(
   }
 
   const write = (resolved: T): void => {
-    const written = nextVersion(version, TAB_ID, false);
+    const written = nextVersion(version, getTabId(), false);
     if (networked) post(name, createEnvelope('message', { value: resolved, ...written }));
     commit(resolved, written);
   };
@@ -191,14 +200,17 @@ export const createSharedState = <T>(
       };
     },
     reset: () => {
-      if (browser) write(initial);
+      if (!browser) return;
+      const applied = nextVersion(version, getTabId(), true);
+      if (networked) post(name, createEnvelope('message', { value: initial, ...applied }));
+      commit(initial, applied);
     },
     initial,
   };
 
   const resetLocal = (given?: Version): void => {
     if (!browser) return;
-    const applied = given ?? nextVersion(version, TAB_ID, true);
+    const applied = given ?? nextVersion(version, getTabId(), true);
     if (!isNewer(applied, version)) return;
     commit(initial, applied);
   };

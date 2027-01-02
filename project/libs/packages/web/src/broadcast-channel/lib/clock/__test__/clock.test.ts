@@ -1,13 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  describeStampProblem,
-  INITIAL_VERSION,
-  isNewer,
-  MAX_AHEAD_MS,
-  maxVersion,
-  nextVersion,
-  physicalNow,
-} from '../index';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_VERSION, isNewer, maxVersion, nextVersion, physicalNow } from '../index';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -47,7 +39,7 @@ describe('isNewer', () => {
 
 describe('nextVersion', () => {
   it('una ráfaga en el mismo milisegundo sube el contador y no la hora', () => {
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     let seen = INITIAL_VERSION;
     const walls = new Set<number>();
     for (let index = 0; index < 50; index += 1) {
@@ -66,7 +58,7 @@ describe('nextVersion', () => {
   });
 
   it('una escritura siempre le gana a lo visto, incluso a un reinicio de la misma hora', () => {
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     const reset = nextVersion(INITIAL_VERSION, 'a', true);
     const write = nextVersion(reset, 'b', false);
     expect(reset.tab).toBe('~a');
@@ -82,12 +74,18 @@ describe('nextVersion', () => {
 });
 
 describe('describeStampProblem', () => {
-  it('acepta la hora de ahora y hasta el límite de adelanto', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it('acepta la hora de ahora y hasta el límite de adelanto', async () => {
+    const { describeStampProblem, physicalNow, MAX_AHEAD_MS } = await import('../index');
     expect(describeStampProblem(physicalNow(), 0)).toBeUndefined();
     expect(describeStampProblem(physicalNow() + MAX_AHEAD_MS - 1000, 5)).toBeUndefined();
   });
 
-  it('rechaza horas y contadores que no son creíbles', () => {
+  it('rechaza horas y contadores que no son creíbles', async () => {
+    const { describeStampProblem, physicalNow, MAX_AHEAD_MS } = await import('../index');
     for (const wall of [
       1e308,
       2 ** 53,
@@ -111,5 +109,47 @@ describe('maxVersion', () => {
     const big = { wall: 5, counter: 0, tab: 'a' };
     expect(maxVersion(INITIAL_VERSION, big)).toBe(big);
     expect(maxVersion(big, INITIAL_VERSION)).toBe(big);
+  });
+});
+
+describe('reloj físico y cota relativa (ronda 3)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it('la hora física es Date.now (sigue al reloj del sistema, no a performance.now)', async () => {
+    const { physicalNow } = await import('../index');
+    vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_123);
+    vi.spyOn(performance, 'now').mockReturnValue(5);
+    expect(physicalNow()).toBe(1_900_000_000_123);
+  });
+
+  it('tras un salto del sistema hacia atrás acepta hasta 60 s por encima de lo ya aceptado', async () => {
+    const { describeStampProblem, noteAcceptedWall, MAX_AHEAD_MS } = await import('../index');
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000);
+    noteAcceptedWall(1_900_000_000_000);
+    spy.mockReturnValue(1_900_000_000_000 - 600_000);
+    expect(describeStampProblem(1_900_000_000_000 + 10, 0)).toBeUndefined();
+    expect(describeStampProblem(1_900_000_000_000 + MAX_AHEAD_MS, 0)).toBeUndefined();
+    expect(describeStampProblem(1_900_000_000_000 + MAX_AHEAD_MS + 1, 0)).toBeTypeOf('string');
+  });
+
+  it('un mensaje aceptado solo sube la cota 60 s', async () => {
+    const { describeStampProblem, noteAcceptedWall, physicalNow, MAX_AHEAD_MS } =
+      await import('../index');
+    vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000);
+    const far = physicalNow() + MAX_AHEAD_MS;
+    expect(describeStampProblem(far, 0)).toBeUndefined();
+    expect(describeStampProblem(far + 1, 0)).toBeTypeOf('string');
+    noteAcceptedWall(far);
+    expect(describeStampProblem(far + MAX_AHEAD_MS, 0)).toBeUndefined();
+    expect(describeStampProblem(far + MAX_AHEAD_MS + 1, 0)).toBeTypeOf('string');
+  });
+
+  it('describeTabProblem rechaza una pestaña de más de 64 caracteres o que no es texto', async () => {
+    const { describeTabProblem } = await import('../index');
+    expect(describeTabProblem('a'.repeat(64))).toBeUndefined();
+    expect(describeTabProblem('a'.repeat(65))).toBeTypeOf('string');
+    expect(describeTabProblem(7)).toBeTypeOf('string');
   });
 });

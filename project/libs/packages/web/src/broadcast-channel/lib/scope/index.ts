@@ -2,14 +2,16 @@ import type { Scope } from '@broadcast/broadcast-channel.type';
 import { acquire, post } from '@lib/channelPool';
 import {
   describeStampProblem,
+  describeTabProblem,
   INITIAL_VERSION,
   maxVersion,
   nextVersion,
+  noteAcceptedWall,
   type Stamp,
   type Version,
 } from '@lib/clock';
 import { reportError, resolveTimeout, watchRejection } from '@lib/config';
-import { createEnvelope, TAB_ID, type Envelope } from '@lib/envelope';
+import { createEnvelope, getTabId, type Envelope } from '@lib/envelope';
 import { isBrowser } from '@lib/isBrowser';
 import { assertNamespace, channelName, CONTROL_CHANNEL } from './lib/channelName';
 import { race } from './lib/race';
@@ -151,7 +153,8 @@ const createInternals = (namespace: string): ScopeInternals => {
     if (envelope.kind !== 'control' || typeof envelope.data !== 'object' || !envelope.data) return;
     const message = envelope.data as ControlMessage;
     if (message.op === 'reset' && (message.target === '*' || message.target === namespace)) {
-      const problem = describeStampProblem(message.wall, message.counter);
+      const problem =
+        describeTabProblem(envelope.from) ?? describeStampProblem(message.wall, message.counter);
       if (problem) {
         reportError(
           new Error(`Reinicio con reloj inválido en '${CONTROL_CHANNEL}': ${problem}`),
@@ -159,6 +162,7 @@ const createInternals = (namespace: string): ScopeInternals => {
         );
         return;
       }
+      noteAcceptedWall(message.wall);
       resetLocal(resetVersionOf(message, envelope.from));
     }
     if (message.op === 'unsubscribeAll' && message.namespace === namespace) {
@@ -332,7 +336,7 @@ const createInternals = (namespace: string): ScopeInternals => {
 
     reset: () => {
       if (!isBrowser()) return;
-      const version = nextVersion(maxStateVersion(), TAB_ID, true);
+      const version = nextVersion(maxStateVersion(), getTabId(), true);
       const message: ControlMessage = {
         op: 'reset',
         target: namespace,
@@ -388,7 +392,7 @@ export const resetAllScopes = (): void => {
   if (!isBrowser()) return;
   let max = INITIAL_VERSION;
   for (const internals of scopes.values()) max = maxVersion(max, internals.maxVersion());
-  const version = nextVersion(max, TAB_ID, true);
+  const version = nextVersion(max, getTabId(), true);
   const message: ControlMessage = {
     op: 'reset',
     target: '*',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEnvelope, createId, isEnvelope, TAB_ID } from '../index';
+import { createEnvelope, createId, isEnvelope, getTabId } from '../index';
 
 describe('envelope', () => {
   it('createId devuelve ids distintos', () => {
@@ -8,7 +8,7 @@ describe('envelope', () => {
 
   it('createEnvelope lleva el id de la pestaña y conserva el id dado', () => {
     const envelope = createEnvelope('message', { items: 1 }, 'abc');
-    expect(envelope).toEqual({ kind: 'message', id: 'abc', from: TAB_ID, data: { items: 1 } });
+    expect(envelope).toEqual({ kind: 'message', id: 'abc', from: getTabId(), data: { items: 1 } });
   });
 
   it('createEnvelope crea un id si falta', () => {

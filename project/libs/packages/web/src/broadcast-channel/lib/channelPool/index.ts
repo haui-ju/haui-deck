@@ -1,5 +1,5 @@
 import { reportError } from '@lib/config';
-import { createEnvelope, isEnvelope, TAB_ID, type Envelope } from '@lib/envelope';
+import { createEnvelope, isEnvelope, getTabId, type Envelope } from '@lib/envelope';
 import { isBrowser } from '@lib/isBrowser';
 
 export type EnvelopeHandler = (envelope: Envelope) => void;
@@ -24,7 +24,7 @@ const receive = (name: string, entry: Entry, raw: unknown): void => {
     reportError(new Error(`Mensaje sin sobre de la librería en el canal '${name}'`), name);
     return;
   }
-  if (raw.from === TAB_ID) return;
+  if (raw.from === getTabId()) return;
   if (raw.kind === 'count') {
     if (entry.handlers.size > 0)
       entry.channel.postMessage(createEnvelope('counted', undefined, raw.id));

@@ -27,10 +27,20 @@ export const createId = (): string => {
   return `${Math.random().toString(36).slice(2, 10)}${counter.toString(36)}`;
 };
 
+let tabId: string | undefined;
+
 /**
- * Identificador de esta pestaña (una por carga de la librería); sirve para ignorar lo que uno mismo envió.
+ * Identificador de esta pestaña (uno por carga de la librería); sirve para ignorar lo que uno mismo envió. Se crea perezosamente en el primer uso real: nunca al evaluar el módulo ni al renderizar en el servidor (un valor aleatorio ahí rompe el prerender de Next con `cacheComponents`).
+ *
+ * @returns `string`. Identificador de la pestaña.
+ *
+ * @example
+ * const from = getTabId();
  */
-export const TAB_ID: string = createId();
+export const getTabId = (): string => {
+  tabId ??= createId();
+  return tabId;
+};
 
 /**
  * Arma un sobre con el identificador de esta pestaña.
@@ -50,7 +60,7 @@ export const createEnvelope = (
 ): Envelope => ({
   kind,
   id,
-  from: TAB_ID,
+  from: getTabId(),
   data,
 });
 

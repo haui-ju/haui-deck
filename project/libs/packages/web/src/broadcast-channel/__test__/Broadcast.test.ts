@@ -491,8 +491,8 @@ describe('sharedState', () => {
     a.Broadcast.in('shop').sharedState('cart', { items: 0 }).set({ items: 2 });
     await flush();
     const cartB = b.Broadcast.in('shop').sharedState('cart', { items: 0 });
-    const now = performance.now();
-    vi.spyOn(performance, 'now').mockReturnValue(now + 5);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 5);
     cartB.set({ items: 7 });
     await flush();
     expect(cartB.get()).toEqual({ items: 7 });

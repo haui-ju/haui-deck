@@ -67,9 +67,9 @@ Si una segunda subruta (por ejemplo `web-locks`) necesita algo de aquí (como `i
 
 Cada proyecto tiene una carpeta `src/web/` con una carpeta por subruta de `@haui-ju/web` que use (cada una agrupa sus archivos, como `src/i18n/`). La skill los crea; los dos archivos existen siempre. `src/web/` y `src/providers/` son carpetas de primer nivel nuevas: llevan su alias (`@web/*` y `@providers/*`, en `tsconfig.json`, el bundler y vitest) y se agregan a `architecture.md` con sus capas. Se importan siempre por alias, nunca con `../`.
 
-| Carpeta          | Para qué                                                                                               | Puede importar de        |
-| ---------------- | ------------------------------------------------------------------------------------------------------ | ------------------------ |
-| `src/web/`       | configuración del proyecto para cada subruta de `@haui-ju/web`                                         | paquetes y `lib`         |
+| Carpeta          | Para qué                                                                                            | Puede importar de        |
+| ---------------- | --------------------------------------------------------------------------------------------------- | ------------------------ |
+| `src/web/`       | configuración del proyecto para cada subruta de `@haui-ju/web`                                      | paquetes y `lib`         |
 | `src/providers/` | providers de cliente que envuelven la app (hoy `I18nAppProvider`; mañana otros, como el de queries) | paquetes, `i18n` y `web` |
 
 ```
@@ -253,8 +253,8 @@ Por dentro son los mismos métodos, ya armados: `subscribe` (actualiza el valor 
 
 - **`get`** lee el valor actual. **`set`** acepta un valor o una función del valor anterior, y avisa a las demás pestañas. **`subscribe`** avisa de cada cambio (de esta pestaña o de otra) y devuelve `unsubscribe`. **`initial`** es el valor inicial (lo usa la hidratación, sección 8.3).
 - **`reset()`** vuelve el valor al inicial en esta pestaña y en todas las demás.
-- **Converge siempre.** Cada valor viaja con una **versión**: un **reloj lógico híbrido** `{ hora, contador, pestaña }`: la hora es la del reloj del navegador en milisegundos enteros, el contador desempata escrituras del mismo milisegundo y la pestaña es el último desempate. Una pestaña aplica un valor recibido **solo si su versión es mayor** que la del actual (se compara en ese orden); cada `set` o `reset` local toma una versión por encima de todo lo que la pestaña ha aceptado. Una ráfaga de escrituras en el mismo milisegundo solo sube el contador: no adelanta la hora, así un `reset` de otra pestaña que no tiene el estado no pierde contra ella. Las respuestas de `ask` llevan la versión del valor, y el `reset` de un namespace o global viaja en su mensaje de control con su propia versión (con la misma hora el reinicio gana a la escritura, sin importar el contador; una escritura hecha después de ver un reinicio siempre le gana). Así, tras cualquier ráfaga de escrituras simultáneas y en **cualquier orden de llegada**, todas las pestañas quedan con el mismo valor (el de mayor versión). `get` devuelve la misma referencia mientras el valor no cambie.
-- **Los relojes están acotados.** Lo recibido se ignora y se avisa a `onSubscribeError` si su hora no es un entero entre 0 y la hora de esta pestaña **más 60 s**, o si su contador no es un entero seguro no negativo; lo mismo vale para las respuestas de `ask` y para el mensaje de control de `reset`. Un mensaje forjado con un reloj enorme (`1e308`, `2 ** 53`) ya no congela ni divide el estado. Solo lo **aceptado** adelanta el reloj: un mensaje rechazado (por reloj, forma o `validate`) no lo toca. La tolerancia de 60 s cubre relojes desajustados entre pestañas del mismo equipo; una pestaña con el reloj del sistema más de 60 s adelantado ve rechazadas sus escrituras.
+- **Converge siempre.** Cada valor viaja con una **versión**: un **reloj lógico híbrido** `{ hora, contador, pestaña }`: la hora es `Date.now()` (el reloj del sistema, que comparten todas las pestañas de la máquina) en milisegundos enteros; cada pestaña la mantiene creciente con `max(hora vista, Date.now())`, el contador desempata escrituras del mismo milisegundo y la pestaña es el último desempate. Una pestaña aplica un valor recibido **solo si su versión es mayor** que la del actual (se compara en ese orden); cada `set` o `reset` local toma una versión por encima de todo lo que la pestaña ha aceptado. Una ráfaga de escrituras en el mismo milisegundo solo sube el contador: no adelanta la hora, así un `reset` de otra pestaña que no tiene el estado no pierde contra ella. Las respuestas de `ask` llevan la versión del valor, y el `reset` de un namespace o global viaja en su mensaje de control con su propia versión (con la misma hora el reinicio gana a la escritura, sin importar el contador; una escritura hecha después de ver un reinicio siempre le gana). Así, tras cualquier ráfaga de escrituras simultáneas y en **cualquier orden de llegada**, todas las pestañas quedan con el mismo valor (el de mayor versión). `get` devuelve la misma referencia mientras el valor no cambie.
+- **Los relojes están acotados.** Lo recibido se ignora y se avisa a `onSubscribeError` si su hora no es un entero entre 0 y `max(Date.now(), mayor hora ya aceptada) + 60 s`, si su contador no es un entero seguro no negativo o si su pestaña (`tab`) pasa de **64 caracteres**; lo mismo vale para las respuestas de `ask` y para el mensaje de control de `reset` (la pestaña es quien lo envió). La cota es **relativa a lo ya aceptado**: si el reloj del sistema salta hacia atrás (por ejemplo 10 min), las pestañas abiertas siguen aceptándose entre sí; una pestaña abierta después del salto no acepta lo escrito antes hasta que el reloj lo alcance. Un mensaje forjado con un reloj enorme (`1e308`, `2 ** 53`) no congela ni divide el estado. Solo lo **aceptado** adelanta la cota, y lo hace a lo sumo 60 s por mensaje aceptado; un mensaje rechazado (por reloj, forma o `validate`) no la toca.
 - **Valores de otra forma se descartan.** Lo recibido (mensajes y respuestas de `ask`) se ignora y se avisa a `onSubscribeError` si no trae versión o si su forma difiere de la del valor inicial: `typeof`, `null` y arreglo contra objeto (un `data: null` o un texto donde se espera `{ items }` ya no rompe a quien lee `cart.items`). Con un valor inicial `null` o `undefined` no se revisa la forma.
 - **`validate`** (opcional) reemplaza esa revisión por la tuya y se aplica a cada valor recibido **y a cada `set` local**. Debe devolver exactamente `true` para aceptar: `false`, lanzar, devolver una promesa (`async`) o cualquier otro valor (aunque sea truthy) lo rechaza. Un valor recibido rechazado se ignora y se avisa; un `set` rechazado **lanza** un error que nombra el canal y no cambia el valor ni envía nada:
 
@@ -264,12 +264,14 @@ export const cartState = Broadcast.in("shop").sharedState(
   { items: [] as CartItem[] },
   {
     validate: (value): value is { items: CartItem[] } =>
-      typeof value === "object" && value !== null && Array.isArray((value as { items?: unknown }).items),
+      typeof value === "object" &&
+      value !== null &&
+      Array.isArray((value as { items?: unknown }).items),
   },
 );
 ```
 
-- **`set` también se valida.** Con la revisión por defecto (o con `validate`), `cart.set(valorDeOtraForma)` lanza; con `set(fn)` se valida el resultado de `fn`. `reset` no se valida: vuelve al valor inicial aunque `validate` no lo cumpla.
+- **`set` también se valida.** Con la revisión por defecto (o con `validate`), `cart.set(valorDeOtraForma)` lanza; con `set(fn)` se valida el resultado de `fn`. `reset` no se valida: vuelve al valor inicial aunque `validate` no lo cumpla. Un reinicio viaja como una escritura **versionada como reinicio** y **cada pestaña lo aplica con su propio valor inicial** (no usa ni valida el valor enviado), así un `validate` que rechaza el inicial no hace divergir a las pestañas; igual en los reinicios de namespace y global.
 - **Un script del mismo origen sí puede enviar un valor bien formado** (con versión y de la forma correcta). La revisión de forma y `validate` frenan datos rotos, no datos maliciosos: los datos críticos se validan con `validate` (o al usarlos) antes de actuar. `validate` es del primer `sharedState('cart', …)` del canal; el segundo se ignora igual que su valor inicial.
 - **Uno por canal:** llamar dos veces a `sharedState('cart', …)` devuelve el mismo estado y **ignora el segundo valor inicial**. Regla: cada `sharedState` se crea en **un solo archivo** y se importa desde ahí.
 - **Vuelve a preguntar** cuando la página sale de la caché atrás/adelante (`pageshow`) o se descongela una pestaña dormida (`resume`), porque en ese tiempo se perdió mensajes. Así un estado se recupera al despertar (sección 8.8).
@@ -339,12 +341,12 @@ Cierra todos los canales, quita todas las suscripciones y olvida todos los estad
 
 El usuario nunca ve estos nombres; están aquí para entender qué pasa en el navegador.
 
-| Código                                 | Canal real     |
-| -------------------------------------- | -------------- |
-| `Broadcast.send('session', …)`         | `root:session` |
-| `Broadcast.in('shop').send('cart', …)` | `shop:cart`    |
-| `Broadcast.in('shop').sharedState('cart', …)` | `shop:cart:state` |
-| `Broadcast.sharedState('player', …)`   | `root:player:state` |
+| Código                                        | Canal real          |
+| --------------------------------------------- | ------------------- |
+| `Broadcast.send('session', …)`                | `root:session`      |
+| `Broadcast.in('shop').send('cart', …)`        | `shop:cart`         |
+| `Broadcast.in('shop').sharedState('cart', …)` | `shop:cart:state`   |
+| `Broadcast.sharedState('player', …)`          | `root:player:state` |
 
 - `root` es el namespace interno de los canales globales y está reservado: declarar un namespace `root` no compila.
 - El `sharedState` usa su propio canal con el sufijo `:state`, así que no se mezcla con los mensajes del mismo nombre (`shop:cart`).
@@ -455,7 +457,9 @@ const AddToCart: FC<Props> = ({ sku }) => (
         const found = cart.lines.some((line) => line.sku === sku);
         if (!found) return { lines: [...cart.lines, { sku, qty: 1 }] };
         return {
-          lines: cart.lines.map((line) => (line.sku === sku ? { ...line, qty: line.qty + 1 } : line)),
+          lines: cart.lines.map((line) =>
+            line.sku === sku ? { ...line, qty: line.qty + 1 } : line,
+          ),
         };
       })
     }
@@ -553,9 +557,9 @@ i18n no depende de `@haui-ju/web`: recibe la sincronía como opción (`broadcast
 `src/providers/I18nAppProvider.tsx` (de `init`; broadcast no lo toca):
 
 ```tsx
-import type { FC, ReactNode } from 'react';
-import { I18nProvider } from '@haui-ju/i18n/react';
-import { i18n } from '@i18n/config';
+import type { FC, ReactNode } from "react";
+import { I18nProvider } from "@haui-ju/i18n/react";
+import { i18n } from "@i18n/config";
 
 interface Props {
   children: ReactNode;
@@ -566,7 +570,9 @@ interface Props {
  *
  * @param children - `ReactNode`. La app.
  */
-const I18nAppProvider: FC<Props> = ({ children }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>;
+const I18nAppProvider: FC<Props> = ({ children }) => (
+  <I18nProvider i18n={i18n}>{children}</I18nProvider>
+);
 
 export default I18nAppProvider;
 ```
@@ -574,14 +580,14 @@ export default I18nAppProvider;
 `add-broadcast-channel` solo agrega el import y la opción en `src/i18n/config.ts`:
 
 ```ts
-import { Broadcast } from '@haui-ju/web/broadcast-channel';
+import { Broadcast } from "@haui-ju/web/broadcast-channel";
 
 export const i18n = createI18n({
-  locales: ['es', 'en'] as const,
-  defaultLocale: 'es',
+  locales: ["es", "en"] as const,
+  defaultLocale: "es",
   loaders,
   resolve: resolveLocale,
-  persist: { storage: 'cookie', save: saveLocale },
+  persist: { storage: "cookie", save: saveLocale },
   broadcast: Broadcast,
 });
 ```
@@ -595,8 +601,8 @@ El layout es un componente de servidor, y Next no deja pasar una clase o funció
 `src/providers/I18nAppProvider.tsx` de `init`, sin broadcast. No lleva `'use client'`: solo pasa props serializables a `I18nProvider`, que ya es de cliente.
 
 ```tsx
-import type { ComponentProps, FC } from 'react';
-import { I18nProvider } from '@haui-ju/i18n/next/client';
+import type { ComponentProps, FC } from "react";
+import { I18nProvider } from "@haui-ju/i18n/next/client";
 
 type Props = ComponentProps<typeof I18nProvider>;
 
@@ -605,7 +611,7 @@ type Props = ComponentProps<typeof I18nProvider>;
  *
  * @param props - `Props`. Lo que devuelve `loadI18n`, tal cual.
  */
-const I18nAppProvider: FC<Props> = props => <I18nProvider {...props} />;
+const I18nAppProvider: FC<Props> = (props) => <I18nProvider {...props} />;
 
 export default I18nAppProvider;
 ```
@@ -613,20 +619,22 @@ export default I18nAppProvider;
 Después de `add-broadcast-channel`, que agrega `'use client'`, el import de `Broadcast`, el `Omit` y la prop:
 
 ```tsx
-'use client';
+"use client";
 
-import type { ComponentProps, FC } from 'react';
-import { Broadcast } from '@haui-ju/web/broadcast-channel';
-import { I18nProvider } from '@haui-ju/i18n/next/client';
+import type { ComponentProps, FC } from "react";
+import { Broadcast } from "@haui-ju/web/broadcast-channel";
+import { I18nProvider } from "@haui-ju/i18n/next/client";
 
-type Props = Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>;
+type Props = Omit<ComponentProps<typeof I18nProvider>, "broadcast">;
 
 /**
  * Provider de i18n de la app, con la sincronía entre pestañas de @haui-ju/web.
  *
  * @param props - `Props`. Lo que devuelve `loadI18n`, tal cual.
  */
-const I18nAppProvider: FC<Props> = props => <I18nProvider {...props} broadcast={Broadcast} />;
+const I18nAppProvider: FC<Props> = (props) => (
+  <I18nProvider {...props} broadcast={Broadcast} />
+);
 
 export default I18nAppProvider;
 ```
@@ -719,6 +727,8 @@ Cualquier script del mismo origen puede abrir `root:cart` y enviar lo que quiera
 
 - La librería descarta los mensajes que no traen su sobre interno y avisa a `onSubscribeError`.
 - Los datos críticos (como `session`) se validan en el `subscribe` antes de actuar.
+- Los relojes acotados (hasta 60 s por delante de lo ya aceptado, `tab` de hasta 64 caracteres) limitan el daño de un `sharedState` forjado, pero no lo impiden: **resets forjados sostenidos** desde un script del mismo origen pueden pisar escrituras legítimas (riesgo aceptado; valida los datos críticos), y una versión forjada hasta 60 s por delante puede ganar a las pestañas que no la vieron hasta la siguiente escritura del usuario.
+- El identificador de pestaña se crea en el primer uso real en el navegador, nunca al evaluar el módulo ni al renderizar en el servidor (un valor aleatorio ahí rompería `next build` con `cacheComponents`).
 
 ### 8.11 Monorepo con varias apps en el mismo dominio
 
@@ -776,7 +786,7 @@ Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `
 | `unsubscribeAllTabs`      | Lo mismo en todas las pestañas                                                                              |
 | `reset`                   | Vuelve un estado compartido al inicial (`Broadcast.in(ns)` o `Broadcast` para todos), en todas las pestañas |
 | `dispose`                 | Limpia todo en esta pestaña sin avisar (pruebas y recarga en caliente)                                      |
-| `config`                  | `timeouts` y `onSubscribeError`                                                                                |
+| `config`                  | `timeouts` y `onSubscribeError`                                                                             |
 | `useSharedState`          | Lee un `sharedState` en React (`/react`)                                                                    |
 
 ## 11. Decisiones
@@ -792,7 +802,7 @@ Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `
 | Carpetas de la librería                        | Jerarquía por ámbito (sección 2), no una carpeta por pieza; `broadcast-channel/index.ts` es la clase y `react/index.ts` el hook                                                                                                                         | Decidido  |
 | Alias y capas de las carpetas nuevas           | `@web/*` (paquetes y `lib`) y `@providers/*` (paquetes, `i18n` y `web`); se agregan a `architecture.md`                                                                                                                                                 | Decidido  |
 | Dónde vive un `sharedState` del proyecto       | En `broadcast-state/` (no `store/`), con la vista como nivel mínimo: `views/<feature>/broadcast-state/`, `src/broadcast-state/` (`@broadcast-state/*`) o `packages/common/src/broadcast-state/`; sin namespace por vista; se agrega a `architecture.md` | Decidido  |
-| `config`                                       | `timeouts` (`ask` 300 ms, `countTabs` 100 ms, `waitFor` 30 000 ms) y `onSubscribeError`; sin `dev` ni `namespace`                                                                                                                                          | Decidido  |
+| `config`                                       | `timeouts` (`ask` 300 ms, `countTabs` 100 ms, `waitFor` 30 000 ms) y `onSubscribeError`; sin `dev` ni `namespace`                                                                                                                                       | Decidido  |
 | Prioridad de timeouts                          | La llamada → `config` → valor por defecto de la librería; todo en milisegundos                                                                                                                                                                          | Decidido  |
 | Reintentos                                     | No hay: sin red no hay errores pasajeros                                                                                                                                                                                                                | Decidido  |
 | Carga de `config.ts`                           | `src/main.tsx` (Vite) o `src/instrumentation-client.ts` (Next)                                                                                                                                                                                          | Decidido  |
@@ -804,14 +814,14 @@ Si entre dos despliegues cambia la forma de los datos de un canal (por ejemplo `
 | `useSharedState`                               | Solo lee; `useSyncExternalStore` con `initial` al hidratar                                                                                                                                                                                              | Decidido  |
 | Servidor                                       | Sin `window` no hace nada; valores de la tabla 8.1                                                                                                                                                                                                      | Decidido  |
 | `answer` repetido                              | El último reemplaza al anterior                                                                                                                                                                                                                         | Decidido  |
-| Mensajes ajenos                                | Se descartan y se avisa a `onSubscribeError`                                                                                                                                                                                                               | Decidido  |
+| Mensajes ajenos                                | Se descartan y se avisa a `onSubscribeError`                                                                                                                                                                                                            | Decidido  |
 | Navegadores                                    | Solo modernos; sin alternativa para los viejos                                                                                                                                                                                                          | Decidido  |
-| i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nAppProvider.tsx`                                                                                                                               | Decidido  |
+| i18n                                           | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nAppProvider.tsx`                                                                                                                                  | Decidido  |
 | `timeout` de `waitFor`                         | Global en `config` (30 000 ms) y opcional en la llamada; deja de escuchar al cumplirse, vencer o cancelarse                                                                                                                                             | Decidido  |
-| Canal del `sharedState`                        | Propio: `<namespace>:<canal>:state` (global `root:<canal>:state`); no se mezcla con `send`, `answer`, `ask` ni `subscribe` de `<canal>`; el tipo es el declarado para el canal                                                                         | Decidido  |
+| Canal del `sharedState`                        | Propio: `<namespace>:<canal>:state` (global `root:<canal>:state`); no se mezcla con `send`, `answer`, `ask` ni `subscribe` de `<canal>`; el tipo es el declarado para el canal                                                                          | Decidido  |
 | `reset` de un namespace o global               | Un solo mensaje de control; cada pestaña reinicia los estados que tiene, aunque otra no los tenga                                                                                                                                                       | Decidido  |
-| Despliegues                                    | Sin detección de versiones, handshake ni recarga forzada; errores de `subscribe` a `onSubscribeError`; al cambiar la forma de los datos se renombra el canal                                                                                           | Decidido  |
+| Despliegues                                    | Sin detección de versiones, handshake ni recarga forzada; errores de `subscribe` a `onSubscribeError`; al cambiar la forma de los datos se renombra el canal                                                                                            | Decidido  |
 | Escribir en cada tecla                         | La librería no agrupa mensajes; se usa un debounce (librería futura del estándar)                                                                                                                                                                       | Decidido  |
-| Pestañas dormidas o congeladas                 | Los estados se recuperan al despertar (`pageshow`, `resume`); un `send` perdido se pierde; un `unsubscribeAllTabs` perdido la deja suscrita como pestaña nueva; sin historial de mensajes                                                              | Decidido  |
+| Pestañas dormidas o congeladas                 | Los estados se recuperan al despertar (`pageshow`, `resume`); un `send` perdido se pierde; un `unsubscribeAllTabs` perdido la deja suscrita como pestaña nueva; sin historial de mensajes                                                               | Decidido  |
 | TypeScript                                     | 5.5 o posterior (peer opcional) para que `waitFor` estreche el tipo con `data => data.type === 'login'`                                                                                                                                                 | Decidido  |
 | Próximas subrutas (`web-locks`, `web-storage`) | Fuera de este change                                                                                                                                                                                                                                    | Pendiente |

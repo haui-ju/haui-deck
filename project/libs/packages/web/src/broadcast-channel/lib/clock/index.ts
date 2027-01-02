@@ -16,9 +16,28 @@ export interface Stamp {
 }
 
 /**
- * Cuánto puede adelantarse, como máximo, la hora de un mensaje recibido respecto a la de esta pestaña (milisegundos). Acota lo que un mensaje forjado puede adelantar el reloj.
+ * Cuánto puede adelantarse, como máximo, la hora de un mensaje recibido respecto a la mayor entre la hora del sistema y la mayor hora ya aceptada por esta pestaña (milisegundos). Acota lo que un mensaje forjado puede adelantar el reloj: a lo sumo esto por cada mensaje aceptado.
  */
 export const MAX_AHEAD_MS = 60_000;
+
+/**
+ * Largo máximo de la pestaña (`tab`) de una versión recibida; una más larga se rechaza.
+ */
+export const MAX_TAB_LENGTH = 64;
+
+let highestAcceptedWall = 0;
+
+/**
+ * Anota la hora de una versión aceptada (o escrita aquí): la cota de `describeStampProblem` es relativa a la mayor anotada, así las pestañas se siguen aceptando si el reloj del sistema salta hacia atrás.
+ *
+ * @param wall - `number`. Hora de la versión aceptada.
+ *
+ * @example
+ * noteAcceptedWall(1767312000000);
+ */
+export const noteAcceptedWall = (wall: number): void => {
+  if (wall > highestAcceptedWall) highestAcceptedWall = wall;
+};
 
 /**
  * Versión de un valor que nunca se escribió: menor que cualquier escritura.
@@ -26,14 +45,14 @@ export const MAX_AHEAD_MS = 60_000;
 export const INITIAL_VERSION: Version = { wall: 0, counter: 0, tab: '' };
 
 /**
- * Hora física de esta pestaña en milisegundos enteros.
+ * Hora física en milisegundos enteros. Es `Date.now()`: el reloj del sistema lo comparten todas las pestañas de la máquina y sigue los saltos y las suspensiones (`performance.now()` no).
  *
  * @returns `number`. Milisegundos desde 1970, sin fracción.
  *
  * @example
  * physicalNow(); // 1767312000000
  */
-export const physicalNow = (): number => Math.floor(performance.timeOrigin + performance.now());
+export const physicalNow = (): number => Math.floor(Date.now());
 
 /**
  * Dice si una versión es de un reinicio de namespace o global: su pestaña lleva el prefijo `~`.
@@ -65,7 +84,7 @@ export const isNewer = (a: Version, b: Version): boolean => {
 };
 
 /**
- * Revisa que un reloj recibido sea creíble: hora entera entre 0 y la de esta pestaña más `MAX_AHEAD_MS`, y contador entero seguro no negativo.
+ * Revisa que un reloj recibido sea creíble: hora entera entre 0 y la mayor entre la del sistema y la mayor aceptada, más `MAX_AHEAD_MS`; y contador entero seguro no negativo.
  *
  * @param wall - `unknown`. Hora recibida.
  * @param counter - `unknown`. Contador recibido.
@@ -78,12 +97,27 @@ export const describeStampProblem = (wall: unknown, counter: unknown): string | 
   if (typeof wall !== 'number' || !Number.isInteger(wall) || wall < 0) {
     return 'la hora debe ser un entero no negativo';
   }
-  if (wall > physicalNow() + MAX_AHEAD_MS) {
+  if (wall > Math.max(physicalNow(), highestAcceptedWall) + MAX_AHEAD_MS) {
     return `la hora está más de ${MAX_AHEAD_MS / 1000} s en el futuro`;
   }
   if (typeof counter !== 'number' || !Number.isSafeInteger(counter) || counter < 0) {
     return 'el contador debe ser un entero seguro no negativo';
   }
+  return undefined;
+};
+
+/**
+ * Revisa que la pestaña de una versión recibida sea una cadena de a lo sumo `MAX_TAB_LENGTH` caracteres.
+ *
+ * @param tab - `unknown`. Pestaña recibida.
+ * @returns `string | undefined`. Por qué se rechaza, o `undefined` si es válida.
+ *
+ * @example
+ * describeTabProblem('a'.repeat(65)); // 'la pestaña pasa de 64 caracteres'
+ */
+export const describeTabProblem = (tab: unknown): string | undefined => {
+  if (typeof tab !== 'string') return 'no trae la pestaña';
+  if (tab.length > MAX_TAB_LENGTH) return `la pestaña pasa de ${MAX_TAB_LENGTH} caracteres`;
   return undefined;
 };
 
@@ -117,10 +151,12 @@ export const nextVersion = (seen: Version, tab: string, reset: boolean): Version
   let owner = tab;
   if (reset) owner = `~${tab}`;
   const now = physicalNow();
-  if (now > seen.wall) return { wall: now, counter: 0, tab: owner };
-  if (!reset && isReset(seen)) return { wall: seen.wall + 1, counter: 0, tab: owner };
-  if (!Number.isSafeInteger(seen.counter + 1)) {
-    return { wall: seen.wall + 1, counter: 0, tab: owner };
+  let next: Version = { wall: seen.wall, counter: seen.counter + 1, tab: owner };
+  if (now > seen.wall) next = { wall: now, counter: 0, tab: owner };
+  else if (!reset && isReset(seen)) next = { wall: seen.wall + 1, counter: 0, tab: owner };
+  else if (!Number.isSafeInteger(seen.counter + 1)) {
+    next = { wall: seen.wall + 1, counter: 0, tab: owner };
   }
-  return { wall: seen.wall, counter: seen.counter + 1, tab: owner };
+  noteAcceptedWall(next.wall);
+  return next;
 };

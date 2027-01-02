@@ -197,7 +197,7 @@ describe('reloj híbrido (hallazgo 3)', () => {
     const ns = uniqueNamespace();
     const A = cartOf(a, ns);
     await flush();
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     const walls: number[] = [];
     const spy = new FakeBroadcastChannel(`${ns}:cart:state`);
     spy.onmessage = event => {
@@ -215,7 +215,7 @@ describe('reloj híbrido (hallazgo 3)', () => {
     const ns = uniqueNamespace();
     const [A, B] = [cartOf(a, ns), cartOf(b, ns)];
     await flush();
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     for (let index = 1; index <= 50; index += 1) A.set(index);
     await flush();
     expect(B.get()).toBe(50);
@@ -230,7 +230,7 @@ describe('reloj híbrido (hallazgo 3)', () => {
     const ns = uniqueNamespace();
     const [A, B] = [cartOf(a, ns), cartOf(b, ns)];
     await flush();
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     A.set(9);
     a.Broadcast.in(ns as never).reset();
     await flush();
@@ -243,7 +243,7 @@ describe('reloj híbrido (hallazgo 3)', () => {
     const ns = uniqueNamespace();
     const [A, B] = [cartOf(a, ns), cartOf(b, ns)];
     await flush();
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     a.Broadcast.in(ns as never).reset();
     await flush();
     B.set(4);
@@ -257,11 +257,11 @@ describe('reloj híbrido (hallazgo 3)', () => {
     const ns = uniqueNamespace();
     const [A, B] = [cartOf(a, ns), cartOf(b, ns)];
     await flush();
-    const base = performance.now();
-    vi.spyOn(performance, 'now').mockReturnValue(base + 30_000);
+    const base = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(base + 30_000);
     A.set(5);
     await flush();
-    vi.spyOn(performance, 'now').mockReturnValue(base);
+    vi.spyOn(Date, 'now').mockReturnValue(base);
     B.set(6);
     await flush();
     expect(A.get()).toBe(6);
