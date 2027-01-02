@@ -135,7 +135,7 @@ test("init crea las plantillas sin pisar lo existente", () => {
   assert.match(resolveAction, /^export async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
   assert.ok(!resolveAction.includes("use server"));
   const saveAction = read(root, "src/i18n/actions/saveLocale.ts");
-  assert.match(saveAction, /^export async function saveLocale\(_locale: string\): Promise<void> \{\n {2}\/\/ TODO: /);
+  assert.match(saveAction, /^import \{ LOCALE_MAP \} from '@i18n\/locale\.map';\n\nexport async function saveLocale\(locale: string\): Promise<void> \{\n {2}if \(!Object\.hasOwn\(LOCALE_MAP, locale\)\).*\n {2}\/\/ TODO: /);
   assert.ok(!saveAction.includes("use server"));
   assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español', lang: 'es', dir: directionOf\('es'\) \},\n {2}en: \{ label: 'English', lang: 'en', dir: directionOf\('en'\) \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
@@ -165,8 +165,9 @@ test("init --next (o --routing cookie) agrega el server action y lo usa como sav
   assert.equal(json(run(root, "check")).errors, undefined);
   assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /^'use server';/);
   const action = read(root, "src/i18n/actions/saveLocale.ts");
-  assert.match(action, /Object\.hasOwn\(loaders, locale\)/);
-  assert.match(action, /from '\.\.\/generated'/);
+  assert.match(action, /Object\.hasOwn\(LOCALE_MAP, locale\)/);
+  assert.match(action, /from '@i18n\/locale\.map'/);
+  assert.ok(!action.includes("../"));
   assert.ok(!action.includes("config"));
   const legacy = project(null);
   pkg(legacy, NEXT);
@@ -675,7 +676,7 @@ test("init --routing url genera config con routing, proxy, saveLocale validada y
   assert.ok(!config.includes("resolve"));
   assert.ok(!fs.existsSync(path.join(root, "src/i18n/actions/resolveLocale.ts")));
   assert.equal(read(root, "src/proxy.ts"), NEXT_URL_PROXY);
-  assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /Object\.hasOwn\(loaders, locale\)/);
+  assert.match(read(root, "src/i18n/actions/saveLocale.ts"), /Object\.hasOwn\(LOCALE_MAP, locale\)/);
   const steps = result.next.join("\n");
   assert.match(steps, /src\/app\/ a src\/app\/\[lang\]\//);
   assert.match(steps, /localeParams\(i18nConfig\)/);
@@ -1073,10 +1074,10 @@ test("init crea I18nAppProvider de React: envuelve I18nProvider con la instancia
   const text = read(root, PROVIDER);
   assert.equal(text, asset("I18nAppProvider.react.tsx.tmpl"));
   assert.match(text, /import \{ I18nProvider \} from '@haui-ju\/i18n\/react';\nimport \{ i18n \} from '@i18n\/config';/);
-  assert.match(text, /const I18nAppProvider: FC<Props> = \(\{ children \}\) => <I18nProvider i18n=\{i18n\}>\{children\}<\/I18nProvider>;/);
+  assert.match(text, /const I18nAppProvider: FC<Props> = \(\{ children \}\) => \(\n {2}<I18nProvider i18n=\{i18n\}>\{children\}<\/I18nProvider>\n\);/);
   assert.ok(!text.includes("broadcast") && !text.includes("use client"));
   const steps = out.next.join("\n");
-  assert.match(steps, /alias @providers\/\* → src\/providers\/\*/);
+  assert.match(steps, /"@providers\/\*": \["\.\/src\/providers\/\*"\]/);
   assert.match(steps, /src\/main\.tsx.*<I18nAppProvider>.*@providers\/I18nAppProvider/);
   write(root, PROVIDER, "// mío\n");
   assert.equal(json(runInit(root, "--locales", "es,en")).files[PROVIDER], "exists");
@@ -1781,4 +1782,114 @@ test("F4.84-10 las claves sin comillas pueden ser identificadores Unicode; gette
     write(root, `${SCOPE}/es.locale.ts`, `export default {\n  ${body},\n};\n`);
     okWith(run(root, "status"), message);
   }
+});
+
+const VITE_APP_TSCONFIG = '{\n  "compilerOptions": {},\n  "include": ["src"]\n}\n';
+const VITE_SOLUTION = '{\n  "files": [],\n  "references": [\n    { "path": "./tsconfig.app.json" },\n    { "path": "./tsconfig.node.json" }\n  ]\n}\n';
+
+test("F4.87-1 --write-next-config también apaga partialPrefetching (exige cacheComponents) y los textos de las salidas lo mencionan", () => {
+  const root = project(null);
+  pkg(root, NEXT);
+  nextConfig(root, "cacheComponents: true,\n  partialPrefetching: true");
+  const blocked = json(runInit(root, "--routing", "cookie"));
+  assert.match(blocked.next.join("\n"), /partialPrefetching/);
+  assert.match(read(root, "next.config.ts"), /partialPrefetching: true/);
+  const result = runInit(root, "--routing", "cookie", "--write-next-config");
+  assert.equal(result.status, 0, result.stderr);
+  const text = read(root, "next.config.ts");
+  assert.match(text, /cacheComponents: false/);
+  assert.match(text, /partialPrefetching: false/);
+  assert.ok(!/:\s*true/.test(text));
+});
+
+test("F4.87-2 React: con tsconfig.json de tipo solución el alias va en tsconfig.app.json, con el snippet exacto de paths y resolve.alias", () => {
+  const root = project(null);
+  pkg(root, VITE);
+  write(root, "tsconfig.json", VITE_SOLUTION);
+  write(root, "tsconfig.app.json", VITE_APP_TSCONFIG);
+  write(root, "tsconfig.node.json", '{\n  "include": ["vite.config.ts"]\n}\n');
+  const steps = json(runInit(root, "--locales", "es,en")).next.join("\n");
+  assert.match(steps, /en tsconfig\.app\.json \(el tsconfig\.json de esta app es de tipo solución.*TS2307\) y en vite\.config\.ts/);
+  assert.match(steps, /En tsconfig\.app\.json, dentro de compilerOptions:\n {4}"paths": \{\n {6}"@i18n\/\*": \["\.\/src\/i18n\/\*"\],\n {6}"@i18n-app\/\*": \["\.\/src\/i18n-app\/\*"\],\n {6}"@providers\/\*": \["\.\/src\/providers\/\*"\]\n {4}\}/);
+  assert.match(steps, /resolve: \{\n {6}alias: \{\n {8}'@i18n': fileURLToPath\(new URL\('\.\/src\/i18n', import\.meta\.url\)\),\n {8}'@i18n-app': .*\n {8}'@providers': .*,\n {6}\},\n {4}\}/);
+  assert.match(steps, /import \{ fileURLToPath \} from 'node:url'/);
+});
+
+test("F4.87-2 React: sin tsconfig de tipo solución el alias va en tsconfig.json; un tsconfig.json con comentarios también se detecta", () => {
+  const plain = project(null);
+  pkg(plain, VITE);
+  write(plain, "tsconfig.json", '{\n  "compilerOptions": {},\n  "include": ["src"]\n}\n');
+  const steps = json(runInit(plain, "--locales", "es,en")).next.join("\n");
+  assert.match(steps, /en tsconfig\.json y en vite\.config\.ts/);
+  assert.match(steps, /En tsconfig\.json, dentro de compilerOptions:/);
+  assert.ok(!steps.includes("tipo solución"));
+  const commented = project(null);
+  pkg(commented, VITE);
+  write(commented, "tsconfig.json", '// plantilla\n{\n  "files": [], /* solución */\n  "references": [{ "path": "./tsconfig.web.json" }]\n}\n');
+  write(commented, "tsconfig.web.json", VITE_APP_TSCONFIG);
+  assert.match(json(runInit(commented, "--locales", "es,en")).next.join("\n"), /En tsconfig\.web\.json, dentro de compilerOptions:/);
+});
+
+test("F4.87-3 en Turborepo todo comando de las guías lleva --app y la raíz sin --app da un comando exacto por app", () => {
+  const root = turbo();
+  const bcRoot = spawnSync("node", [SCRIPT, BC_CMD, "--app", "docs"], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: emptyHome() }, encoding: "utf8" });
+  assert.equal(bcRoot.status, 1);
+  const message = bcOut(bcRoot).errors[0];
+  assert.match(message, /\/deck-front-i18n init --app docs y vuelve a ejecutar \/deck-front-i18n add-broadcast-channel --app docs/);
+  const init = json(run(root, "init", "--app", "docs"));
+  assert.ok(init.next.some((step) => step.startsWith("Ejecuta /deck-front-i18n --app docs (sync)")));
+  assert.ok(!init.next.some((step) => /\/deck-front-i18n (?!.*--app)/.test(step)));
+  const bare = run(root, "add-broadcast-channel");
+  assert.equal(bare.status, 1);
+  const text = json(bare).errors[0];
+  assert.match(text, /No se sabe en qué app trabajar \(apps: web, docs\)/);
+  assert.match(text, /\n {2}\/deck-front-i18n add-broadcast-channel --app web\n {2}\/deck-front-i18n add-broadcast-channel --app docs$/);
+  const bareInit = json(run(root, "init", "--routing", "url")).errors[0];
+  assert.match(bareInit, /\n {2}\/deck-front-i18n init --routing url --app web\n {2}\/deck-front-i18n init --routing url --app docs$/);
+  assert.match(json(run(root, "check")).errors[0], /\n {2}\/deck-front-i18n check --app web\n/);
+  const sync = json(run(root, "generate")).errors[0];
+  assert.match(sync, /\/deck-front-i18n generate --app docs/);
+  const noConfig = json(run(root, "check", "--app", "web")).errors[0];
+  assert.match(noConfig, /\(ejecuta \/deck-front-i18n init --app web\)/);
+});
+
+test("F4.87-3 los conflictos de init en Turborepo llevan --app", () => {
+  const root = turbo();
+  assert.equal(run(root, "init", "--app", "docs", "--locales", "es,en").status, 0);
+  const again = run(root, "init", "--app", "docs", "--locales", "es,fr");
+  assert.equal(again.status, 1);
+  assert.match(json(again).conflicts.join("\n"), /ejecuta \/deck-front-i18n --app docs/);
+});
+
+test("F4.87-4 plantillas que cumplen los tests de arquitectura: saveLocale con alias, un solo export de locale.map, provider con printWidth 100", () => {
+  for (const mode of ["vite", "cookie", "url"]) {
+    const root = project(null);
+    pkg(root, mode === "vite" ? VITE : NEXT);
+    write(root, "src/app/layout.tsx", "export default () => null;\n");
+    const args = mode === "vite" ? ["--locales", "es,en"] : ["--routing", mode];
+    assert.equal(runInit(root, ...args).status, 0, mode);
+    const save = read(root, "src/i18n/actions/saveLocale.ts");
+    assert.match(save, /import \{ LOCALE_MAP \} from '@i18n\/locale\.map';/, mode);
+    assert.ok(!save.includes("'../") && !save.includes("'./"), mode);
+    const map = read(root, "src/i18n/locale.map.ts");
+    assert.deepEqual([...map.matchAll(/^export /gm)].length, 1, mode);
+    assert.match(map, /^export const LOCALE_MAP: Record<Locale, \{ label: string; lang: string; dir: Direction \}> = \{$/m);
+    assert.ok(!/mapLocale/.test(map) && !map.includes("interface"), mode);
+  }
+  for (const name of ["I18nAppProvider.react.tsx.tmpl", "I18nAppProvider.next.tsx.tmpl", "I18nAppProvider.next.broadcast.tsx.tmpl"]) {
+    const long = asset(name).split("\n").filter((line) => line.length > 100);
+    assert.deepEqual(long, [], name);
+  }
+});
+
+test("F4.87-4 las plantillas pasan prettier --check con el .prettierrc del deck (si está instalado)", () => {
+  const prettier = path.join(repo, "project/libs/node_modules/.bin/prettier");
+  if (!fs.existsSync(prettier)) return console.log("  (prettier no instalado: se omite)");
+  const root = project(null);
+  pkg(root, VITE);
+  assert.equal(runInit(root, "--locales", "es,en").status, 0);
+  const rc = path.join(repo, "suit/front/deck-front-tooling/assets/files/.prettierrc");
+  const files = ["src/providers/I18nAppProvider.tsx", "src/i18n/config.ts", "src/i18n/locale.map.ts", "src/i18n/actions/saveLocale.ts", "src/i18n/actions/resolveLocale.ts"];
+  const checked = spawnSync(prettier, ["--config", rc, "--check", ...files], { cwd: root, encoding: "utf8" });
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
 });

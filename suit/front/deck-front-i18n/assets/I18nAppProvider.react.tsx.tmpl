@@ -11,6 +11,8 @@ interface Props {
  *
  * @param children - `ReactNode`. La app.
  */
-const I18nAppProvider: FC<Props> = ({ children }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>;
+const I18nAppProvider: FC<Props> = ({ children }) => (
+  <I18nProvider i18n={i18n}>{children}</I18nProvider>
+);
 
 export default I18nAppProvider;

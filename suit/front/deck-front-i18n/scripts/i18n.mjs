@@ -1306,8 +1306,11 @@ const RESOLVE_VITE = `export async function resolveLocale(): Promise<string | un
 }
 `;
 
-const SAVE_VITE = `export async function saveLocale(_locale: string): Promise<void> {
-  // TODO: guardar el idioma \`_locale\` del usuario en tu backend (quita el guion bajo al usarlo)
+const SAVE_VITE = `import { LOCALE_MAP } from '@i18n/locale.map';
+
+export async function saveLocale(locale: string): Promise<void> {
+  if (!Object.hasOwn(LOCALE_MAP, locale)) throw new Error(\`Idioma no válido: \${locale}\`);
+  // TODO: guardar el idioma del usuario en tu backend
 }
 `;
 
@@ -1321,10 +1324,10 @@ export async function resolveLocale(): Promise<string | undefined> {
 
 const SAVE_NEXT = `'use server';
 
-import { loaders } from '../generated';
+import { LOCALE_MAP } from '@i18n/locale.map';
 
 export async function saveLocale(locale: string): Promise<void> {
-  if (!Object.hasOwn(loaders, locale)) throw new Error(\`Idioma no válido: \${locale}\`);
+  if (!Object.hasOwn(LOCALE_MAP, locale)) throw new Error(\`Idioma no válido: \${locale}\`);
   // TODO: autenticar al usuario y guardar el idioma en tu backend
 }
 `;
@@ -1346,19 +1349,9 @@ const mapLine = (code) => `  ${propName(code)}: { label: ${quote(label(code))}, 
 const mapTemplate = (config) => `import { directionOf } from '@haui-ju/i18n';
 import type { Direction, Locale } from '@haui-ju/i18n';
 
-interface LocaleInfo {
-  label: string;
-  lang: string;
-  dir: Direction;
-}
-
-const LOCALE_MAP: Record<Locale, LocaleInfo> = {
+export const LOCALE_MAP: Record<Locale, { label: string; lang: string; dir: Direction }> = {
 ${config.locales.map(mapLine).join("\n")}
 };
-
-export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });
-
-export const mapLocales = (locales: readonly Locale[]) => locales.map(mapLocale);
 `;
 
 const MAP_FILE = "i18n/locale.map.ts";
@@ -1412,7 +1405,7 @@ function modeOf(source) {
  * @param {{ routing?: boolean, locales?: boolean, main?: boolean }} explicit
  * @returns {string[]} vacío si no hay `config.ts` o no difiere.
  */
-export function initConflicts(root, config, mode, explicit = {}) {
+export function initConflicts(root, config, mode, explicit = {}, app = undefined) {
   const file = path.join(root, inSrc(config.src, CONFIG_TS));
   if (!fs.existsSync(file)) return [];
   const text = fs.readFileSync(file, "utf8");
@@ -1422,16 +1415,17 @@ export function initConflicts(root, config, mode, explicit = {}) {
     conflicts.push(`routing: config.ts está en modo ${modeOf(text)} y pediste ${mode}; cambiar de modo es un cambio a mano (o borra config.ts y repite init)`);
   }
   if (explicit.locales && current.locales && current.locales.join(",") !== config.locales.join(",")) {
-    conflicts.push(`locales: config.ts tiene [${current.locales.join(", ")}] y pediste [${config.locales.join(", ")}]; edita config.ts y ejecuta /deck-front-i18n`);
+    conflicts.push(`locales: config.ts tiene [${current.locales.join(", ")}] y pediste [${config.locales.join(", ")}]; edita config.ts y ejecuta /deck-front-i18n${appFlag(app)}`);
   }
   if (explicit.main && current.defaultLocale && current.defaultLocale !== config.main) {
-    conflicts.push(`default: config.ts tiene "${current.defaultLocale}" y pediste "${config.main}"; edita config.ts y ejecuta /deck-front-i18n`);
+    conflicts.push(`default: config.ts tiene "${current.defaultLocale}" y pediste "${config.main}"; edita config.ts y ejecuta /deck-front-i18n${appFlag(app)}`);
   }
   return conflicts;
 }
 
 const NEXT_CONFIGS = ["next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js", "next.config.cjs"];
 const CACHE_COMPONENTS_ON = /\bcacheComponents\s*:\s*true\b/;
+const PARTIAL_PREFETCHING_ON = /\bpartialPrefetching\s*:\s*true\b/;
 
 /** `next.config.*` de la app que activa `cacheComponents: true`; `null` si no hay o no lo activa. */
 export function cacheComponentsFile(root) {
@@ -1447,7 +1441,7 @@ function cacheComponentsNotes(file) {
   return {
     conflict: `cacheComponents: ${file} tiene cacheComponents: true y el modo cookie no compila con él: lee la cookie en cada petición y con Cache Components eso exige Suspense alrededor de todo el layout`,
     exits: [
-      `Salida 1: desactivar cacheComponents. En ${file} deja \`cacheComponents: false\` (o repite init con --write-next-config, solo con la aprobación del usuario: init nunca edita ${file} sin esa opción)`,
+      `Salida 1: desactivar cacheComponents. En ${file} deja \`cacheComponents: false\` y quita también \`partialPrefetching\` (o ponlo en false): exige cacheComponents y \`next build\` falla con \`partialPrefetching requires cacheComponents to be enabled\`. O repite init con --write-next-config, que cambia las dos opciones, solo con la aprobación del usuario: init nunca edita ${file} sin esa opción`,
       "Salida 2: usar --routing url (compatible con cacheComponents: el idioma sale de la URL y no se lee ninguna cookie)",
     ],
   };
@@ -1455,7 +1449,7 @@ function cacheComponentsNotes(file) {
 
 /**
  * `mode`: `vite` (React), `cookie` o `url` (Next). Con `conflicts` (ver `initConflicts`) no escribe nada.
- * `options.writeNextConfig` (solo tras la aprobación del usuario) cambia `cacheComponents: true` a `false` en next.config para el modo cookie.
+ * `options.writeNextConfig` (solo tras la aprobación del usuario) cambia `cacheComponents: true` y `partialPrefetching: true` (que exige cacheComponents) a `false` en next.config para el modo cookie.
  * @returns {{ files: Record<string, string>, conflicts: string[], next: string[] }}
  */
 export function init(root, config, mode, explicit = {}, options = {}) {
@@ -1467,7 +1461,7 @@ export function init(root, config, mode, explicit = {}, options = {}) {
   for (const [name, text] of Object.entries(ACTION_TEMPLATES[mode])) files[inSrc(config.src, `i18n/actions/${name}.ts`)] = text;
   files[providerRel(config.src)] = asset(PROVIDER_TEMPLATES[mode]);
   if (mode === "url") files[proxyRel()] = proxyTemplate(config);
-  const conflicts = initConflicts(root, config, mode, explicit);
+  const conflicts = initConflicts(root, config, mode, explicit, options.app);
   let cacheFile = null;
   if (mode === "cookie") cacheFile = cacheComponentsFile(root);
   const cacheBlocks = cacheFile !== null && !options.writeNextConfig;
@@ -1493,24 +1487,66 @@ export function init(root, config, mode, explicit = {}, options = {}) {
   }
   if (cacheFile !== null) {
     const file = path.join(root, cacheFile);
-    safeWrite(root, config, file, fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false"));
+    const edited = fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false").replace(PARTIAL_PREFETCHING_ON, "partialPrefetching: false");
+    safeWrite(root, config, file, edited);
     result[cacheFile] = "updated";
   }
   const steps = [];
   if (!(I18N_PACKAGE in appDependencies(root))) {
     steps.push(`Instala el paquete ${I18N_PACKAGE} con /deck-core-add i18n${appFlag(options.app)} (pide aprobación del usuario; necesita el .npmrc de GitHub Packages)`);
   }
-  steps.push(
-    `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
-  );
-  steps.push(PROVIDERS_ALIAS_NOTE(config.src));
+  if (mode === "vite") {
+    steps.push(viteAliasNote(root, config.src));
+  } else {
+    steps.push(
+      `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
+    );
+    steps.push(PROVIDERS_ALIAS_NOTE(config.src));
+  }
   steps.push(`Declara también el alias de cada carpeta con diccionarios, p. ej. @views/* → ${inSrc(config.src, "views/*")} (los imports de generated.ts lo usan)`);
   steps.push(...actionSteps(mode));
   if (mode === "vite") steps.push(...viteSteps(config));
   if (mode === "cookie") steps.push(...cookieSteps(root, config));
-  if (mode === "url") steps.push(...urlSteps(root, config));
-  steps.push("Ejecuta /deck-front-i18n (sync) para escribir generated.ts y traducir");
+  if (mode === "url") steps.push(...urlSteps(root, config, options.app));
+  steps.push(`Ejecuta /deck-front-i18n${appFlag(options.app)} (sync) para escribir generated.ts y traducir`);
   return { files: result, conflicts, next: steps };
+}
+
+/** tsconfig de la app Vite que incluye `src`: con un `tsconfig.json` de tipo solución (`files: []` + `references`) es el referenciado, no el raíz. */
+export function viteTsconfigFile(root, src) {
+  const read = (name) => {
+    try {
+      return fs.readFileSync(path.join(root, name), "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const text = read("tsconfig.json");
+  if (text === null) return { file: "tsconfig.json", solution: false };
+  const code = maskCode(text, { strings: false });
+  if (!/"files"\s*:\s*\[\s*\]/.test(code) || !/"references"\s*:/.test(code)) return { file: "tsconfig.json", solution: false };
+  const refs = [...code.matchAll(/"path"\s*:\s*"([^"]+)"/g)].map((m) => m[1].replace(/^\.\//, ""));
+  const withSrc = refs.find((ref) => {
+    const body = read(ref.endsWith(".json") ? ref : `${ref}/tsconfig.json`);
+    return body !== null && new RegExp(`"include"\\s*:\\s*\\[[^\\]]*"${src}[/"*]`).test(body);
+  });
+  return { file: withSrc ?? "tsconfig.app.json", solution: true };
+}
+
+/** Nota fija de alias para React (Vite): el `tsconfig` correcto y el snippet exacto de `paths` y `resolve.alias`. */
+function viteAliasNote(root, src) {
+  const { file, solution } = viteTsconfigFile(root, src);
+  const dirs = [["@i18n", "i18n"], ["@i18n-app", APP_DIR], ["@providers", "providers"]];
+  const paths = dirs.map(([alias, dir]) => `      "${alias}/*": ["./${inSrc(src, dir)}/*"]`).join(",\n");
+  const aliases = dirs.map(([alias, dir]) => `        '${alias}': fileURLToPath(new URL('./${inSrc(src, dir)}', import.meta.url))`).join(",\n");
+  const where = solution ? `${file} (el tsconfig.json de esta app es de tipo solución: "files": [] y references, así que \`paths\` ahí no surte efecto y \`tsc -b\` falla con TS2307)` : file;
+  return [
+    `Declara los alias @i18n/*, @i18n-app/* y @providers/* en ${where} y en vite.config.ts (y en vitest si lo usas).`,
+    `En ${file}, dentro de compilerOptions:`,
+    `    "paths": {\n${paths}\n    }`,
+    "En vite.config.ts (import { fileURLToPath } from 'node:url';):",
+    `    resolve: {\n      alias: {\n${aliases},\n      },\n    }`,
+  ].join("\n");
 }
 
 const PROVIDERS_ALIAS_NOTE = (src) => `Declara también el alias @providers/* → ${inSrc(src, "providers/*")} en tsconfig y en el bundler (y en vitest si lo usas): I18nAppProvider y quien lo importa lo usan`;
@@ -1538,14 +1574,14 @@ function cookieSteps(root, config) {
   ];
 }
 
-function urlSteps(root, config) {
+function urlSteps(root, config, app) {
   let appDir = "app";
   if (fs.existsSync(path.join(root, config.src, "app"))) appDir = inSrc(config.src, "app");
   return [
     `Mueve el contenido de ${appDir}/ a ${appDir}/[lang]/ (init no mueve tus archivos); el idioma llega en la URL (/${config.main}, ...)`,
     `En ${appDir}/[lang]/layout.tsx agrega \`export const generateStaticParams = () => localeParams(i18nConfig);\` (localeParams viene de '@haui-ju/i18n/next')`,
     `En ese layout usa \`const i18n = await loadI18n(i18nConfig);\`, renderiza \`<html lang={i18n.locale} dir={i18n.dir}>\` y envuelve el contenido con \`<I18nAppProvider {...i18n}>\` (de '@providers/I18nAppProvider')`,
-    `${proxyRel()} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n (sync) los mantiene iguales`,
+    `${proxyRel()} repite los idiomas de config.ts (el proxy no puede importarlo): /deck-front-i18n${appFlag(app)} (sync) los mantiene iguales`,
   ];
 }
 
@@ -1709,7 +1745,7 @@ function runAddBroadcast(ctx) {
   approvedSrc(ctx);
   const configRel = inSrc(ctx.src, CONFIG_TS);
   const configFile = path.join(ctx.root, configRel);
-  if (!fs.existsSync(configFile)) failBroadcast({ errors: [`${configRel} no existe: ejecuta /deck-front-i18n init y vuelve a ejecutar /deck-front-i18n add-broadcast-channel`] });
+  if (!fs.existsSync(configFile)) failBroadcast({ errors: [`${configRel} no existe: ejecuta /deck-front-i18n init${appFlag(ctx.name)} y vuelve a ejecutar /deck-front-i18n add-broadcast-channel${appFlag(ctx.name)}`] });
   const mode = modeOf(fs.readFileSync(configFile, "utf8"));
   const type = detectType(ctx.root);
   if (mode === "url") return printBroadcast(ctx, type, "url", { status: "url", files: {}, notes: [URL_MODE_NOTE] });
@@ -1811,6 +1847,22 @@ function initMode(type, args) {
   throw new Error("La app es Next: elige el modo con --routing cookie (idioma por cookie) o --routing url (/es, /en); init no lo asume");
 }
 
+/**
+ * Desde la raíz de un Turborepo sin `--app`, `haui-config` solo pide indicarla: aquí se completa con el comando exacto por app.
+ * `args` sin valores de opciones tal cual se escribieron (`apply` conserva su archivo).
+ */
+function withAppCommands(build, command, args) {
+  try {
+    return build();
+  } catch (error) {
+    const apps = /\(apps: ([^)]+)\)/.exec(error.message)?.[1]?.split(",").map((name) => name.trim()).filter(Boolean);
+    if (!apps?.length || !/No se sabe en qué app trabajar/.test(error.message)) throw error;
+    const base = ["/deck-front-i18n", command === "sync" ? "" : command, ...args].filter(Boolean).join(" ");
+    const lines = apps.map((name) => `  ${base} --app ${name}`);
+    throw new Error(`${error.message}. Comandos exactos, uno por app:\n${lines.join("\n")}`);
+  }
+}
+
 /** App sobre la que se trabaja: raíz de sus archivos, carpeta de locks y carpeta de código. */
 function context(root, args) {
   const target = resolveApp(root, { app: option(args, "--app") ?? undefined });
@@ -1863,12 +1915,14 @@ function main(argv) {
   if (command === "apply" ? positional.length !== 1 : positional.length) {
     throw new UsageError(command === "apply" ? "apply necesita el archivo JSON con las traducciones" : `Argumento inesperado: ${positional[0]}`);
   }
-  const ctx = context(resolveRoot(), args);
+  const ctx = withAppCommands(() => context(resolveRoot(), args), command, args);
   const root = ctx.root;
   if (command === "init") return runInit(ctx, args);
   if (command === "add-broadcast-channel") return runAddBroadcast(ctx);
   if (command === "check" || command === "status") assertPathsConfig(ctx);
-  const { errors, locales, main: mainLocale, src } = validateConfig(root, ctx.src);
+  const validated = validateConfig(root, ctx.src);
+  const { locales, main: mainLocale, src } = validated;
+  const errors = validated.errors.map((error) => error.replace("(ejecuta /deck-front-i18n init)", `(ejecuta /deck-front-i18n init${appFlag(ctx.name)})`));
   if (errors.length) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
     process.exit(1);
