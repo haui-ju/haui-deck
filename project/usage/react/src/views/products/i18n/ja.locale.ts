@@ -10,5 +10,9 @@ export default {
     '=1': '製品 1 件',
     other: '製品 {value} 件',
   },
+  'list.files': {
+    '=0': 'ファイルなし',
+    other: '{value} 個のファイル',
+  },
   'list.removeConfirm': '{name} を削除しようとしています。この操作は元に戻せません。',
 } as const satisfies Translation<typeof es>;

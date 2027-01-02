@@ -4,6 +4,7 @@ import { alternates } from '../alternates';
 import { getT } from '../getT';
 import { loadI18n } from '../loadI18n';
 import { localeParams } from '../localeParams';
+import { localePath } from '../index';
 import type { NextConfig } from '../next.type';
 
 const state = vi.hoisted(() => ({ segment: 'es' as string | undefined, cookieReads: 0 }));
@@ -109,5 +110,11 @@ describe('idioma en la URL', () => {
   it('alternates con un idioma inválido responde 404', async () => {
     state.segment = 'xx';
     await expect(alternates(make(), '/')).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+});
+
+describe('localePath desde @haui-ju/i18n/next', () => {
+  it('antepone el idioma a una ruta interna', () => {
+    expect(localePath('en', '/about?tab=1')).toBe('/en/about?tab=1');
   });
 });

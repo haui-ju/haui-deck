@@ -10,5 +10,10 @@ export default {
     '=1': 'One product',
     other: '{value} products',
   },
+  'list.files': {
+    '=0': 'No files',
+    one: '{value} file',
+    other: '{value} files',
+  },
   'list.removeConfirm': 'You are about to delete {name}. This cannot be undone.',
 } as const satisfies Translation<typeof es>;

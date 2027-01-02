@@ -10,5 +10,11 @@ export default {
     '=1': 'Un prodotto',
     other: '{value} prodotti',
   },
+  'list.files': {
+    '=0': 'Nessun file',
+    one: '{value} file',
+    many: '{value} di file',
+    other: '{value} file',
+  },
   'list.removeConfirm': 'Stai per eliminare {name}. L\'operazione non può essere annullata.',
 } as const satisfies Translation<typeof es>;

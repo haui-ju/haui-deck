@@ -1,14 +1,17 @@
-import type { Locale } from '@haui-ju/i18n';
+import { directionOf } from '@haui-ju/i18n';
+import type { Direction, Locale } from '@haui-ju/i18n';
 
 interface LocaleInfo {
   label: string;
+  lang: string;
+  dir: Direction;
 }
 
 const LOCALE_MAP: Record<Locale, LocaleInfo> = {
-  es: { label: 'Español' },
-  en: { label: 'English' },
-  it: { label: 'Italiano' },
-  ja: { label: 'Japonés' },
+  es: { label: 'Español', lang: 'es', dir: directionOf('es') },
+  en: { label: 'English', lang: 'en', dir: directionOf('en') },
+  it: { label: 'Italiano', lang: 'it', dir: directionOf('it') },
+  ja: { label: 'Japonés', lang: 'ja', dir: directionOf('ja') },
 };
 
 export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });

@@ -9,6 +9,7 @@ const MainContentProducts: FC = () => {
   return (
     <main>
       <p>{t('list.count', NAMES.length)}</p>
+      <p data-testid="plural-files">{t('list.files', NAMES.length)}</p>
       <p>
         {t.rich(
           'list.removeConfirm',

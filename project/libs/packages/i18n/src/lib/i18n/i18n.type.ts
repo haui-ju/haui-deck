@@ -16,7 +16,9 @@ type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Re
 
 type Params<P extends string> = { [K in P]: Value | null | undefined };
 
-type RuleKey = `${'=' | '<' | '<=' | '>' | '>='}${number}`;
+type RuleKey = `${'=' | '!=' | '<' | '<=' | '>' | '>='}${number}`;
+
+type PluralKey = 'zero' | 'one' | 'two' | 'few' | 'many';
 
 type CaseKeys<E> = Exclude<keyof E, 'other'>;
 
@@ -26,7 +28,7 @@ type Extra<E> = Exclude<Placeholders<CaseTexts<E>>, 'value'>;
 
 type Exact<K> = K extends 'true' ? true : K extends 'false' ? false : K;
 
-type Selector<E> = [CaseKeys<E>] extends [RuleKey]
+type Selector<E> = [CaseKeys<E>] extends [RuleKey | PluralKey]
   ? number
   : 'other' extends keyof E
     ? Value
@@ -62,8 +64,14 @@ export type Translator<D extends Dictionary> = PlainTranslator<D> & {
   readonly rich: RichTranslator<D>;
 };
 
+type Cases<E> = { readonly [C in keyof E as C extends PluralKey ? never : C]: string };
+
+type Plurals<E> = [Extract<keyof E, PluralKey>] extends [never]
+  ? unknown
+  : { readonly [P in PluralKey]?: string };
+
 export type Translation<D extends Dictionary> = {
-  readonly [K in keyof D]: D[K] extends string ? string : { readonly [C in keyof D[K]]: string };
+  readonly [K in keyof D]: D[K] extends string ? string : Cases<D[K]> & Plurals<D[K]>;
 };
 
 type Join<P extends string, K extends string> = P extends '' ? K : `${P}.${K}`;

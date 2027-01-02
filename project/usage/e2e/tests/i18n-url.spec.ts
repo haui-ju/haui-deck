@@ -56,7 +56,7 @@ test.describe("i18n con el idioma en la URL (Next)", () => {
     test("[url] cambiar de idioma cambia la URL y conserva ruta, query y hash", async ({ page }) => {
       await page.goto("/es/about?tab=1#top");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Acerca de");
-      await page.getByLabel("language").selectOption("en");
+      await page.getByLabel("Idioma").selectOption("en");
       await expect(page).toHaveURL(`${ORIGIN}/en/about?tab=1#top`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("About");
       await expect(page.locator("html")).toHaveAttribute("lang", "en");

@@ -1,7 +1,7 @@
 import { isPlainObject } from '../isPlainObject';
 import type { Dictionary, Part, PlainTranslator } from '../i18n/i18n.type';
 
-const RULE_PATTERN = /^(<=|>=|=|<|>)(-?\d+(?:\.\d+)?)$/;
+const RULE_PATTERN = /^(<=|>=|!=|=|<|>)(-?\d+(?:\.\d+)?)$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 
 type Segment = string | { readonly name: string };
@@ -15,6 +15,7 @@ interface ParsedCase {
 
 const RULES: Record<string, (value: number, limit: number) => boolean> = {
   '=': (value, limit) => value === limit,
+  '!=': (value, limit) => value !== limit,
   '<': (value, limit) => value < limit,
   '<=': (value, limit) => value <= limit,
   '>': (value, limit) => value > limit,
@@ -23,35 +24,46 @@ const RULES: Record<string, (value: number, limit: number) => boolean> = {
 
 const COMPILED = new Map<string, readonly Segment[]>();
 const PARSED = new WeakMap<object, readonly ParsedCase[]>();
+const PLURALS = new Map<string, Intl.PluralRules | null>();
 
 /**
- * Traducción pura de un diccionario: inserción de valores, selección por valor y reglas numéricas.
+ * Traducción pura de un diccionario: inserción de valores, selección por valor, reglas numéricas y categorías de plural.
  *
  * Nunca lanza: una entrada que no es texto ni un objeto de casos, un caso que no es texto o una variable que no se puede convertir a texto devuelve la clave y avisa a `onMissing`. Solo se leen claves propias del diccionario. Solo se usan parámetros propios del objeto (`{constructor}` o `{__proto__}` quedan vacíos). Una variable ausente, `undefined` o `null` se pinta vacía; `0` y el texto vacío se pintan tal cual. Si la clave no existe devuelve la clave y avisa a `onMissing(key)` cuando se pasa (no cambia el resultado).
+ *
+ * Con un número, una selección prueba en este orden: las reglas numéricas (`=`, `!=`, `<`, `<=`, `>`, `>=`) y las claves exactas en el orden escrito, la categoría de `Intl.PluralRules` del idioma (`zero`, `one`, `two`, `few`, `many`) y `other`. Con un argumento de texto no se usan categorías. Sin idioma no hay categorías. `Intl.PluralRules` se crea una vez por idioma.
  *
  * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
  * @example
- * const t = Translate.translator<typeof es>(es);
+ * const t = Translate.translator<typeof es>(es, undefined, 'es');
  * t('welcome', { name: 'Ana' });
  */
 export class Translate {
   static translator<D extends Dictionary>(
     dictionary: Dictionary,
-    onMissing?: (key: string) => void
+    onMissing?: (key: string) => void,
+    locale?: string
   ): PlainTranslator<D> {
     return ((key: string, arg?: unknown) =>
-      Translate.translate(dictionary, key, arg, onMissing)) as unknown as PlainTranslator<D>;
+      Translate.translate(
+        dictionary,
+        key,
+        arg,
+        onMissing,
+        locale
+      )) as unknown as PlainTranslator<D>;
   }
 
   static parts(
     dictionary: Dictionary,
     key: string,
     arg?: unknown,
-    onMissing?: (key: string) => void
+    onMissing?: (key: string) => void,
+    locale?: string
   ): Part[] {
     try {
-      const resolved = Translate.resolve(dictionary, key, arg);
+      const resolved = Translate.resolve(dictionary, key, arg, locale);
       if (resolved) return Translate.split(resolved.text, resolved.params);
     } catch {
       onMissing?.(key);
@@ -65,10 +77,11 @@ export class Translate {
     dictionary: Dictionary,
     key: string,
     arg: unknown,
-    onMissing?: (key: string) => void
+    onMissing?: (key: string) => void,
+    locale?: string
   ): string {
     try {
-      const resolved = Translate.resolve(dictionary, key, arg);
+      const resolved = Translate.resolve(dictionary, key, arg, locale);
       if (resolved) return Translate.fill(resolved.text, resolved.params);
     } catch {
       onMissing?.(key);
@@ -78,14 +91,14 @@ export class Translate {
     return key;
   }
 
-  private static resolve(dictionary: Dictionary, key: string, arg: unknown) {
+  private static resolve(dictionary: Dictionary, key: string, arg: unknown, locale?: string) {
     if (!Object.hasOwn(dictionary, key)) return undefined;
     const entry: unknown = dictionary[key];
     const params = Translate.paramsOf(arg);
     if (typeof entry === 'string') return { text: entry, params };
     if (!isPlainObject(entry)) return undefined;
     const selector = Translate.selectorOf(arg);
-    const text = Translate.pick(entry as { readonly [caseKey: string]: string }, selector);
+    const text = Translate.pick(entry as { readonly [caseKey: string]: string }, selector, locale);
     if (typeof text !== 'string') return undefined;
     return { text, params: { ...params, value: selector } };
   }
@@ -124,11 +137,14 @@ export class Translate {
 
   private static pick(
     entry: { readonly [caseKey: string]: string },
-    selector: unknown
+    selector: unknown,
+    locale?: string
   ): string | undefined {
     for (const item of Translate.cases(entry)) {
       if (Translate.matches(item, selector)) return item.text;
     }
+    const category = Translate.categoryOf(selector, locale);
+    if (category && Object.hasOwn(entry, category)) return entry[category];
     if (Object.hasOwn(entry, 'other')) return entry.other;
     return undefined;
   }
@@ -150,6 +166,24 @@ export class Translate {
     if (item.operator === undefined || item.limit === undefined)
       return String(selector) === item.key;
     return typeof selector === 'number' && RULES[item.operator](selector, item.limit);
+  }
+
+  private static categoryOf(selector: unknown, locale?: string): string | undefined {
+    if (typeof selector !== 'number' || !locale) return undefined;
+    return Translate.pluralsOf(locale)?.select(selector);
+  }
+
+  private static pluralsOf(locale: string): Intl.PluralRules | null {
+    const cached = PLURALS.get(locale);
+    if (cached !== undefined) return cached;
+    let rules: Intl.PluralRules | null = null;
+    try {
+      rules = new Intl.PluralRules(locale);
+    } catch {
+      rules = null;
+    }
+    PLURALS.set(locale, rules);
+    return rules;
   }
 
   private static valueOf(params: Record<string, unknown>, name: string): string {

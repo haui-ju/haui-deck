@@ -13,12 +13,14 @@ const es = {
   title: 'Productos',
   welcome: 'Hola {name}, {name} te damos la bienvenida',
   items: { '=0': 'Sin productos', '<=10': '{value} productos' },
+  cats: { one: '{value} gato', other: '{value} gatos' },
 } as const;
 
 const en = {
   title: 'Products',
   welcome: 'Hello {name}, {name} welcome',
   items: { '=0': 'No products', '<=10': '{value} products' },
+  cats: { one: '{value} cat', other: '{value} cats' },
 } as const;
 
 const loaders = {
@@ -64,6 +66,12 @@ const typeChecks = (t: T) => {
 };
 
 describe('useT', () => {
+  it('usa las categorías de plural del idioma activo', async () => {
+    expect(await html(t => t('cats', 1))).toBe('<div>1 gato</div>');
+    expect(await html(t => t('cats', 3))).toBe('<div>3 gatos</div>');
+    expect(await html(t => t.rich('cats', 1, {}))).toBe('<div>1 gato</div>');
+  });
+
   it('traduce texto plano', async () => {
     expect(await html(t => t('title'))).toBe('<div>Productos</div>');
   });

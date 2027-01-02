@@ -106,11 +106,11 @@ export class I18n {
   reportMissing = (key: string): void => this.missing.report(key, this.getLocale());
 
   translator<D extends Dictionary>(): PlainTranslator<D> {
-    return Translate.translator<D>(this.getDictionary(), this.reportMissing);
+    return Translate.translator<D>(this.getDictionary(), this.reportMissing, this.getLocale());
   }
 
   parts(key: string, arg?: unknown): Part[] {
-    return Translate.parts(this.getDictionary(), key, arg, this.reportMissing);
+    return Translate.parts(this.getDictionary(), key, arg, this.reportMissing, this.getLocale());
   }
 
   setLocale = async (input: Locale): Promise<boolean> => {

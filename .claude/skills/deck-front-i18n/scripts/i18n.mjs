@@ -41,7 +41,7 @@ export { resolveRoot };
 
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", ".claude", ".haui-deck", "docs"]);
 const APP_DIR = "i18n-app";
-const RULE_KEY = /^(<=|>=|=|<|>)-?\d+(\.\d+)?$/;
+const RULE_KEY = /^(<=|>=|!=|=|<|>)-?\d+(\.\d+)?$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 const HEADER = "// Generado por /deck-front-i18n. No modificar: sync lo sobrescribe desde el idioma por defecto.";
 
@@ -171,7 +171,45 @@ export function scopeInfos(root, config) {
 
 const placeholders = (text) => [...new Set([...String(text).matchAll(PLACEHOLDER)].map((m) => m[1]))].sort();
 
-export function shapeErrors(key, mainValue, value) {
+const PLURAL_CATEGORIES = ["zero", "one", "two", "few", "many"];
+const isPluralKey = (key) => PLURAL_CATEGORIES.includes(key);
+const CATEGORY_ORDER = [...PLURAL_CATEGORIES, "other"];
+
+/** Categorías de plural de un idioma (`Intl.PluralRules`, con `other`); `null` si el idioma no es válido. */
+export function pluralCategories(locale) {
+  try {
+    const found = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
+    return CATEGORY_ORDER.filter((category) => found.includes(category));
+  } catch {
+    return null;
+  }
+}
+
+/** Claves que debe tener la traducción de una entrada: las del idioma por defecto y, si este usa categorías de plural, las del idioma destino. */
+export function expectedKeys(mainValue, locale) {
+  const keys = Object.keys(mainValue);
+  if (!locale || !keys.some(isPluralKey)) return keys;
+  const categories = pluralCategories(locale);
+  if (!categories) return keys;
+  const fixed = keys.filter((key) => !isPluralKey(key));
+  return [...fixed, ...categories.filter((category) => !fixed.includes(category))];
+}
+
+/** Categorías de plural que una entrada del idioma por defecto exige en `locale` (vacío si no usa categorías). */
+export function requiredCategories(mainValue, locale) {
+  if (typeof mainValue === "string" || !Object.keys(mainValue).some(isPluralKey)) return [];
+  return pluralCategories(locale) ?? [];
+}
+
+function categoryErrors(key, mainValue, rule, text) {
+  if (typeof text !== "string") return [];
+  const allowed = new Set(Object.values(mainValue).flatMap(placeholders));
+  const extra = placeholders(text).filter((name) => !allowed.has(name));
+  if (!extra.length) return [];
+  return [`${key}.${rule}: solo puede usar los valores {${[...allowed].join("}, {")}}`];
+}
+
+export function shapeErrors(key, mainValue, value, locale) {
   if (typeof mainValue === "string") {
     if (typeof value !== "string") return [`${key}: debe ser un texto`];
     const want = placeholders(mainValue).join(",");
@@ -179,10 +217,13 @@ export function shapeErrors(key, mainValue, value) {
   }
   if (typeof value !== "object" || value === null) return [`${key}: debe ser un objeto con las mismas reglas`];
   const errors = [];
-  const wantKeys = Object.keys(mainValue).sort().join("|");
-  if (Object.keys(value).sort().join("|") !== wantKeys) errors.push(`${key}: debe tener las mismas reglas (${Object.keys(mainValue).join(", ")})`);
-  for (const rule of Object.keys(mainValue)) {
-    if (typeof value[rule] === "string") errors.push(...shapeErrors(`${key}.${rule}`, mainValue[rule], value[rule]));
+  const wantKeys = expectedKeys(mainValue, locale);
+  if (Object.keys(value).sort().join("|") !== [...wantKeys].sort().join("|")) {
+    errors.push(`${key}: debe tener las mismas reglas (${wantKeys.join(", ")})`);
+  }
+  for (const rule of Object.keys(value)) {
+    if (isPluralKey(rule) && wantKeys.includes(rule)) errors.push(...categoryErrors(key, mainValue, rule, value[rule]));
+    else if (typeof value[rule] === "string" && rule in mainValue) errors.push(...shapeErrors(`${key}.${rule}`, mainValue[rule], value[rule]));
   }
   return errors;
 }
@@ -268,6 +309,11 @@ function writeLock(root, config, lock) {
   if (scopes.length || fs.existsSync(path.join(dir, INDEX))) writeFileIfChanged(path.join(dir, INDEX), indexText(index));
 }
 
+function addPlurals(item, key, value, locale) {
+  const categories = requiredCategories(value, locale);
+  if (categories.length) item.plurals[key] = categories;
+}
+
 export function status(root, config) {
   const lock = readLock(root, config);
   const report = [];
@@ -278,13 +324,14 @@ export function status(root, config) {
       const file = path.join(dir, `${locale}.locale.ts`);
       const current = fs.existsSync(file) ? readLocaleFile(file) : {};
       const entries = lock[scope]?.[locale] ?? {};
-      const item = { scope, locale, pending: {}, retranslate: {}, removed: [], invalid: [] };
+      const item = { scope, locale, pending: {}, retranslate: {}, plurals: {}, removed: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
         const cur = current[key];
-        const broken = cur !== undefined && shapeErrors(key, value, cur).length > 0;
+        const broken = cur !== undefined && shapeErrors(key, value, cur, locale).length > 0;
         if (cur === undefined || (broken && !entries[key])) item.pending[key] = value;
         else if (broken || entries[key] !== sig(value, cur)) item.retranslate[key] = { value, previous: cur };
         if (broken && !(key in item.pending)) item.invalid.push(key);
+        if (key in item.pending || key in item.retranslate) addPlurals(item, key, value, locale);
       }
       item.removed = Object.keys(current).filter((key) => !(key in mainDict));
       report.push(item);
@@ -456,7 +503,7 @@ export function apply(root, config, translations) {
       }
       for (const [key, value] of Object.entries(values)) {
         if (!(key in mainDict)) errors.push(`${scope}/${locale}: "${key}" no existe en ${config.main}`);
-        else errors.push(...shapeErrors(`${scope}/${locale}.${key}`, mainDict[key], value));
+        else errors.push(...shapeErrors(`${scope}/${locale}.${key}`, mainDict[key], value, locale));
       }
       plan.push({ dir, scope, locale, values, mainDict, item });
     }
@@ -603,6 +650,7 @@ export const i18n = createI18n({
   resolve: resolveLocale,
   resolveTimeout: 500,
   loadTimeout: 5_000,
+  dev: true, // TODO: leer de tu entorno
   persist: { storage: 'cookie', save: saveLocale },
 });
 `;
@@ -618,6 +666,7 @@ export const i18nConfig = {
   loaders,
   resolve: resolveLocale,
   resolveTimeout: 500,
+  dev: true, // TODO: leer de tu entorno
   persist: { storage: 'cookie', save: saveLocale },
 } as const satisfies NextConfig;
 `;
@@ -631,6 +680,7 @@ export const i18nConfig = {
   locales: [${config.locales.map(quote).join(", ")}] as const,
   defaultLocale: ${quote(config.main)},
   loaders,
+  dev: true, // TODO: leer de tu entorno
   persist: { storage: 'cookie', save: saveLocale },
   routing: { url: lang, param: 'lang' },
 } as const satisfies NextConfig;
@@ -695,14 +745,17 @@ const label = (code) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-const mapTemplate = (config) => `import type { Locale } from '@haui-ju/i18n';
+const mapTemplate = (config) => `import { directionOf } from '@haui-ju/i18n';
+import type { Direction, Locale } from '@haui-ju/i18n';
 
 interface LocaleInfo {
   label: string;
+  lang: string;
+  dir: Direction;
 }
 
 const LOCALE_MAP: Record<Locale, LocaleInfo> = {
-${config.locales.map((code) => `  ${propName(code)}: { label: ${quote(label(code))} },`).join("\n")}
+${config.locales.map((code) => `  ${propName(code)}: { label: ${quote(label(code))}, lang: ${quote(code)}, dir: directionOf(${quote(code)}) },`).join("\n")}
 };
 
 export const mapLocale = (locale: Locale) => ({ locale, ...LOCALE_MAP[locale] });

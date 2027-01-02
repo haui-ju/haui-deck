@@ -22,16 +22,19 @@ const scopesOf = (dictionary: Dictionary, report: Report) => {
 const sharedTranslator = (
   dictionary: Dictionary,
   scope: string,
-  report: Report
+  report: Report,
+  locale: string
 ): Translator<Dictionary> => {
   const byScope = scopesOf(dictionary, report);
-  const cached = byScope.get(scope);
+  const scopeKey = `${locale}\0${scope}`;
+  const fullKey = `${locale}\0`;
+  const cached = byScope.get(scopeKey);
   if (cached) return cached;
-  const full = byScope.get('') ?? richTranslator(dictionary, report);
-  byScope.set('', full);
+  const full = byScope.get(fullKey) ?? richTranslator(dictionary, report, locale);
+  byScope.set(fullKey, full);
   if (scope === '') return full;
   const scoped = scopedTranslator(full, scope);
-  byScope.set(scope, scoped);
+  byScope.set(scopeKey, scoped);
   return scoped;
 };
 
@@ -56,8 +59,13 @@ interface UseT {
  */
 export const useT: UseT = (scope?: string | null) => {
   const i18n = useI18n();
-  useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
+  const locale = useSyncExternalStore(i18n.subscribe, i18n.getLocale, i18n.getLocale);
   const dictionary = useSyncExternalStore(i18n.subscribe, i18n.getDictionary, i18n.getDictionary);
 
-  return sharedTranslator(dictionary, scope ?? '', i18n.reportMissing ?? NO_REPORT) as never;
+  return sharedTranslator(
+    dictionary,
+    scope ?? '',
+    i18n.reportMissing ?? NO_REPORT,
+    locale
+  ) as never;
 };

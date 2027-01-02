@@ -128,15 +128,15 @@ test("init crea las plantillas sin pisar lo existente", () => {
   assert.match(config, /locales: \['es', 'en'\] as const,\n {2}defaultLocale: 'es',/);
   assert.match(config, /import \{ resolveLocale \} from '\.\/actions\/resolveLocale';/);
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
-  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}loadTimeout: 5_000,\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
-  assert.doesNotMatch(config, /TODO/);
+  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}loadTimeout: 5_000,\n {2}dev: true, \/\/ TODO: leer de tu entorno\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.match(config, /dev: true, \/\/ TODO: leer de tu entorno/);
   const resolveAction = read(root, "src/i18n/actions/resolveLocale.ts");
   assert.match(resolveAction, /^export async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
   assert.ok(!resolveAction.includes("use server"));
   const saveAction = read(root, "src/i18n/actions/saveLocale.ts");
   assert.match(saveAction, /^export async function saveLocale\(locale: string\): Promise<void> \{\n {2}\/\/ TODO: /);
   assert.ok(!saveAction.includes("use server"));
-  assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español' \},\n {2}en: \{ label: 'English' \},/);
+  assert.match(read(root, "src/i18n/locale.map.ts"), /es: \{ label: 'Español', lang: 'es', dir: directionOf\('es'\) \},\n {2}en: \{ label: 'English', lang: 'en', dir: directionOf\('en'\) \},/);
   assert.match(first.next.join(" "), /@haui-ju\/i18n/);
   fs.writeFileSync(path.join(root, "src/i18n/config.ts"), `${config}// mía\n`);
   const again = json(runInit(root, "--locales", "es,en", "--default", "es"));
@@ -156,7 +156,7 @@ test("init --next (o --routing cookie) agrega el server action y lo usa como sav
   assert.match(config, /import \{ saveLocale \} from '\.\/actions\/saveLocale';/);
   assert.match(config, /import \{ resolveLocale \} from '\.\/actions\/resolveLocale';/);
   assert.match(config, /export const i18nConfig = \{/);
-  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
+  assert.match(config, /resolve: resolveLocale,\n {2}resolveTimeout: 500,\n {2}dev: true, \/\/ TODO: leer de tu entorno\n {2}persist: \{ storage: 'cookie', save: saveLocale \},/);
   assert.match(read(root, "src/i18n/actions/resolveLocale.ts"), /^'use server';\n\nexport async function resolveLocale\(\): Promise<string \| undefined> \{\n {2}\/\/ TODO: .*\n {2}return undefined;/);
   assert.ok(!config.includes("loadTimeout"));
   assert.ok(!config.includes("createI18n"));
@@ -885,4 +885,51 @@ test("paths.src absoluta o con .. se rechaza en init y no escribe fuera del proy
     assert.equal(result.status, 1, bad);
     assert.match(result.stderr, /paths\.src/);
   }
+});
+
+const PLURAL_MAIN = "export default {\n  files: { '=0': 'Sin archivos', one: '{value} archivo', other: '{value} archivos' },\n  ok: { '!=12': 'No es doce', other: 'x' },\n} as const;\n";
+const RU = {
+  files: { "=0": "Нет файлов", one: "{value} файл", few: "{value} файла", many: "{value} файлов", other: "{value} файла" },
+  ok: { "!=12": "Не двенадцать", other: "x" },
+};
+
+function pluralProject(locales) {
+  const root = project({ locales, main: "es" });
+  write(root, `${SCOPE}/es.locale.ts`, PLURAL_MAIN);
+  return root;
+}
+
+test("status informa las categorías de plural que exige cada idioma", () => {
+  const root = pluralProject(["es", "ru", "en", "ja"]);
+  const by = Object.fromEntries(json(run(root, "status")).items.map((i) => [i.locale, i]));
+  assert.deepEqual(by.ru.plurals.files, ["one", "few", "many", "other"]);
+  assert.deepEqual(by.en.plurals.files, ["one", "other"]);
+  assert.deepEqual(by.ja.plurals.files, ["other"]);
+  assert.equal(by.ru.plurals.ok, undefined);
+});
+
+test("apply acepta es -> ru con todas las categorías de ruso y la regla !=", () => {
+  const root = pluralProject(["es", "ru"]);
+  const result = applyJson(root, { [SCOPE]: { ru: RU } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(read(root, `${SCOPE}/ru.locale.ts`), /many: '\{value\} файлов'/);
+  assert.equal(run(root, "check").status, 0);
+});
+
+test("apply rechaza una traducción con categorías incompletas o que el idioma no usa", () => {
+  const root = pluralProject(["es", "ru", "ja"]);
+  const missing = applyJson(root, { [SCOPE]: { ru: { ...RU, files: { "=0": "Нет", one: "{value} файл", other: "{value}" } } } });
+  assert.equal(missing.status, 1);
+  assert.match(json(missing).errors.join("\n"), /files: debe tener las mismas reglas/);
+  const extra = applyJson(root, { [SCOPE]: { ja: { files: { "=0": "なし", one: "{value}", other: "{value}" }, ok: RU.ok } } });
+  assert.equal(extra.status, 1);
+  assert.match(json(extra).errors.join("\n"), /files: debe tener las mismas reglas \(=0, other\)/);
+  assert.ok(!fs.existsSync(path.join(root, SCOPE, "ru.locale.ts")));
+});
+
+test("una categoría no puede introducir un valor que el original no tiene", () => {
+  const root = pluralProject(["es", "ru"]);
+  const bad = applyJson(root, { [SCOPE]: { ru: { ...RU, files: { ...RU.files, few: "{count} файла" } } } });
+  assert.equal(bad.status, 1);
+  assert.match(json(bad).errors.join("\n"), /files\.few: solo puede usar los valores/);
 });

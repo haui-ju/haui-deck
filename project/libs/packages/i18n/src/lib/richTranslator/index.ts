@@ -17,16 +17,18 @@ const renderPart = (part: Part, index: number, renderers: Renderers): ReactNode 
  *
  * @param dictionary - `Dictionary`. El diccionario ya unido del idioma activo.
  * @param onMissing - `(key: string) => void`. Opcional: se llama con la clave que no existe en el diccionario.
+ * @param locale - `string`. Opcional: el idioma del diccionario, para las categorías de plural.
  */
 export const richTranslator = <D extends Dictionary>(
   dictionary: D,
-  onMissing?: (key: string) => void
+  onMissing?: (key: string) => void,
+  locale?: string
 ): Translator<D> => {
-  const plain = Translate.translator<D>(dictionary, onMissing);
+  const plain = Translate.translator<D>(dictionary, onMissing, locale);
   const rich = (key: string, ...args: unknown[]) => {
     const renderers = (args.at(-1) ?? {}) as Renderers;
     const [arg] = args.slice(0, -1);
-    const nodes = Translate.parts(dictionary, key, arg, onMissing).map((part, index) =>
+    const nodes = Translate.parts(dictionary, key, arg, onMissing, locale).map((part, index) =>
       renderPart(part, index, renderers)
     );
     return createElement(Fragment, null, ...nodes);

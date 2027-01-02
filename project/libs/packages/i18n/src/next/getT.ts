@@ -37,7 +37,7 @@ interface GetT {
 export const getT: GetT = async (config: NextConfig, scope?: string | null) => {
   const { dictionary, locale } = await loadI18n(config);
   const reporter = reporterOf(config);
-  const full = richTranslator(dictionary, key => reporter.report(key, locale));
+  const full = richTranslator(dictionary, key => reporter.report(key, locale), locale);
   if (!scope) return full as never;
   return scopedTranslator(full, scope) as never;
 };
