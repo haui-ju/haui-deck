@@ -70,10 +70,10 @@ describe('NextI18nProvider', () => {
     expect(button().textContent).toBe('es:Productos');
   });
 
-  it('al montar corrige la cookie si difiere del idioma recibido', () => {
+  it('al montar corrige la cookie si difiere del idioma que decidió el backend', () => {
     document.cookie = 'locale=es; path=/';
     show(
-      <NextI18nProvider {...props} locale="en" dictionary={{ title: 'Products' }}>
+      <NextI18nProvider {...props} locale="en" origin="backend" dictionary={{ title: 'Products' }}>
         <Probe />
       </NextI18nProvider>
     );

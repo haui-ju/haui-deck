@@ -7,6 +7,7 @@ import { matchLocale } from '../matchLocale';
 import { PendingSave } from '../pendingSave';
 import { queryResolve } from '../queryResolve';
 import { retryResolve } from '../retryResolve';
+import { SaveQueue } from '../saveQueue';
 import { watchVisibility } from '../watchVisibility';
 import { withTimeout } from '../withTimeout';
 import type { Origin, ResolveAction } from '../../next/next.type';
@@ -15,13 +16,14 @@ interface Snapshot {
   locale: string;
   locales: readonly string[];
   save?: (locale: string) => void | Promise<void>;
+  resolve?: ResolveAction;
   onError?: (error: unknown, locale: string) => void;
   instance: NextInstance;
 }
 
 interface StartOptions {
   cookieName: string;
-  resolve?: ResolveAction;
+  resolves?: boolean;
   origin?: Origin;
   interval?: number | false;
   routing?: boolean;
@@ -30,16 +32,18 @@ interface StartOptions {
 /**
  * Lo que `NextI18nProvider` mantiene vivo entre renders: el guardado pendiente, el contador de elecciones del usuario, el canal entre pestañas y los reintentos y revalidaciones de `resolve` desde el cliente.
  *
- * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL).
+ * Al volver la red (`online`) aplica el idioma de la cookie si la página sigue en otro (un cambio hecho sin red no pudo refrescar ni navegar). Con el idioma en la URL (`routing`) no hay canal entre pestañas ni consultas a `resolve`: cada pestaña sigue a su URL. Una respuesta de `resolve` solo se aplica si el usuario no eligió otro idioma desde que se pidió y no hay un guardado pendiente; aplicar es escribir la cookie y `router.refresh()` (o navegar, con el idioma en la URL). Guardados y reintentos pasan por una misma cola (`queue`): gana la última elección y el mismo guardado no se repite. `reconcile` corre al hidratar: si la cookie cambió después de que el servidor decidió el idioma (otra pestaña eligió otro mientras esta cargaba, sin que esta escuchara el canal) se aplica la de la cookie; si no, la cookie se corrige con el idioma recibido (el backend manda); con el idioma en la URL no se sigue a la cookie.
  *
  * @param options - `{ persistence, locales }`. `persistence`: la cookie de `persist`. `locales`: idiomas válidos.
  *
  * @example
  * const sync = new NextSync({ persistence, locales });
- * const stop = sync.start({ cookieName: 'locale', resolve, origin: 'fallback', interval: 60_000 });
+ * const stop = sync.start({ cookieName: 'locale', resolves: true, origin: 'fallback', interval: 60_000 });
  */
 export class NextSync {
   readonly pending: PendingSave;
+
+  readonly queue = new SaveQueue();
 
   private readonly persistence: Persistence;
 
@@ -48,6 +52,8 @@ export class NextSync {
   private snapshot?: Snapshot;
 
   private choices = 0;
+
+  private adopted?: string;
 
   private channel?: LocaleChannel;
 
@@ -59,6 +65,7 @@ export class NextSync {
       locales: options.locales,
       save: next => this.save(next),
       onError: (error, locale) => this.report(error, locale),
+      onSaved: locale => this.broadcast(locale),
     });
   }
 
@@ -66,9 +73,13 @@ export class NextSync {
     this.snapshot = snapshot;
   }
 
-  choose = (): void => {
+  choose = (): number => {
     this.choices += 1;
+    this.adopted = undefined;
+    return this.choices;
   };
+
+  latest = (): number => this.choices;
 
   broadcast = (locale: string): void => {
     this.channel?.post(locale);
@@ -76,14 +87,29 @@ export class NextSync {
 
   start(options: StartOptions): () => void {
     const stops: (() => void)[] = [this.followOnline()];
-    const { resolve, routing } = options;
+    const { resolves, routing } = options;
     if (!routing) stops.push(this.listen(options.cookieName));
-    if (resolve && !routing) stops.push(this.watch(resolve, options));
+    if (resolves && !routing) stops.push(this.watch(options));
     this.pending.start();
     return () => {
       for (const stop of stops) stop();
       this.pending.dispose();
     };
+  }
+
+  reconcile(origin: Origin | undefined, routing: boolean): void {
+    const current = this.snapshot;
+    if (!current) return;
+    const saved = this.persistence.read();
+    const next = matchLocale(this.locales, saved);
+    const follows = !routing && origin !== 'backend' && next && next !== current.locale;
+    if (follows) {
+      this.choices += 1;
+      this.adopted = next;
+      current.instance.adopt(next);
+      return;
+    }
+    if (saved !== current.locale) this.persistence.write(current.locale);
   }
 
   private followOnline(): () => void {
@@ -96,6 +122,15 @@ export class NextSync {
   }
 
   private async save(next: string): Promise<void> {
+    const mark = this.choices;
+    await this.queue.run(
+      next,
+      () => this.send(next),
+      () => mark !== this.choices
+    );
+  }
+
+  private async send(next: string): Promise<void> {
     const action = this.snapshot?.save;
     const outcome = await withTimeout(
       Promise.resolve().then(() => action?.(next)),
@@ -124,8 +159,9 @@ export class NextSync {
   private receive(message: string): void {
     this.pending.sync();
     const next = this.valid(message);
-    if (!next) return;
+    if (!next || next === this.adopted) return;
     this.choices += 1;
+    this.adopted = next;
     this.snapshot?.instance.adopt(next);
   }
 
@@ -145,8 +181,8 @@ export class NextSync {
     if (next && this.alive(mark)) this.snapshot?.instance.adopt(next);
   }
 
-  private watch(resolve: ResolveAction, options: StartOptions): () => void {
-    const ask = () => queryResolve(() => resolve());
+  private watch(options: StartOptions): () => void {
+    const ask = () => queryResolve(() => this.snapshot?.resolve?.());
     let active = true;
     if (options.origin === 'fallback') {
       const mark = this.choices;

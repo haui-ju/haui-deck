@@ -1,10 +1,13 @@
 import { isPlainObject } from '../isPlainObject';
 import type { Dictionary, Part, PlainTranslator } from '../i18n/i18n.type';
 
+const RULE_LIKE = /^[<>=!]/;
 const RULE_PATTERN = /^(<=|>=|!=|=|<|>)(-?\d+(?:\.\d+)?)$/;
 const PLACEHOLDER = /\{(\w+)\}/g;
 
 type Segment = string | { readonly name: string };
+
+type InvalidRule = (key: string, caseKey: string) => void;
 
 interface ParsedCase {
   readonly key: string;
@@ -33,6 +36,8 @@ const PLURALS = new Map<string, Intl.PluralRules | null>();
  *
  * Con un número, una selección prueba en este orden: las reglas numéricas (`=`, `!=`, `<`, `<=`, `>`, `>=`) y las claves exactas en el orden escrito, la categoría de `Intl.PluralRules` del idioma (`zero`, `one`, `two`, `few`, `many`) y `other`. Con un argumento de texto no se usan categorías. Sin idioma no hay categorías. `Intl.PluralRules` se crea una vez por idioma.
  *
+ * Una clave de caso que empieza como una regla (`<`, `>`, `=`, `!`) pero no lo es (`=>5`, `==3`) se trata como texto exacto y avisa una vez por entrada a `onInvalidRule(key, caseKey)` cuando se pasa.
+ *
  * Cada texto se compila una vez a partes (texto y `{nombre}`) y las claves de reglas de cada entrada se analizan una vez; la salida es la misma que rellenar con un regex en cada llamada.
  *
  * @example
@@ -43,7 +48,8 @@ export class Translate {
   static translator<D extends Dictionary>(
     dictionary: Dictionary,
     onMissing?: (key: string) => void,
-    locale?: string
+    locale?: string,
+    onInvalidRule?: InvalidRule
   ): PlainTranslator<D> {
     return ((key: string, arg?: unknown) =>
       Translate.translate(
@@ -51,7 +57,8 @@ export class Translate {
         key,
         arg,
         onMissing,
-        locale
+        locale,
+        onInvalidRule
       )) as unknown as PlainTranslator<D>;
   }
 
@@ -60,10 +67,11 @@ export class Translate {
     key: string,
     arg?: unknown,
     onMissing?: (key: string) => void,
-    locale?: string
+    locale?: string,
+    onInvalidRule?: InvalidRule
   ): Part[] {
     try {
-      const resolved = Translate.resolve(dictionary, key, arg, locale);
+      const resolved = Translate.resolve(dictionary, key, arg, locale, onInvalidRule);
       if (resolved) return Translate.split(resolved.text, resolved.params);
     } catch {
       onMissing?.(key);
@@ -78,10 +86,11 @@ export class Translate {
     key: string,
     arg: unknown,
     onMissing?: (key: string) => void,
-    locale?: string
+    locale?: string,
+    onInvalidRule?: InvalidRule
   ): string {
     try {
-      const resolved = Translate.resolve(dictionary, key, arg, locale);
+      const resolved = Translate.resolve(dictionary, key, arg, locale, onInvalidRule);
       if (resolved) return Translate.fill(resolved.text, resolved.params);
     } catch {
       onMissing?.(key);
@@ -91,14 +100,30 @@ export class Translate {
     return key;
   }
 
-  private static resolve(dictionary: Dictionary, key: string, arg: unknown, locale?: string) {
+  private static resolve(
+    dictionary: Dictionary,
+    key: string,
+    arg: unknown,
+    locale?: string,
+    onInvalidRule?: InvalidRule
+  ) {
     if (!Object.hasOwn(dictionary, key)) return undefined;
     const entry: unknown = dictionary[key];
     const params = Translate.paramsOf(arg);
     if (typeof entry === 'string') return { text: entry, params };
     if (!isPlainObject(entry)) return undefined;
     const selector = Translate.selectorOf(arg);
-    const text = Translate.pick(entry as { readonly [caseKey: string]: string }, selector, locale);
+    const cases = Translate.cases(
+      entry as { readonly [caseKey: string]: string },
+      key,
+      onInvalidRule
+    );
+    const text = Translate.pick(
+      entry as { readonly [caseKey: string]: string },
+      cases,
+      selector,
+      locale
+    );
     if (typeof text !== 'string') return undefined;
     return { text, params: { ...params, value: selector } };
   }
@@ -137,10 +162,11 @@ export class Translate {
 
   private static pick(
     entry: { readonly [caseKey: string]: string },
+    cases: readonly ParsedCase[],
     selector: unknown,
     locale?: string
   ): string | undefined {
-    for (const item of Translate.cases(entry)) {
+    for (const item of cases) {
       if (Translate.matches(item, selector)) return item.text;
     }
     const category = Translate.categoryOf(selector, locale);
@@ -149,13 +175,18 @@ export class Translate {
     return undefined;
   }
 
-  private static cases(entry: { readonly [caseKey: string]: string }): readonly ParsedCase[] {
+  private static cases(
+    entry: { readonly [caseKey: string]: string },
+    key: string,
+    onInvalidRule?: InvalidRule
+  ): readonly ParsedCase[] {
     const cached = PARSED.get(entry);
     if (cached) return cached;
-    const parsed = Object.entries(entry).map(([key, text]): ParsedCase => {
-      const rule = RULE_PATTERN.exec(key);
-      if (!rule) return { key, text };
-      return { key, text, operator: rule[1], limit: Number(rule[2]) };
+    const parsed = Object.entries(entry).map(([caseKey, text]): ParsedCase => {
+      const rule = RULE_PATTERN.exec(caseKey);
+      if (rule) return { key: caseKey, text, operator: rule[1], limit: Number(rule[2]) };
+      if (RULE_LIKE.test(caseKey)) onInvalidRule?.(key, caseKey);
+      return { key: caseKey, text };
     });
     PARSED.set(entry, parsed);
     return parsed;

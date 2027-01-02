@@ -42,3 +42,24 @@ describe('MissingKey', () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MissingKey: tope de claves recordadas', () => {
+  it('no recuerda más de 1000 claves: una antigua puede avisar otra vez y las recientes no', () => {
+    const callback = vi.fn();
+    const missing = new MissingKey(callback);
+    for (let i = 0; i < 1500; i += 1) missing.report(`k${i}`, 'es');
+    expect(callback).toHaveBeenCalledTimes(1500);
+    missing.report('k1499', 'es');
+    expect(callback).toHaveBeenCalledTimes(1500);
+    missing.report('k0', 'es');
+    expect(callback).toHaveBeenCalledTimes(1501);
+  });
+
+  it('invalid avisa solo con dev', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    new MissingKey().invalid('a', '=>5');
+    expect(warn).not.toHaveBeenCalled();
+    new MissingKey(undefined, true).invalid('a', '=>5');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});

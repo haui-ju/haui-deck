@@ -30,6 +30,8 @@ const make = (save?: (locale: string) => Promise<void>) => {
   return { instance, refresh, onError };
 };
 
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
 const cookieValue = () => document.cookie.split('; ').find(pair => pair.startsWith('locale='));
 
 describe('createNextInstance', () => {
@@ -54,6 +56,7 @@ describe('createNextInstance', () => {
     const save = vi.fn(async () => undefined);
     const { instance, refresh } = make(save);
     expect(await instance.setLocale('en')).toBe(true);
+    await flush();
     expect(save).toHaveBeenCalledWith('en');
     expect(cookieValue()).toBe('locale=en');
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -75,6 +78,7 @@ describe('createNextInstance', () => {
       throw new Error('boom');
     });
     expect(await instance.setLocale('en')).toBe(true);
+    await flush();
     expect(cookieValue()).toBe('locale=en');
     expect(document.cookie).toContain('locale-pending=en');
     expect(instance.isPending()).toBe(true);
@@ -98,6 +102,7 @@ describe('createNextInstance', () => {
     document.cookie = 'locale-pending=en; path=/';
     const { instance } = make(async () => undefined);
     await instance.setLocale('en');
+    await flush();
     expect(document.cookie).not.toContain('locale-pending=en');
     expect(instance.isPending()).toBe(false);
   });
@@ -124,6 +129,7 @@ describe('createNextInstance', () => {
       refresh: vi.fn(),
     });
     await instance.setLocale('en');
+    await flush();
     expect(instance.isPending()).toBe(true);
     expect(await instance.retrySave()).toBe(false);
     fail = false;
@@ -140,6 +146,7 @@ describe('createNextInstance', () => {
       throw new Error('sin red');
     });
     expect(await instance.setLocale('en')).toBe(true);
+    await flush();
     expect(cookieValue()).toBe('locale=en');
     expect(instance.isPending()).toBe(true);
     expect(refresh).not.toHaveBeenCalled();

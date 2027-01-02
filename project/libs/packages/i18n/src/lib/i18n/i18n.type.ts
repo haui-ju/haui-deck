@@ -66,12 +66,10 @@ export type Translator<D extends Dictionary> = PlainTranslator<D> & {
 
 type Cases<E> = { readonly [C in keyof E as C extends PluralKey ? never : C]: string };
 
-type Plurals<E> = [Extract<keyof E, PluralKey>] extends [never]
-  ? unknown
-  : { readonly [P in PluralKey]?: string };
+type Plurals = { readonly [P in PluralKey]?: string };
 
 export type Translation<D extends Dictionary> = {
-  readonly [K in keyof D]: D[K] extends string ? string : Cases<D[K]> & Plurals<D[K]>;
+  readonly [K in keyof D]: D[K] extends string ? string : Cases<D[K]> & Plurals;
 };
 
 type Join<P extends string, K extends string> = P extends '' ? K : `${P}.${K}`;
@@ -271,5 +269,7 @@ export interface I18nInstance {
   applyLocale: (locale: Locale) => Promise<boolean>;
   isPending: () => boolean;
   retrySave: () => Promise<boolean>;
+  clearPending: () => void;
   reportMissing?: (key: string) => void;
+  reportRule?: (key: string, caseKey: string) => void;
 }

@@ -8,12 +8,13 @@ interface Options {
   locales: readonly Locale[];
   save?: (locale: Locale) => Promise<void>;
   onError: (error: unknown, locale: Locale) => void;
+  onSaved?: (locale: Locale) => void;
 }
 
 /**
  * Idioma elegido por el usuario que todavía no se pudo guardar en el backend. Lo recuerda en `<nombre>-pending` (el mismo almacenamiento que el idioma) y reintenta el guardado al volver la red (`online`), con esperas de 2 s, 10 s y 30 s, y cuando se llama a `retry()` (el usuario) o a `start()` (la app al cargar). `subscribe` avisa de cada cambio para que `useLocale().pending` se actualice.
  *
- * @param options - `Options`. `persistence`: cómo leer y escribir el pendiente. `locales`: idiomas válidos (un valor guardado que no está se ignora). `save`: guarda un idioma en el backend y lanza si falla. `onError`: recibe cada fallo de un reintento.
+ * @param options - `Options`. `persistence`: cómo leer y escribir el pendiente. `locales`: idiomas válidos (un valor guardado que no está se ignora). `save`: guarda un idioma en el backend y lanza si falla. `onError`: recibe cada fallo de un reintento. `onSaved`: se llama cuando un reintento guardó el idioma y el pendiente se borró (para avisar a las otras pestañas).
  *
  * @example
  * const pending = new PendingSave({ persistence, locales, save, onError });
@@ -29,6 +30,10 @@ export class PendingSave {
   private running?: Promise<boolean>;
 
   private listening = false;
+
+  private stopped = false;
+
+  private started = false;
 
   private readonly listeners = new Set<() => void>();
 
@@ -51,8 +56,11 @@ export class PendingSave {
   };
 
   start(): void {
+    this.stopped = false;
     if (this.locale === undefined) return;
     this.listen();
+    if (this.started) return;
+    this.started = true;
     void this.retry();
   }
 
@@ -92,6 +100,7 @@ export class PendingSave {
   };
 
   dispose(): void {
+    this.stopped = true;
     this.cancel();
     if (!this.listening) return;
     globalThis.removeEventListener?.('online', this.online);
@@ -111,10 +120,12 @@ export class PendingSave {
     }
     if (this.locale !== locale) return this.locale === undefined;
     this.clear();
+    this.options.onSaved?.(locale);
     return true;
   }
 
   private schedule(): void {
+    if (this.stopped) return;
     const delay = SAVE_RETRY_DELAYS[this.attempts];
     if (delay === undefined) return;
     this.attempts += 1;
@@ -135,7 +146,7 @@ export class PendingSave {
   };
 
   private listen(): void {
-    if (this.listening) return;
+    if (this.listening || this.stopped) return;
     globalThis.addEventListener?.('online', this.online);
     this.listening = true;
   }

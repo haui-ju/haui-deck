@@ -332,7 +332,7 @@ describe('guardado', () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it('save se ejecuta antes de escribir el storage y de cambiar el idioma', async () => {
+  it('aplica el idioma y escribe el storage sin esperar a save, que corre por detrás', async () => {
     const order: string[] = [];
     const i18n = make({
       persist: {
@@ -344,8 +344,9 @@ describe('guardado', () => {
     });
     await i18n.ready();
     await i18n.setLocale('en');
-    expect(order).toEqual(['save:es:null']);
     expect(localStorage.getItem('locale')).toBe('en');
+    await wait(5);
+    expect(order).toEqual(['save:en:en']);
   });
 
   it('si save falla aplica el idioma igual, lo deja pendiente, devuelve true y avisa', async () => {
@@ -364,6 +365,7 @@ describe('guardado', () => {
     expect(await i18n.setLocale('en')).toBe(true);
     expect(i18n.getLocale()).toBe('en');
     expect(localStorage.getItem('locale')).toBe('en');
+    await wait(5);
     expect(localStorage.getItem('locale-pending')).toBe('en');
     expect(i18n.isPending()).toBe(true);
     expect(onError).toHaveBeenCalledWith(error, 'en');
@@ -392,11 +394,13 @@ describe('guardado', () => {
     await i18n.ready();
     await i18n.setLocale('en');
     await i18n.setLocale('es');
+    await wait(80);
     events.length = 0;
     const first = i18n.setLocale('en');
     await wait(5);
     const second = i18n.setLocale('es');
-    expect(await Promise.all([first, second])).toEqual([false, true]);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    await wait(80);
     expect(events).toEqual(['inicio en', 'fin en', 'inicio es', 'fin es']);
     expect(i18n.getLocale()).toBe('es');
     expect(localStorage.getItem('locale')).toBe('es');
@@ -411,8 +415,10 @@ describe('guardado', () => {
     const i18n = make({ persist: { save } });
     await i18n.ready();
     expect(await i18n.setLocale('en')).toBe(true);
+    await wait(5);
     expect(i18n.isPending()).toBe(true);
     expect(await i18n.setLocale('en')).toBe(true);
+    await wait(5);
     expect(i18n.isPending()).toBe(false);
   });
 

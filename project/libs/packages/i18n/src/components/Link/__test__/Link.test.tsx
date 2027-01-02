@@ -73,6 +73,12 @@ describe('Link', () => {
     expect(hrefOf(<Link href="mailto:a@b.c">a</Link>)).toBe('mailto:a@b.c');
   });
 
+  it('un href vacío o relativo a la página actual no se toca', () => {
+    expect(hrefOf(<Link href="">a</Link>)).toBe('');
+    expect(hrefOf(<Link href=".">a</Link>)).toBe('.');
+    expect(hrefOf(<Link href="../x">a</Link>)).toBe('../x');
+  });
+
   it('//host se trata como ruta interna, no como otro sitio', () => {
     expect(hrefOf(<Link href="//evil.com">a</Link>)).toBe('/en/evil.com');
   });

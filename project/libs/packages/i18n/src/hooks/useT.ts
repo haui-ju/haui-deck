@@ -6,6 +6,8 @@ import { scopedTranslator } from '@lib/scopedTranslator';
 
 type Report = (key: string) => void;
 
+type Rule = (key: string, caseKey: string) => void;
+
 const SHARED = new WeakMap<object, WeakMap<object, Map<string, Translator<Dictionary>>>>();
 
 const NO_REPORT: Report = () => undefined;
@@ -23,14 +25,15 @@ const sharedTranslator = (
   dictionary: Dictionary,
   scope: string,
   report: Report,
-  locale: string
+  locale: string,
+  rule?: Rule
 ): Translator<Dictionary> => {
   const byScope = scopesOf(dictionary, report);
   const scopeKey = `${locale}\0${scope}`;
   const fullKey = `${locale}\0`;
   const cached = byScope.get(scopeKey);
   if (cached) return cached;
-  const full = byScope.get(fullKey) ?? richTranslator(dictionary, report, locale);
+  const full = byScope.get(fullKey) ?? richTranslator(dictionary, report, locale, rule);
   byScope.set(fullKey, full);
   if (scope === '') return full;
   const scoped = scopedTranslator(full, scope);
@@ -66,6 +69,7 @@ export const useT: UseT = (scope?: string | null) => {
     dictionary,
     scope ?? '',
     i18n.reportMissing ?? NO_REPORT,
-    locale
+    locale,
+    i18n.reportRule
   ) as never;
 };

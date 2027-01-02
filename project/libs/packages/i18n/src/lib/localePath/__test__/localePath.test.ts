@@ -9,7 +9,13 @@ describe('localePath', () => {
 
   it('la raíz queda en /<idioma>', () => {
     expect(localePath('es', '/')).toBe('/es');
-    expect(localePath('es', '')).toBe('/es');
+  });
+
+  it('una ruta relativa a la página actual queda igual', () => {
+    for (const path of ['', '.', '..', './x', '../x', '..?a=1', '.#top']) {
+      expect(localePath('es', path)).toBe(path);
+    }
+    expect(localePath('es', '..x')).toBe('/es/..x');
   });
 
   it('conserva query y hash', () => {

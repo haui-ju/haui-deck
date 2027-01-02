@@ -43,10 +43,11 @@ const fromRequest = async (config: NextConfig, cookieName: string): Promise<Loca
 const fallbackAfter = async (
   config: NextConfig,
   cookieName: string,
-  error: unknown
+  error: unknown,
+  quiet = false
 ): Promise<Decision> => {
   const locale = await fromRequest(config, cookieName);
-  console.error(error);
+  if (!quiet || config.dev) console.error(error);
   config.onError?.(error, locale);
   return { locale, origin: 'fallback' };
 };
@@ -78,7 +79,8 @@ const decide = async (config: NextConfig, cookieName: string): Promise<Decision>
     return fallbackAfter(
       config,
       cookieName,
-      new Error(`resolve superó resolveTimeout (${limit} ms)`)
+      new Error(`resolve superó resolveTimeout (${limit} ms)`),
+      true
     );
   }
   if (outcome.kind === 'error') {
@@ -96,7 +98,7 @@ const revalidateOf = (config: NextConfig): LoadedI18n['revalidate'] => {
 /**
  * Decide el idioma de la petición en el servidor y carga su diccionario.
  *
- * Orden: un guardado pendiente (cookie `<nombre>-pending`, sin consultar al backend), `resolve()` (tu backend, la fuente de la verdad, con `resolveTimeout` de 500 ms por defecto), la cookie de `persist.storage`, `Accept-Language` y `defaultLocale`; si `resolve` devuelve un idioma que no existe se usa `defaultLocale`; si falla (menos las señales internas de Next, como `cookies()` en una ruta estática, que se relanzan) o tarda más de `resolveTimeout`, se avisa a `onError` y se sigue el mismo orden que cuando no devuelve nada (cookie, `Accept-Language`, `defaultLocale`). La llamada se aborta (`signal`) al vencer; si el servidor no obtuvo respuesta (`origin: 'fallback'`) y `resolve` es una server action, `I18nProvider` la reintenta desde el cliente (1 s y 3 s) y aplica su respuesta (cookie + `router.refresh()`). `loadTimeout` no aplica: el diccionario se carga en el servidor. Valida la config al llamarse (`locales` no vacío y sin repetidos, `defaultLocale` en `locales`, un cargador por idioma, `resolveTimeout` entero entre 1 y 2 147 483 647, `maxAge` finito y positivo; `dev` llega al cliente en el resultado) y lanza un `Error` que nombra la opción. Un cargador que no devuelve un objeto de traducciones lanza un error. Con `routing` (idioma en la URL) el idioma sale de `routing.url()`, validado contra `locales` (si no existe, `notFound()`), sin `resolve`, cookies ni cabeceras: la página puede ser estática. El resultado se comparte durante la petición (lo usan el layout y `getT`) y incluye `origin` (`'backend'`, `'fallback'` o `'local'`), `dir` (`'rtl'` o `'ltr'`) para `<html lang={i18n.locale} dir={i18n.dir}>` y se pasa tal cual al `I18nProvider` de `@haui-ju/i18n/next/client`.
+ * Orden: un guardado pendiente (cookie `<nombre>-pending`, sin consultar al backend), `resolve()` (tu backend, la fuente de la verdad, con `resolveTimeout` de 500 ms por defecto), la cookie de `persist.storage`, `Accept-Language` y `defaultLocale`; si `resolve` devuelve un idioma que no existe se usa `defaultLocale`; si falla (menos las señales internas de Next, como `cookies()` en una ruta estática, que se relanzan) o tarda más de `resolveTimeout`, se avisa a `onError` (el vencimiento de `resolveTimeout` solo va a `console.error` con `dev: true`, porque en móvil es normal) y se sigue el mismo orden que cuando no devuelve nada (cookie, `Accept-Language`, `defaultLocale`). La llamada se aborta (`signal`) al vencer; si el servidor no obtuvo respuesta (`origin: 'fallback'`) y `resolve` es una server action, `I18nProvider` la reintenta desde el cliente (1 s y 3 s) y aplica su respuesta (cookie + `router.refresh()`). `loadTimeout` no aplica: el diccionario se carga en el servidor. Valida la config al llamarse (`locales` no vacío y sin repetidos, `defaultLocale` en `locales`, un cargador por idioma, `resolveTimeout` entero entre 1 y 2 147 483 647, `maxAge` finito y positivo; `dev` llega al cliente en el resultado) y lanza un `Error` que nombra la opción. Un cargador que no devuelve un objeto de traducciones lanza un error. Con `routing` (idioma en la URL) el idioma sale de `routing.url()`, validado contra `locales` (si no existe, `notFound()`), sin `resolve`, cookies ni cabeceras: la página puede ser estática. El resultado se comparte durante la petición (lo usan el layout y `getT`) y incluye `origin` (`'backend'`, `'fallback'` o `'local'`), `dir` (`'rtl'` o `'ltr'`) para `<html lang={i18n.locale} dir={i18n.dir}>` y se pasa tal cual al `I18nProvider` de `@haui-ju/i18n/next/client`.
  *
  * @param config - `NextConfig`. Como la de `createI18n`, pero `persist` es obligatorio y solo admite una cookie (`persist: { storage: 'cookie', save }`).
  *

@@ -175,6 +175,14 @@ describe('loadI18n', () => {
       expect((await loadI18n(make({ resolve: async () => 'en' }))).locale).toBe('en');
     });
 
+    it('el vencimiento de resolveTimeout no va a console.error sin dev, pero sí con dev', async () => {
+      jar.cookie = 'en';
+      await loadI18n(make({ resolve: slow, resolveTimeout: 10 }));
+      expect(console.error).not.toHaveBeenCalled();
+      await loadI18n(make({ resolve: slow, resolveTimeout: 10, dev: true }));
+      expect(console.error).toHaveBeenCalledTimes(1);
+    });
+
     it('avisa a onError con el timeout', async () => {
       jar.cookie = 'en';
       const onError = vi.fn();

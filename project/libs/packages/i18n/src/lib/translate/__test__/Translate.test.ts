@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Translate } from '@lib/translate';
 
 const es = {
@@ -245,5 +245,20 @@ describe('Translate nunca lanza', () => {
   it('solo lee claves propias: una clave heredada no existe', () => {
     const inherited = Object.create({ polluted: 'YES' });
     expect(Translate.translator(inherited)('polluted' as never)).toBe('polluted');
+  });
+});
+
+describe('claves que parecen regla pero no se reconocen', () => {
+  it('avisa una vez a onInvalidRule y las trata como texto exacto', () => {
+    const entry = { '=>5': 'raro', '==3': 'doble', other: 'otro' };
+    const dictionary = { items: entry };
+    const onInvalid = vi.fn();
+    const t = Translate.translator<typeof dictionary>(dictionary, undefined, 'es', onInvalid);
+    expect((t as unknown as (key: string, value: number) => string)('items', 9)).toBe('otro');
+    expect(onInvalid).toHaveBeenCalledWith('items', '=>5');
+    expect(onInvalid).toHaveBeenCalledWith('items', '==3');
+    expect(onInvalid).toHaveBeenCalledTimes(2);
+    (t as unknown as (key: string, value: number) => string)('items', 9);
+    expect(onInvalid).toHaveBeenCalledTimes(2);
   });
 });

@@ -169,6 +169,7 @@ describe('guardado pendiente', () => {
     expect(i18n.isPending()).toBe(false);
     expect(await i18n.setLocale('en')).toBe(true);
     expect(i18n.getLocale()).toBe('en');
+    await vi.advanceTimersByTimeAsync(0);
     expect(i18n.isPending()).toBe(true);
     expect(jar()).toContain('locale-pending=en');
     expect(jar()).toContain('locale=en');
@@ -202,6 +203,7 @@ describe('guardado pendiente', () => {
     const i18n = make({ persist: { storage: 'cookie', save } });
     await settle(i18n);
     await i18n.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
     expect(await i18n.retrySave()).toBe(false);
     expect(await i18n.retrySave()).toBe(true);
     expect(i18n.isPending()).toBe(false);
@@ -215,6 +217,7 @@ describe('guardado pendiente', () => {
     const i18n = make({ persist: { storage: 'cookie', save } });
     await settle(i18n);
     await i18n.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
     window.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(0);
     expect(save).toHaveBeenCalledTimes(2);
@@ -294,6 +297,7 @@ describe('guardado pendiente', () => {
     const i18n = make({ persist: { storage: 'localStorage', save: down() } });
     await settle(i18n);
     await i18n.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
     expect(localStorage.getItem('locale-pending')).toBe('en');
     localStorage.clear();
   });
@@ -472,6 +476,7 @@ describe('cookie sameSite', () => {
     const i18n = make({ persist: { storage: { type: 'cookie', sameSite: 'none' }, save } });
     await settle(i18n);
     await i18n.setLocale('en');
+    await vi.advanceTimersByTimeAsync(0);
     expect(writes.filter(write => write.includes('SameSite=None; Secure'))).toHaveLength(2);
     expect(writes.some(write => write.startsWith('locale-pending=en;'))).toBe(true);
   });

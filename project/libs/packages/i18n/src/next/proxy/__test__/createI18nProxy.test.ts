@@ -83,8 +83,31 @@ describe('createI18nProxy', () => {
     expect(target.pathname.startsWith('/en/')).toBe(true);
   });
 
-  it('un idioma en mayúsculas no cuenta como prefijo', () => {
-    expect(location('/EN/about')).toBe('http://localhost:5196/es/EN/about');
+  it('un idioma en otras mayúsculas redirige (308) a la forma canónica conservando la query', () => {
+    const response = run('/EN/about?tab=1');
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe('http://localhost:5196/en/about?tab=1');
+    expect(location('/ES')).toBe('http://localhost:5196/es');
+  });
+
+  it('las rutas de metadatos y las internas de desarrollo no se prefijan', () => {
+    const paths = [
+      '/opengraph-image',
+      '/twitter-image',
+      '/icon',
+      '/apple-icon',
+      '/icon1',
+      '/opengraph-image-3f2a',
+      '/icon/0',
+      '/__nextjs_original-stack-frame',
+    ];
+    for (const path of paths) expect(location(path)).toBeNull();
+    expect(location('/iconography')).toBe('http://localhost:5196/es/iconography');
+  });
+
+  it('el matcher excluye las mismas rutas', () => {
+    expect(i18nMatcher).toContain('__nextjs');
+    expect(i18nMatcher).toContain('opengraph-image');
   });
 
   it('una ruta con punto que no es un archivo se prefija', () => {
