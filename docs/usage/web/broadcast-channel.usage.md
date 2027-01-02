@@ -23,54 +23,54 @@ Cada subruta se empaqueta aparte: una app que solo importa `broadcast-channel` n
 
 Sigue la jerarquía de `architecture-base.md`, no "todo es carpeta con `index.ts`":
 
-- **Ámbito:** cada pieza vive en el ancestro común más bajo de quienes la usan. Lo que solo usa una pieza va dentro de ella.
+- **Ámbito:** cada pieza vive en el ancestro común más bajo de quienes la usan. Un solo consumidor: dentro de él.
+- **El `index` lleva el código.** La subruta `broadcast-channel/` es la pieza de la clase `Broadcast`: su `index.ts` **es** la clase (y reexporta los tipos públicos), sin una carpeta `lib/broadcast/` intermedia que solo usaría la entrada. Igual `react/index.ts` **es** el hook `useSharedState`; si algún día hay un segundo hook, `react/` pasa a colección (un archivo por hook y el `index` los reexporta).
 - **Archivo o carpeta:** una pieza sin partes propias es un archivo; pasa a carpeta con `index.ts` cuando tiene partes propias (una lib, sus pruebas, una pieza hija).
 - **Ayuda de un solo uso:** se queda en el archivo que la usa (por ejemplo, el id de la pestaña vive dentro de `envelope`).
-- **El `index` lleva el código**; solo las entradas públicas (`index.ts` de la subruta y `react/index.ts`) reexportan.
-- **Las pruebas**, en el `__test__/` de su carpeta.
+- **Tipos** en `*.type.ts` junto a su pieza; **pruebas** en el `__test__/` de su carpeta.
 
 ```
 project/libs/packages/web/
   package.json                       @haui-ju/web; exports: ./broadcast-channel y ./broadcast-channel/react; react como peer opcional
-  tsdown.config.ts                   una entrada por subruta
+  tsdown.config.ts                   una entrada por subruta y por /react
   src/
-    broadcast-channel/
-      index.ts                       entrada de la subruta: API pública, solo reexporta
-      types/broadcast-channel.type.ts   Channels, Namespaces, Scope, SharedState, BroadcastConfig
-      react/index.ts                 entrada /react: solo reexporta useSharedState
-      hooks/
-        useSharedState.ts            useSyncExternalStore(subscribe, get, initial)
+    broadcast-channel/               sin index en la raíz de src: solo se importan las subrutas
+      index.ts                       la clase Broadcast; reexporta los tipos públicos
+      broadcast-channel.type.ts      Channels, Namespaces, Scope, SharedState, BroadcastConfig
+      __test__/Broadcast.test.ts
+      react/
+        index.ts                     el hook useSharedState: useSyncExternalStore(subscribe, get, () => initial)
         __test__/useSharedState.test.tsx
-      lib/
-        Broadcast/                   clase estática; usa scope, config y channelPool
-          index.ts
-          __test__/
-        scope/                       createScope(namespace); solo lo usa Broadcast
+      lib/                           lo que usa la clase
+        scope/                       createScope(namespace); lo usa Broadcast (root e in)
           index.ts
           lib/channelName.ts         nombre real <namespace>:<canal>; solo lo usa scope
           sharedState/               pieza hija: solo la crea scope
             index.ts
             __test__/
           __test__/
-        channelPool/                 un BroadcastChannel por nombre; lo usan Broadcast y scope
+        channelPool/                 un BroadcastChannel por nombre; lo usan Broadcast (close, closeAll) y scope
           index.ts
           __test__/
         envelope/                    sobre interno { kind, id, from, data }; lo usan channelPool y scope
           index.ts
           __test__/
-        config/                      timeouts y onListenError; lo usan channelPool y scope
+        config/                      timeouts y onListenError; lo usan Broadcast, channelPool y scope
           index.ts
           __test__/
-        isBrowser.ts                 hay window y BroadcastChannel; lo usan channelPool y sharedState; sin partes propias
+        isBrowser.ts                 hay window y BroadcastChannel; lo usan channelPool, scope y sharedState; sin partes propias
 ```
 
-Si una pieza gana o pierde consumidores durante la implementación, sube o baja según la regla de ámbito; el árbol de arriba es el punto de partida.
-
-La próxima API (`web-locks`) será otra carpeta hermana, `src/web-locks/`, con la misma forma.
+Si una segunda subruta (por ejemplo `web-locks`) necesita algo de aquí (como `isBrowser`), sube a `src/lib/` del paquete. Si una pieza gana o pierde consumidores durante la implementación, sube o baja según la regla de ámbito.
 
 ## 3. Archivos del proyecto
 
-Cada proyecto tiene una carpeta `src/web/` con una carpeta por subruta de `@haui-ju/web` que use. La skill los crea; los dos archivos existen siempre.
+Cada proyecto tiene una carpeta `src/web/` con una carpeta por subruta de `@haui-ju/web` que use (cada una agrupa sus archivos, como `src/i18n/`). La skill los crea; los dos archivos existen siempre. `src/web/` y `src/providers/` son carpetas de primer nivel nuevas: llevan su alias (`@web/*` y `@providers/*`, en `tsconfig.json`, el bundler y vitest) y se agregan a `architecture.md` con sus capas. Se importan siempre por alias, nunca con `../`.
+
+| Carpeta | Para qué | Puede importar de |
+| --- | --- | --- |
+| `src/web/` | configuración del proyecto para cada subruta de `@haui-ju/web` | paquetes y `lib` |
+| `src/providers/` | providers de cliente que envuelven la app (hoy `I18nClientProvider`; mañana otros, como el de queries) | paquetes, `i18n` y `web` |
 
 ```
 src/web/
@@ -137,8 +137,8 @@ Se carga una vez, antes de cualquier `listen` o `send`, en un archivo que solo c
 
 | Proyecto | Dónde |
 | --- | --- |
-| React (Vite) | Primera línea de `src/main.tsx`: `import './web/broadcast-channel/config';` |
-| Next | `src/instrumentation-client.ts` (Next lo ejecuta en el navegador antes de hidratar): `import './web/broadcast-channel/config';` |
+| React (Vite) | Primera línea de `src/main.tsx`: `import '@web/broadcast-channel/config';` |
+| Next | `src/instrumentation-client.ts` (Next lo ejecuta en el navegador antes de hidratar): `import '@web/broadcast-channel/config';` |
 
 ## 4. API
 
@@ -251,16 +251,25 @@ El usuario nunca ve estos nombres; están aquí para entender qué pasa en el na
 ### Leer un estado compartido
 
 ```tsx
+import type { FC } from 'react';
 import { useSharedState } from '@haui-ju/web/broadcast-channel/react';
+import { cartState } from '@store/cartState';
 
+/**
+ * Botón con el número de items del carrito, igual en todas las pestañas.
+ */
 const CartBadge: FC = () => {
   const cart = useSharedState(cartState);
   return <button onClick={() => cartState.set(cart => ({ items: cart.items + 1 }))}>{cart.items}</button>;
 };
+
+export default CartBadge;
 ```
 
+`cartState` (el `sharedState` de la sección 4) vive en el `store/` de su ámbito: el del proyecto si lo usan 2 o más vistas, el de la vista si no.
+
 - `useSharedState(estado)` **solo lee**: devuelve el valor y vuelve a pintar cuando cambia. Para escribir se usa `cartState.set`, igual que fuera de React.
-- Por dentro es `useSyncExternalStore(estado.subscribe, estado.get, estado.initial)`, la API oficial de React para estados externos: evita pintados a medias en el renderizado concurrente y usa `initial` al hidratar (sección 8.3).
+- Por dentro es `useSyncExternalStore(estado.subscribe, estado.get, () => estado.initial)`, la API oficial de React para estados externos: evita pintados a medias en el renderizado concurrente y usa `initial` al hidratar (sección 8.3).
 - Varios componentes con el mismo `cartState` siempre coinciden, porque leen el mismo estado.
 
 ### Escuchar en un componente
@@ -276,10 +285,18 @@ useEffect(() => Broadcast.in('shop').listen('stock', data => markSoldOut(data.sk
 No hace falta un hook: se llama donde ocurre la acción.
 
 ```tsx
+import type { FC } from 'react';
+import { cartState } from '@store/cartState';
+
+/**
+ * Botón que suma un item al carrito.
+ */
 const AddToCart: FC = () => {
   const add = () => cartState.set(cart => ({ items: cart.items + 1 }));
   return <button onClick={add}>Agregar</button>;
 };
+
+export default AddToCart;
 ```
 
 ## 7. Con i18n
@@ -303,7 +320,7 @@ export const i18n = createI18n({
 
 ### Next
 
-El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en un provider de cliente del proyecto, que genera la skill de i18n en `src/providers/I18nClientProvider.tsx` (un archivo: no tiene partes propias):
+El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en un provider de cliente del proyecto, que genera la skill de i18n en `src/providers/I18nClientProvider.tsx` (un archivo: no tiene partes propias; es un componente, con `FC` y `export default`):
 
 ```tsx
 'use client';
@@ -312,12 +329,18 @@ import type { ComponentProps, FC } from 'react';
 import { Broadcast } from '@haui-ju/web/broadcast-channel';
 import { I18nProvider } from '@haui-ju/i18n/next/client';
 
-export const I18nClientProvider: FC<ComponentProps<typeof I18nProvider>> = props => (
-  <I18nProvider {...props} broadcast={Broadcast} />
-);
+type Props = Omit<ComponentProps<typeof I18nProvider>, 'broadcast'>;
+
+/**
+ * Provider de i18n para Next que le pasa `Broadcast` desde el cliente.
+ * @param props Las mismas props de `I18nProvider`, menos `broadcast`.
+ */
+const I18nClientProvider: FC<Props> = props => <I18nProvider {...props} broadcast={Broadcast} />;
+
+export default I18nClientProvider;
 ```
 
-El layout usa `<I18nClientProvider {...i18n}>` en lugar de `<I18nProvider {...i18n}>`.
+El layout importa `import I18nClientProvider from '@providers/I18nClientProvider';` y usa `<I18nClientProvider {...i18n}>` en lugar de `<I18nProvider {...i18n}>`.
 
 ### Qué hace i18n con `broadcast`
 
@@ -366,7 +389,7 @@ const onBuy = async () => {
 
 - Al cambiar de ruta, los componentes se desmontan y sus `listen` se quitan con la limpieza del `useEffect`; el canal se cierra solo si nadie más lo usa.
 - Los `sharedState` viven en el módulo y sobreviven a las navegaciones del cliente; una recarga completa vuelve al inicial y pregunta otra vez.
-- `config.ts` se carga en `instrumentation-client.ts`, que solo corre en el navegador (Next 15.3 o posterior; el peer de i18n ya exige Next 16).
+- `src/web/broadcast-channel/config.ts` se carga (`@web/broadcast-channel/config`) en `instrumentation-client.ts`, que solo corre en el navegador (Next 15.3 o posterior; el peer de i18n ya exige Next 16).
 
 ### 8.5 React sin SSR (Vite)
 
@@ -454,7 +477,9 @@ Las pruebas de la propia librería aíslan cada caso con un namespace único.
 | Escuchar en React | `useEffect` con `listen`; sin `useListener` | Decidido |
 | Namespaces | `root` interno para los globales; `Broadcast.in('…')`; declarados en `interface Namespaces`; agrupación por convención | Decidido |
 | Archivos del proyecto | `src/web/broadcast-channel/channels.type.ts` (con `export {}`) y `config.ts`, siempre creados; `src/web/` y `src/providers/` son carpetas nuevas del estándar y se agregan a `architecture.md` en el change | Decidido |
-| Carpetas de la librería | Jerarquía por ámbito (sección 2), no una carpeta por pieza | Decidido |
+| Carpetas de la librería | Jerarquía por ámbito (sección 2), no una carpeta por pieza; `broadcast-channel/index.ts` es la clase y `react/index.ts` el hook | Decidido |
+| Alias y capas de las carpetas nuevas | `@web/*` (paquetes y `lib`) y `@providers/*` (paquetes, `i18n` y `web`); se agregan a `architecture.md` | Decidido |
+| Dónde vive un `sharedState` del proyecto | En `store/` de su ámbito, con su nombre (`store/cartState.ts`), no como hook; se agrega a `state-and-data.md` | Decidido |
 | `config` | `timeouts` (`ask` 300 ms, `countTabs` 100 ms) y `onListenError`; sin `dev` ni `namespace` | Decidido |
 | Carga de `config.ts` | `src/main.tsx` (Vite) o `src/instrumentation-client.ts` (Next) | Decidido |
 | `sharedState` | En la primera versión; uno por canal; `set` con valor o función; pregunta al primer uso, en `pageshow` y en `resume` | Decidido |
