@@ -1,0 +1,77 @@
+## ADDED Requirements
+
+### Requirement: Paquete `@haui-ju/web` con una subruta por API
+`project/libs/packages/web` SHALL ser el paquete `@haui-ju/web` en versión `1.0.0`, sin dependencias en ejecución, con `react` (`>=19.0.0 <20`) y `typescript` (`>=5.5.0`) como peers opcionales, `publishConfig` a GitHub Packages y `exports` `./broadcast-channel` y `./broadcast-channel/react`. Cada subruta MUST empaquetarse aparte y `pnpm -C project/libs check` SHALL incluir el paquete (build, tipos, lint y pruebas).
+
+#### Scenario: Salidas del build
+- **WHEN** se ejecuta `pnpm -C project/libs/packages/web build`
+- **THEN** `dist/` tiene `broadcast-channel.mjs`, `broadcast-channel-react.mjs` y sus `.d.mts`, y solo `broadcast-channel-react.mjs` empieza con `'use client';`
+
+#### Scenario: Sin código de Node
+- **WHEN** se revisan los `.mjs` de `dist/`
+- **THEN** no importan módulos `node:` ni dependencias distintas de `react`
+
+### Requirement: Canales tipados por el proyecto
+`@haui-ju/web/broadcast-channel` SHALL exportar las interfaces `Channels` y `Namespaces` para completarlas con `declare module`; con ellas declaradas, un canal o namespace inexistente y datos con otra forma MUST NOT compilar. Sin declarar nada SHALL aceptar cualquier nombre y cualquier dato. `Namespaces` MUST NOT admitir `root`.
+
+#### Scenario: Forma equivocada
+- **WHEN** el proyecto declara `shop: { cart: { items: number } }` y llama `Broadcast.in('shop').send('cart', { items: 'tres' })`
+- **THEN** TypeScript da error de tipos (prueba en `project/libs/packages/web/src/broadcast-channel/__test__/Broadcast.types.test.ts`)
+
+#### Scenario: Completar desde el paquete publicado
+- **WHEN** un proyecto consume `dist/` y declara `Channels.session` con `declare module '@haui-ju/web/broadcast-channel'`
+- **THEN** `Broadcast.send('sesion', …)` no compila y `waitFor('session', d => d.type === 'login')` estrecha el tipo
+
+### Requirement: Escuchar y enviar
+`Broadcast` y `Broadcast.in(namespace)` SHALL ofrecer `subscribe(canal, función u objeto por type)` que devuelve `unsubscribe`, y `send(canal, datos, { includeSelf })`. El canal real MUST llamarse `root:<canal>` (global) o `<namespace>:<canal>`. `send` SHALL llegar a las demás pestañas y solo a esta con `includeSelf`. Todos los `subscribe` de un canal SHALL compartir un `BroadcastChannel`, que se cierra cuando nadie escucha. Un `subscribe` que lanza MUST NOT impedir que los demás reciban y SHALL ir a `onSubscribeError`; un mensaje sin el sobre interno SHALL descartarse y avisarse a `onSubscribeError`. Un dato no clonable MUST hacer que `send` lance un error que nombra el canal; un `:` o un nombre vacío en namespace o canal MUST lanzar.
+
+#### Scenario: Objeto por type
+- **WHEN** otra pestaña envía `{ type: 'logout', redirect: true }` y se escucha con `{ login, logout }`
+- **THEN** solo `logout` se llama, con el mensaje
+
+#### Scenario: Dato no clonable
+- **WHEN** se llama `Broadcast.in('shop').send('cart', () => 1)`
+- **THEN** lanza un error cuyo mensaje contiene `shop:cart`
+
+### Requirement: Preguntar, esperar y contar
+`ask` SHALL devolver la primera respuesta de un `answer` de otra pestaña, o `undefined` al vencer `timeout` (300 ms por defecto) o al cancelar con `signal`. `answer` SHALL registrar una función por canal y la última MUST reemplazar a la anterior. `waitFor(canal, condición, { timeout, signal })` SHALL devolver el primer mensaje que cumpla la condición o `undefined` (30 000 ms por defecto o cancelación), y MUST dejar de escuchar al terminar. `countTabs` SHALL contar las pestañas con el canal abierto, incluida la actual, esperando `timeout` (100 ms por defecto). El tiempo SHALL resolverse: la llamada, luego `config`, luego el valor por defecto; todo en milisegundos.
+
+#### Scenario: Prioridad del timeout
+- **WHEN** `config({ timeouts: { ask: 1000 } })` y se llama `ask('cart', { timeout: 50 })` sin otras pestañas
+- **THEN** la llamada devuelve `undefined` a los 50 ms y una segunda `ask('cart')` a los 1000 ms
+
+#### Scenario: waitFor deja de escuchar
+- **WHEN** `waitFor` recibe un mensaje que cumple o vence su timeout
+- **THEN** el canal real se cierra si nadie más lo escucha
+
+### Requirement: Estado compartido y reinicio
+`sharedState(canal, inicial)` SHALL devolver un valor con `get`, `set` (valor o función), `subscribe`, `reset` e `initial`, sincronizado entre pestañas por el canal `<namespace>:<canal>:state`, sin mezclarse con `subscribe` del canal. MUST devolver el mismo estado por canal e ignorar un segundo `inicial`. Al crearse, en `pageshow` con `persisted` y en `resume` SHALL preguntar el valor actual. `estado.reset()`, `Broadcast.in(ns).reset()` y `Broadcast.reset()` SHALL reiniciar en todas las pestañas; los dos últimos con un solo mensaje de control que también reinicia los estados que solo existen en otra pestaña.
+
+#### Scenario: Pestaña nueva
+- **WHEN** una pestaña con el carrito en `{ items: 2 }` ya existe y otra crea `sharedState('cart', { items: 0 })`
+- **THEN** la nueva termina en `{ items: 2 }`
+
+#### Scenario: Reinicio de un namespace
+- **WHEN** una pestaña sin estados llama `Broadcast.in('shop').reset()` y otra tiene `shop.cart` y `docs.reader` cambiados
+- **THEN** `shop.cart` vuelve al inicial y `docs.reader` no cambia
+
+### Requirement: Dejar de escuchar y limpiar
+`unsubscribeAll(canal)` SHALL quitar las suscripciones de usuario de un canal en esta pestaña y `unsubscribeAllTabs(canal)` en todas, actuando en ese momento; ninguno MUST quitar la sincronía de un `sharedState`. `dispose()` SHALL cerrar todos los canales, quitar las suscripciones y olvidar los estados solo en esta pestaña y sin avisar a nadie.
+
+#### Scenario: Estado intacto
+- **WHEN** se llama `unsubscribeAllTabs('cart')` y luego otra pestaña hace `set` en el `sharedState` `cart`
+- **THEN** el estado de esta pestaña recibe el cambio
+
+### Requirement: Sin navegador no hace nada
+Sin `window` (aunque Node tenga `BroadcastChannel`), la librería MUST NOT crear ningún `BroadcastChannel`; `subscribe` y `answer` SHALL devolver una función vacía, `send`, `unsubscribeAll`, `unsubscribeAllTabs`, `reset`, `dispose` y `sharedState().set` no hacen nada, `ask` y `waitFor` devuelven `undefined` al instante, `countTabs` devuelve `0` y `sharedState().get` devuelve el inicial.
+
+#### Scenario: Servidor
+- **WHEN** se ejecuta en un entorno Node sin `window` con un `BroadcastChannel` global espía
+- **THEN** ningún método lo construye y los valores devueltos son los de la tabla
+
+### Requirement: `useSharedState` en React
+`@haui-ju/web/broadcast-channel/react` SHALL exportar `useSharedState(estado)` como `useSyncExternalStore(estado.subscribe, estado.get, () => estado.initial)`: solo lee, vuelve a pintar cuando el estado cambia, usa `initial` al hidratar sin error de hidratación y funciona en modo estricto.
+
+#### Scenario: Hidratación con otro valor real
+- **WHEN** el HTML del servidor pinta `initial` (`0`) y el navegador ya tiene `{ items: 3 }`
+- **THEN** `hydrateRoot` no reporta errores y después pinta `3`

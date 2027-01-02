@@ -36,7 +36,7 @@ project/libs/packages/web/
   src/
     broadcast-channel/               sin index en la raíz de src: solo se importan las subrutas
       index.ts                       la clase Broadcast; reexporta los tipos públicos
-      broadcast-channel.type.ts      Channels, Namespaces, Scope, SharedState, BroadcastConfig
+      broadcast-channel.type.ts      Scope, SharedState, BroadcastConfig (Channels y Namespaces se declaran en index.ts: así el declare module del proyecto los completa en el .d.ts publicado)
       __test__/Broadcast.test.ts
       react/
         index.ts                     el hook useSharedState: useSyncExternalStore(subscribe, get, () => initial)
@@ -325,6 +325,8 @@ El usuario nunca ve estos nombres; están aquí para entender qué pasa en el na
 - `root` es el namespace interno de los canales globales y está reservado: declarar un namespace `root` no compila.
 - El `sharedState` usa su propio canal con el sufijo `:state`, así que no se mezcla con los mensajes del mismo nombre (`shop:cart`).
 - Ni el namespace ni el canal pueden llevar `:` (lanza un error), porque `a:b` + `c` chocaría con `a` + `b:c`.
+- `::control` es el canal interno de `reset` (de namespace o global) y `unsubscribeAllTabs`; ningún `<ns>:<canal>` puede chocar con él porque los nombres no pueden ser vacíos ni llevar `:`.
+- Un `sharedState` responde a un `ask` solo si su valor ya cambió desde el inicial (por un `set`, un mensaje o una respuesta): así una pestaña recién abierta no responde con el inicial y deja a otra en 0.
 - El prefijo evita chocar con otras librerías que usen `new BroadcastChannel('cart')` a mano.
 
 ## 6. React

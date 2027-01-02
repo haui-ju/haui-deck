@@ -1,0 +1,49 @@
+{
+  "name": "@haui-ju/web",
+  "version": "1.0.0",
+  "description": "Envoltorios de las APIs del navegador del proyecto: BroadcastChannel (Broadcast y useSharedState) para sincronizar pestañas, en Vite y Next",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./broadcast-channel": {
+      "types": "./dist/broadcast-channel.d.mts",
+      "import": "./dist/broadcast-channel.mjs"
+    },
+    "./broadcast-channel/react": {
+      "types": "./dist/broadcast-channel-react.d.mts",
+      "import": "./dist/broadcast-channel-react.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0 <20",
+    "typescript": ">=5.5.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "typescript": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haui-ju/haui-deck.git",
+    "directory": "project/libs/packages/web"
+  }
+}
