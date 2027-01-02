@@ -21,50 +21,50 @@ Cada subruta se empaqueta aparte: una app que solo importa `broadcast-channel` n
 
 ## 2. Carpetas de la librería
 
-Mismo estándar que un proyecto (y que `@haui-ju/i18n`): cada pieza en su carpeta de `lib/` con su `index.ts`, los hooks en `hooks/`, las pruebas en el `__test__/` de su carpeta, y las entradas públicas solo reexportan.
+Sigue la jerarquía de `architecture-base.md`, no "todo es carpeta con `index.ts`":
+
+- **Ámbito:** cada pieza vive en el ancestro común más bajo de quienes la usan. Lo que solo usa una pieza va dentro de ella.
+- **Archivo o carpeta:** una pieza sin partes propias es un archivo; pasa a carpeta con `index.ts` cuando tiene partes propias (una lib, sus pruebas, una pieza hija).
+- **Ayuda de un solo uso:** se queda en el archivo que la usa (por ejemplo, el id de la pestaña vive dentro de `envelope`).
+- **El `index` lleva el código**; solo las entradas públicas (`index.ts` de la subruta y `react/index.ts`) reexportan.
+- **Las pruebas**, en el `__test__/` de su carpeta.
 
 ```
 project/libs/packages/web/
-  package.json                          @haui-ju/web; exports: ./broadcast-channel y ./broadcast-channel/react; react como peer opcional
-  tsdown.config.ts                      una entrada por subruta
+  package.json                       @haui-ju/web; exports: ./broadcast-channel y ./broadcast-channel/react; react como peer opcional
+  tsdown.config.ts                   una entrada por subruta
   src/
     broadcast-channel/
-      index.ts                          entrada de la subruta: reexporta Broadcast y sus tipos
-      react/
-        index.ts                        entrada /react: reexporta useSharedState
-      lib/
-        broadcast/
-          index.ts                      clase estática Broadcast: delega en el ámbito root y crea los de in()
-          broadcast.type.ts             Channels, Namespaces, Scope, SharedState, BroadcastConfig
-          __test__/Broadcast.test.ts
-        scope/
-          index.ts                      createScope(namespace): listen, send, ask, answer, countTabs, waitFor, close, sharedState
-          __test__/scope.test.ts
-        channelName/
-          index.ts                      nombre real <namespace>:<canal>; lanza si alguno trae ':'
-          __test__/channelName.test.ts
-        channelPool/
-          index.ts                      un BroadcastChannel por nombre; se cierra cuando nadie escucha
-          __test__/channelPool.test.ts
-        envelope/
-          index.ts                      sobre interno { kind, id, from, data }; descarta lo que no lo trae
-          envelope.type.ts
-          __test__/envelope.test.ts
-        sharedState/
-          index.ts                      valor compartido: get, set, subscribe, initial; uno por canal
-          __test__/sharedState.test.ts
-        config/
-          index.ts                      timeouts y onListenError
-          __test__/config.test.ts
-        environment/
-          index.ts                      isBrowser: hay window y BroadcastChannel
-          __test__/environment.test.ts
-        tabId/
-          index.ts                      identificador de la pestaña (crypto.randomUUID)
+      index.ts                       entrada de la subruta: API pública, solo reexporta
+      types/broadcast-channel.type.ts   Channels, Namespaces, Scope, SharedState, BroadcastConfig
+      react/index.ts                 entrada /react: solo reexporta useSharedState
       hooks/
-        useSharedState.ts               useSyncExternalStore(subscribe, get, initial)
+        useSharedState.ts            useSyncExternalStore(subscribe, get, initial)
         __test__/useSharedState.test.tsx
+      lib/
+        Broadcast/                   clase estática; usa scope, config y channelPool
+          index.ts
+          __test__/
+        scope/                       createScope(namespace); solo lo usa Broadcast
+          index.ts
+          lib/channelName.ts         nombre real <namespace>:<canal>; solo lo usa scope
+          sharedState/               pieza hija: solo la crea scope
+            index.ts
+            __test__/
+          __test__/
+        channelPool/                 un BroadcastChannel por nombre; lo usan Broadcast y scope
+          index.ts
+          __test__/
+        envelope/                    sobre interno { kind, id, from, data }; lo usan channelPool y scope
+          index.ts
+          __test__/
+        config/                      timeouts y onListenError; lo usan channelPool y scope
+          index.ts
+          __test__/
+        isBrowser.ts                 hay window y BroadcastChannel; lo usan channelPool y sharedState; sin partes propias
 ```
+
+Si una pieza gana o pierde consumidores durante la implementación, sube o baja según la regla de ámbito; el árbol de arriba es el punto de partida.
 
 La próxima API (`web-locks`) será otra carpeta hermana, `src/web-locks/`, con la misma forma.
 
@@ -303,7 +303,7 @@ export const i18n = createI18n({
 
 ### Next
 
-El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en un provider de cliente del proyecto, que genera la skill de i18n en `src/providers/I18nClientProvider/index.tsx`:
+El layout es un componente de servidor, y Next no deja pasar una clase o función a un componente de cliente ("Functions cannot be passed directly to Client Components"). Por eso `broadcast` se pasa en un provider de cliente del proyecto, que genera la skill de i18n en `src/providers/I18nClientProvider.tsx` (un archivo: no tiene partes propias):
 
 ```tsx
 'use client';
@@ -453,7 +453,8 @@ Las pruebas de la propia librería aíslan cada caso con un namespace único.
 | Nombres | Los de la sección 10 | Decidido |
 | Escuchar en React | `useEffect` con `listen`; sin `useListener` | Decidido |
 | Namespaces | `root` interno para los globales; `Broadcast.in('…')`; declarados en `interface Namespaces`; agrupación por convención | Decidido |
-| Archivos del proyecto | `src/web/broadcast-channel/channels.type.ts` (con `export {}`) y `config.ts`, siempre creados | Decidido |
+| Archivos del proyecto | `src/web/broadcast-channel/channels.type.ts` (con `export {}`) y `config.ts`, siempre creados; `src/web/` y `src/providers/` son carpetas nuevas del estándar y se agregan a `architecture.md` en el change | Decidido |
+| Carpetas de la librería | Jerarquía por ámbito (sección 2), no una carpeta por pieza | Decidido |
 | `config` | `timeouts` (`ask` 300 ms, `countTabs` 100 ms) y `onListenError`; sin `dev` ni `namespace` | Decidido |
 | Carga de `config.ts` | `src/main.tsx` (Vite) o `src/instrumentation-client.ts` (Next) | Decidido |
 | `sharedState` | En la primera versión; uno por canal; `set` con valor o función; pregunta al primer uso, en `pageshow` y en `resume` | Decidido |
@@ -462,6 +463,6 @@ Las pruebas de la propia librería aíslan cada caso con un namespace único.
 | `answer` repetido | El último reemplaza al anterior | Decidido |
 | Mensajes ajenos | Se descartan y se avisa a `onListenError` | Decidido |
 | Navegadores | Solo modernos; sin alternativa para los viejos | Decidido |
-| i18n | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider/index.tsx` | Decidido |
+| i18n | Opción `broadcast`, solo en modo cookie; reemplaza su canal interno; en Next va en `src/providers/I18nClientProvider.tsx` | Decidido |
 | `timeout` de `waitFor` | Obligatorio pasar `timeout` o `signal`; sin valor por defecto | Decidido |
 | Próximas subrutas (`web-locks`, `web-storage`) | Fuera de este change | Pendiente |
