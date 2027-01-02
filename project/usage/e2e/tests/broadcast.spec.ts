@@ -224,6 +224,67 @@ test.describe("carrito compartido entre pestañas", () => {
   });
 });
 
+test.describe("carrito: convergencia y mensajes hostiles", () => {
+  test.beforeEach(({ app }) => test.skip(!app.cart, "esta app no tiene carrito"));
+
+  test("8 pestañas con vaciar y agregar simultáneos (3 ráfagas): todas acaban con el mismo valor", async ({ context, app }) => {
+    const pages: Page[] = [];
+    for (let i = 0; i < 8; i += 1) pages.push(await open(context, app));
+    await pages[0].getByTestId("cart-add").click();
+    for (const page of pages) await expect(count(page)).toHaveText("1");
+    for (let round = 0; round < 3; round += 1) {
+      await Promise.all([
+        pages[0].getByTestId("cart-empty").click(),
+        pages[1].getByTestId("cart-add").click(),
+        pages[5].getByTestId("cart-add").click(),
+      ]);
+      await pages[0].waitForTimeout(1_500);
+      await expect
+        .poll(async () => new Set(await Promise.all(pages.map((page) => count(page).innerText()))).size, { timeout: 8_000 })
+        .toBe(1);
+      const values = await Promise.all(pages.map((page) => count(page).innerText()));
+      expect(new Set(values).size, `valores tras la ráfaga ${round + 1}: ${values.join(",")}`).toBe(1);
+    }
+  });
+
+  test("mensajes hostiles en el canal de estado: A sigue funcionando y sincronizando", async ({ context, app }) => {
+    const a = await open(context, app);
+    const b = await open(context, app);
+    const errors = watch(a);
+    const pageErrors = () => errors().filter((item) => item.startsWith("pageerror"));
+    await expect(count(a)).toHaveText("0");
+    await b.evaluate(() => {
+      const channel = new BroadcastChannel("shop:cart:state");
+      const messages: unknown[] = [
+        { kind: "message", id: "x", from: "e", data: null },
+        { kind: "message", id: "x", from: "e", data: "texto" },
+        { kind: "message", id: "x", from: "e", data: [1] },
+        { kind: "message", id: "x", from: "e", data: { value: "no-numero", clock: 9e15, tab: "zz" } },
+        { kind: "message", id: "x", from: "e", data: { value: 5, clock: "1", tab: "zz" } },
+        { kind: "message", id: "x", from: "e", data: { value: 5, clock: -1, tab: "zz" } },
+        { kind: "answer", id: "x", from: "e", data: { value: "no-numero", clock: 9e15, tab: "zz" } },
+        "texto suelto",
+        42,
+        null,
+        [1, 2],
+        { cualquier: "cosa" },
+      ];
+      for (const message of messages) channel.postMessage(message);
+      channel.close();
+    });
+    await a.waitForTimeout(1_000);
+    expect(pageErrors()).toEqual([]);
+    await expect(count(a)).toHaveText(/^\d+$/);
+    const before = Number(await count(a).innerText());
+    await a.getByTestId("cart-add").click();
+    await expect(count(a)).toHaveText(String(before + 1));
+    await expect(count(b)).toHaveText(String(before + 1));
+    expect(pageErrors()).toEqual([]);
+    await a.getByTestId("cart-empty").click();
+    await expect(count(b)).toHaveText("0");
+  });
+});
+
 test.describe("Next: hidratación con el carrito ya cambiado en otra pestaña", () => {
   test.beforeEach(({ app }) => test.skip(!app.cart || !app.next, "solo Next con carrito"));
 
