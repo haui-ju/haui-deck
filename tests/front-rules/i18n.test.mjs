@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { configYaml } from "../helpers/config.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SCRIPT = path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
+const SCRIPT = process.env.I18N_SCRIPT_UNDER_TEST ?? path.join(repo, "suit/front/deck-front-i18n/scripts/i18n.mjs");
 const SCOPE = "src/views/products/i18n";
 const configTs = ({ locales, main }) =>
   `import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: [${locales.map((l) => `'${l}'`).join(", ")}] as const,\n  defaultLocale: '${main}',\n  loaders,\n});\n`;
@@ -1276,7 +1276,13 @@ test("add-broadcast-channel en Turborepo: --app elige la app y cada una usa su p
   assert.equal(run(root, "init", "--app", "docs").status, 0);
   const bc = (...args) => spawnSync("node", [SCRIPT, BC_CMD, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: home }, encoding: "utf8" });
   assert.match(bc().stderr, /No se sabe en qué app trabajar/);
-  assert.deepEqual(bcOut(bc("--app", "web")).guide, GUIDE_PACKAGE);
+  assert.deepEqual(bcOut(bc("--app", "web")).guide, [
+    GUIDE_PACKAGE[0],
+    "  1. /deck-core-add web --app web (instala el paquete @haui-ju/web)",
+    GUIDE_PACKAGE[2],
+    "  3. /deck-front-web init broadcast-channel --app web (crea y carga la config de broadcast-channel)",
+    "Luego vuelve a ejecutar /deck-front-i18n add-broadcast-channel --app web.",
+  ]);
   pkg(root, { ...NEXT, "@haui-ju/web": "1.0.0" }, "apps/web");
   pkg(root, { ...VITE, "@haui-ju/web": "1.0.0" }, "apps/docs");
   assert.equal(bcOut(bc("--app", "web")).guide[0].startsWith("Falta instalar la skill"), true);
@@ -1291,4 +1297,266 @@ test("add-broadcast-channel en Turborepo: --app elige la app y cada una usa su p
   const docs = spawnSync("node", [SCRIPT, BC_CMD], { cwd: path.join(root, "apps/docs"), env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: home }, encoding: "utf8" });
   assert.equal(docs.status, 0, docs.stderr);
   assert.match(read(root, "apps/docs/src/i18n/config.ts"), /broadcast: Broadcast,/);
+});
+
+// ---- Endurecimiento (F4.76) ----
+
+const okWith = (result, pattern) => {
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const out = json(result);
+  assert.equal(out.ok, false);
+  assert.ok(out.nota, "el error JSON trae nota");
+  if (pattern) assert.match((out.errors ?? []).join(" "), pattern);
+  return out;
+};
+
+test("F4.76-1 apply: un ámbito fuera del proyecto o no registrado se rechaza y no escribe", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-esc-"));
+  const root = path.join(base, "app");
+  fs.mkdirSync(path.join(root, ".haui-deck"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml());
+  write(root, "src/i18n/config.ts", configTs({ locales: ["es", "en"], main: "es" }));
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  write(base, "outside/es.locale.ts", "export default { a: 'x' } as const;\n");
+  write(root, "src/other/es.locale.ts", "export default { a: 'x' } as const;\n");
+  const result = applyJson(root, { "../outside": { en: { a: "y" } }, "src/other": { en: { a: "y" } }, "src/views/../views/products/i18n": { en: EN } });
+  const out = okWith(result, /no es un ámbito de diccionarios/);
+  assert.equal(out.errors.length, 3);
+  assert.ok(!fs.existsSync(path.join(base, "outside/en.locale.ts")));
+  assert.ok(!fs.existsSync(path.join(root, "src/other/en.locale.ts")));
+  assert.ok(!fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+});
+
+test("F4.76-2 readLocaleFile no ejecuta código: un diccionario con código falla con archivo y línea", () => {
+  const root = project();
+  const marker = path.join(root, "pwned.txt");
+  write(root, `${SCOPE}/es.locale.ts`, `export default {\n  title: 'Hola',\n  evil: this.constructor.constructor('return process')().mainModule,\n} as const;\n`);
+  const text = `export default {\n  title: 'Hola',\n  x: (() => { require('fs').writeFileSync(${JSON.stringify(marker)}, '1'); return 'a'; })(),\n} as const;\n`;
+  for (const body of [fs.readFileSync(path.join(root, SCOPE, "es.locale.ts"), "utf8"), text]) {
+    write(root, `${SCOPE}/es.locale.ts`, body);
+    const out = okWith(run(root, "status"), /es\.locale\.ts:3:/);
+    assert.ok(out.errors[0].includes("es.locale.ts"));
+  }
+  assert.ok(!fs.existsSync(marker));
+  const tmpl = "export default {\n  title: `Hola ${name}`,\n} as const;\n";
+  write(root, `${SCOPE}/es.locale.ts`, tmpl);
+  okWith(run(root, "status"), /es\.locale\.ts:2:.*\$\{\}/);
+});
+
+test("F4.76-2 el lector acepta literales: comentarios, comas finales, claves con o sin comillas, as const dentro de textos, satisfies", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, [
+    "import type { Translation } from '@haui-ju/i18n';",
+    "// comentario",
+    "export default {",
+    "  /* bloque */ title: 'Lee as const aquí',",
+    '  "quoted-key": "a \\"b\\" \\u00e9",',
+    "  tpl: `línea 1\nlínea 2`,",
+        "  items: { '=0': 'Nada', other: '{value} x', },",
+    "} as const satisfies Translation<typeof es>;",
+  ].join("\n"));
+  const statusRun = run(root, "status");
+  assert.equal(statusRun.status, 0, statusRun.stdout + statusRun.stderr);
+  const items = json(statusRun).items;
+  assert.deepEqual(items[0].pending ? Object.keys(items[0].pending) : [], ["title", "quoted-key", "tpl", "items"]);
+  assert.equal(items[0].pending.title, "Lee as const aquí");
+  assert.equal(items[0].pending["quoted-key"], 'a "b" é');
+  assert.equal(items[0].pending.tpl, "línea 1\nlínea 2");
+  write(root, `${SCOPE}/es.locale.ts`, "export default { a: 'x' } as const;\nconsole.log(1);\n");
+  okWith(run(root, "status"), /es\.locale\.ts:2:/);
+  write(root, `${SCOPE}/es.locale.ts`, "export default { a: 3, b: true, c: null };\n");
+  okWith(run(root, "status"), /es\.locale\.ts: "a" debe ser un texto/);
+});
+
+const bcVite = (config) => {
+  const { root, home } = bcApp("vite");
+  write(root, "src/i18n/config.ts", config);
+  return { root, home };
+};
+
+test("F4.76-3 add-broadcast-channel ignora createI18n e import dentro de comentarios", () => {
+  const onlyComment = "// export const i18n = createI18n({\n//   locales: ['es'],\n// });\nexport const i18n = build();\n";
+  const a = bcVite(onlyComment);
+  const failed = runBc(a.root, a.home);
+  assert.equal(failed.status, 1);
+  assert.match(bcOut(failed).errors.join("\n"), /No se encontró la llamada createI18n/);
+  assert.equal(read(a.root, "src/i18n/config.ts"), onlyComment);
+  const commentImport = "import { createI18n } from '@haui-ju/i18n';\n// import { Broadcast } from '@haui-ju/web/broadcast-channel';\n\nexport const i18n = createI18n({\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n});\n";
+  const b = bcVite(commentImport);
+  const done = runBc(b.root, b.home);
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(bcOut(done).status, "connected");
+  const text = read(b.root, "src/i18n/config.ts");
+  assert.match(text, /^import \{ Broadcast \} from '@haui-ju\/web\/broadcast-channel';$/m);
+  assert.match(text, /\n  broadcast: Broadcast,\n/);
+  const trailing = "import { createI18n } from '@haui-ju/i18n';\nexport const i18n = createI18n({\n  locales: ['es'] as const, // solo es\n  defaultLocale: 'es' // principal\n});\n";
+  const c = bcVite(trailing);
+  assert.equal(runBc(c.root, c.home).status, 0);
+  assert.match(read(c.root, "src/i18n/config.ts"), /defaultLocale: 'es', \/\/ principal\n  broadcast: Broadcast,/);
+});
+
+test("F4.76-3 un comentario con routing: no fuerza el modo URL (add-broadcast-channel ni init)", () => {
+  const config = "import { createI18n } from '@haui-ju/i18n';\n// routing: { url: lang } (pendiente)\nexport const note = 'routing: x';\nexport const i18n = createI18n({\n  locales: ['es'] as const,\n  defaultLocale: 'es',\n});\n";
+  const { root, home } = bcVite(config);
+  const out = bcOut(runBc(root, home));
+  assert.equal(out.routing, "vite");
+  assert.equal(out.status, "connected");
+  const other = project(null);
+  pkg(other, VITE);
+  write(other, "src/i18n/config.ts", config);
+  const init = runInit(other, "--locales", "es", "--routing", "cookie");
+  assert.doesNotMatch(init.stdout + init.stderr, /modo url/);
+});
+
+test("F4.76-4 tidy respalda el diccionario de un idioma que sale del config antes de borrarlo", () => {
+  const root = synced();
+  const file = path.join(root, SCOPE, "en.locale.ts");
+  const edited = `${fs.readFileSync(file, "utf8")}// edición a mano\n`;
+  fs.writeFileSync(file, edited);
+  setConfig(root, { locales: ["es"], main: "es" });
+  const out = json(run(root, "tidy"));
+  assert.ok(!fs.existsSync(file));
+  assert.equal(out.backedUp.length, 1);
+  assert.equal(out.backedUp[0].file, `${SCOPE}/en.locale.ts`);
+  assert.match(out.backedUp[0].backup, new RegExp(`^\\.haui-deck/i18n/removed/[^/]+/${SCOPE}/en\\.locale\\.ts$`));
+  assert.equal(fs.readFileSync(path.join(root, out.backedUp[0].backup), "utf8"), edited);
+  assert.ok(!out.backedUp.some((item) => item.file.includes("bundle")));
+});
+
+test("F4.76-5 las guías fijas de Turborepo llevan --app en cada comando", () => {
+  const root = turbo();
+  const home = emptyHome();
+  const init = json(run(root, "init", "--app", "web", "--routing", "cookie"));
+  assert.equal(init.app, "web");
+  assert.ok(init.next.some((step) => step.includes("/deck-core-add i18n --app web")));
+  const bc = (...args) => spawnSync("node", [SCRIPT, BC_CMD, ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: "", HOME: home }, encoding: "utf8" });
+  pkg(root, { ...NEXT, "@haui-ju/web": "1.0.0" }, "apps/web");
+  write(root, ".claude/skills/deck-front-web/SKILL.md", "---\nname: deck-front-web\n---\n");
+  const guide = bcOut(bc("--app", "web")).guide.join("\n");
+  assert.match(guide, /\/deck-front-web init broadcast-channel --app web /);
+  assert.match(guide, /\/deck-front-i18n add-broadcast-channel --app web\.$/);
+  const check = json(run(root, "check", "--app", "web"));
+  assert.ok(check.warnings.some((w) => w.includes("/deck-core-add i18n --app web")));
+});
+
+test("F4.76-6 apply valida la estructura con errores JSON y no escribe nada", () => {
+  const root = synced();
+  const before = read(root, `${SCOPE}/en.locale.ts`);
+  for (const data of [{ [SCOPE]: { en: null } }, { [SCOPE]: "x" }, { [SCOPE]: { en: [] } }, "x", null, []]) {
+    const out = okWith(applyJson(root, data));
+    assert.ok(out.errors.length);
+    assert.doesNotMatch(JSON.stringify(out), /Cannot use/);
+  }
+  assert.equal(read(root, `${SCOPE}/en.locale.ts`), before);
+});
+
+test("F4.76-6 apply con un error de escritura informa lo escrito y deja el lock al día", () => {
+  if (process.getuid?.() === 0) return;
+  const root = project({ locales: ["es", "en"], main: "es" });
+  const second = "src/views/billing/i18n";
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  write(root, `${second}/es.locale.ts`, "export default { pay: 'Pagar' } as const;\n");
+  fs.chmodSync(path.join(root, second), 0o555);
+  try {
+    const out = okWith(applyJson(root, { [SCOPE]: { en: EN }, [second]: { en: { pay: "Pay" } } }), /No se pudo escribir/);
+    assert.equal(out.written[0], `${SCOPE}/en.locale.ts`);
+    assert.ok(!out.written.includes(`${second}/en.locale.ts`));
+    assert.ok(fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+    const lock = fs.readdirSync(path.join(root, ".haui-deck/i18n")).filter((n) => n.endsWith(".lock.json"));
+    assert.equal(lock.length, 1);
+    fs.chmodSync(path.join(root, second), 0o755);
+    const status = json(run(root, "status")).items;
+    assert.deepEqual(Object.keys(status.find((i) => i.scope === SCOPE).retranslate), []);
+    assert.deepEqual(Object.keys(status.find((i) => i.scope === second).pending), ["pay"]);
+  } finally {
+    fs.chmodSync(path.join(root, second), 0o755);
+  }
+});
+
+test("F4.76-7 generated.ts: identificadores únicos y carpetas que no se pueden importar se rechazan", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  write(root, "src/views/foo-bar/i18n/es.locale.ts", "export default { a: 'A' } as const;\n");
+  write(root, "src/views/foo_bar/i18n/es.locale.ts", "export default { a: 'B' } as const;\n");
+  assert.equal(run(root, "generate").status, 0);
+  const generated = read(root, "src/i18n/generated.ts");
+  const names = [...generated.matchAll(/^import (\w+) from/gm)].map((m) => m[1]);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(names.includes("es_foo_bar") && names.includes("es_foo_bar_2"));
+  for (const bad of ["it's x", "a';process.exit(1);"]) {
+    const dirty = project();
+    write(dirty, `src/views/${bad}/i18n/es.locale.ts`, "export default { a: 'A' } as const;\n");
+    const out = okWith(run(dirty, "generate"), /no se puede importar de forma segura/);
+    assert.ok(out.errors[0].includes(bad));
+    assert.ok(!fs.existsSync(path.join(dirty, "src/i18n/generated.ts")));
+    okWith(run(dirty, "check"), /no se puede importar de forma segura/);
+  }
+});
+
+test("F4.76-8 init solo pide instalar @haui-ju/i18n si falta y da /deck-core-add i18n; sync/check/status avisan", () => {
+  const missing = project(null);
+  pkg(missing, VITE);
+  const steps = json(runInit(missing, "--locales", "es,en")).next.join("\n");
+  assert.match(steps, /\/deck-core-add i18n /);
+  assert.doesNotMatch(steps, /pnpm add/);
+  const installed = project(null);
+  pkg(installed, { ...VITE, "@haui-ju/i18n": "1.0.0" });
+  assert.doesNotMatch(json(runInit(installed, "--locales", "es,en")).next.join("\n"), /Instala el paquete|deck-core-add i18n/);
+  for (const command of ["check", "status"]) {
+    const warn = json(run(missing, command)).warnings;
+    assert.equal(warn.length, 1);
+    assert.match(warn[0], /@haui-ju\/i18n.*\/deck-core-add i18n/);
+    assert.equal(json(run(installed, command)).warnings, undefined);
+  }
+});
+
+test("F4.76-9 argumentos inválidos: JSON con uso; package.json null es un error JSON", () => {
+  const root = project();
+  pkg(root, VITE);
+  for (const args of [["init", "--locales"], ["init", "--bogus"], ["check", "--app"], ["init", "--locales", "--default", "es"], ["nada"], []]) {
+    const out = okWith(run(root, ...args));
+    assert.ok(out.uso, args.join(" "));
+  }
+  okWith(run(root, "apply"), /archivo/);
+  write(root, "package.json", "null");
+  okWith(runInit(root, "--locales", "es,en"), /package\.json/);
+  okWith(run(root, "add-broadcast-channel"), /package\.json/);
+});
+
+test("F4.76-10 init en Turborepo informa la app", () => {
+  const root = turbo();
+  assert.equal(json(run(root, "init", "--app", "docs")).app, "docs");
+  assert.equal(json(runIn(root, "apps/web", "init", "--routing", "cookie")).app, "web");
+});
+
+test("F4.76-11 check/status con rutas inválidas informan el error real del config", () => {
+  for (const paths of [{ src: "../fuera" }, { src: "/abs" }]) {
+    const root = project();
+    fs.writeFileSync(path.join(root, ".haui-deck/config.yaml"), configYaml({}, paths));
+    for (const command of ["check", "status"]) {
+      const out = okWith(run(root, command), /paths\.src/);
+      assert.doesNotMatch(out.errors.join(" "), /ejecuta \/deck-front-i18n init/);
+    }
+  }
+  const missingKeys = project();
+  fs.writeFileSync(path.join(missingKeys, ".haui-deck/config.yaml"), "version: 1\npaths:\n  approved: true\n  src: src\n");
+  okWith(run(missingKeys, "check"), /Faltan rutas/);
+});
+
+test("F4.76-12 todos los fallos del script son JSON con nota", () => {
+  const root = project();
+  pkg(root, { lodash: "1.0.0" });
+  okWith(runInit(root, "--locales", "es,en"), /No se detectó el tipo de app/);
+  const next = project(null);
+  pkg(next, NEXT);
+  okWith(runInit(next, "--routing", "both"), /--routing debe ser cookie o url/);
+  okWith(runInit(next), /--routing cookie/);
+  const noSrc = project(null);
+  pkg(noSrc, NEXT);
+  write(noSrc, "app/page.tsx", "export default () => null;\n");
+  okWith(run(noSrc, "check"), /no tiene src\//);
+  const synced1 = synced();
+  okWith(run(synced1, "apply", path.join(synced1, "no-existe.json")), /No se pudo leer/);
+  fs.writeFileSync(path.join(synced1, "malo.json"), "{");
+  okWith(run(synced1, "apply", path.join(synced1, "malo.json")), /No se pudo leer/);
 });

@@ -35,11 +35,19 @@
  *                      (toma la traducción actual como al día)
  *   tidy               limpia sin preguntar: borra los idiomas que ya no están en `locales`, deja el idioma por defecto
  *                      como diccionario propio si venía generado (cambio de defaultLocale), migra el lock global viejo,
- *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts, los bundles y proxy.ts
+ *                      rehace .haui-deck/i18n/ (un lock por ámbito + index.json) y regenera generated.ts, los bundles y proxy.ts.
+ *                      Antes de borrar un <idioma>.locale.ts lo copia a .haui-deck/i18n/removed/<fecha>/<misma ruta> (en un
+ *                      Turborepo, .haui-deck/i18n/<app>/removed/…) y lo informa en `backedUp`; los bundles generados se borran sin copia
  *   generate           regenera <src>/i18n/generated.ts y un bundle por idioma no principal en <src>/i18n/bundles/ (determinista; no traduce)
  *                      y sincroniza <src>/i18n/locale.map.ts (agrega los idiomas que faltan con su nombre nativo y quita los que sobran; conserva las etiquetas editadas)
  *   apply <archivo>    escribe las traducciones (JSON { "<ámbito>": { "<idioma>": { clave: valor } } }), valida que
- *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts
+ *                      conserven los {valores} y las reglas, actualiza el lock y generated.ts. Solo acepta ámbitos que el propio script
+ *                      descubre (carpetas de diccionarios bajo <src>/); valida toda la entrada antes de escribir y, si una escritura
+ *                      falla, informa `written` y deja el lock al día de lo escrito
+ *
+ * Los diccionarios se leen como literales, sin ejecutar código (objetos, textos, comentarios, `as const`, `satisfies`); otra
+ * cosa es un error con archivo y línea. Todo fallo del script sale como JSON (`ok: false`, `errors`, `nota`; `uso` si son argumentos).
+ * `check` y `status` avisan (`warnings`) si falta @haui-ju/i18n en el package.json de la app, con /deck-core-add i18n.
  *
  * En un Turborepo (`workspace` en .haui-deck/config.yaml) todos los comandos trabajan sobre una app: `--app <nombre>` o el
  * directorio actual; los diccionarios y generated.ts son de la app y el lock va en .haui-deck/i18n/<app>/.
@@ -49,7 +57,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG_FILE, appSrc, assertRelativePath, readConfig, requireApprovedPaths, resolveApp, resolveRoot } from "./haui-config.mjs";
@@ -78,18 +85,49 @@ const inSrc = (src, ...parts) => path.posix.join(src, ...parts);
 function srcOf(ctx) {
   if (ctx.name) return appSrc(ctx.root);
   let src = "src";
-  try {
-    const configured = readConfig(ctx.configRoot).paths?.src;
-    if (typeof configured === "string" && configured) src = assertRelativePath("paths.src", configured);
-  } catch {
-    src = "src";
-  }
+  const configured = readConfig(ctx.configRoot).paths?.src;
+  if (typeof configured === "string" && configured) src = assertRelativePath("paths.src", configured);
   if (src === "src") return appSrc(ctx.root);
   return src;
 }
 
+/**
+ * Copia de `text` con los comentarios (y, con `strings: true`, el contenido de los textos) reemplazados por espacios:
+ * conserva las posiciones y los saltos de línea, así lo que se busca ahí nunca sale de un comentario ni de un texto.
+ */
+export function maskCode(text, { strings = false } = {}) {
+  let out = "";
+  const blank = (chunk) => chunk.replace(/[^\n]/g, " ");
+  for (let at = 0; at < text.length; ) {
+    const char = text[at];
+    const next = text[at + 1];
+    if (char === "/" && next === "/") {
+      const end = text.indexOf("\n", at);
+      const stop = end === -1 ? text.length : end;
+      out += blank(text.slice(at, stop));
+      at = stop;
+    } else if (char === "/" && next === "*") {
+      const end = text.indexOf("*/", at + 2);
+      const stop = end === -1 ? text.length : end + 2;
+      out += blank(text.slice(at, stop));
+      at = stop;
+    } else if (char === "'" || char === '"' || char === "`") {
+      let end = at + 1;
+      while (end < text.length && text[end] !== char && (char === "`" || text[end] !== "\n")) end += text[end] === "\\" ? 2 : 1;
+      const stop = Math.min(end, text.length);
+      const body = text.slice(at + 1, stop);
+      out += char + (strings ? blank(body) : body) + (stop < text.length && text[stop] === char ? char : "");
+      at = stop + (text[stop] === char ? 1 : 0);
+    } else {
+      out += char;
+      at += 1;
+    }
+  }
+  return out;
+}
+
 function readLiterals(text) {
-  const clean = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/.*$/gm, "");
+  const clean = maskCode(text);
   const list = /\blocales\s*:\s*\[([^\]]*)\]/.exec(clean)?.[1];
   const items = list === undefined ? null : [...list.matchAll(/\s*(['"])([^'"]*)\1\s*(,|$)/g)];
   const locales = items && items.map((m) => m[0]).join("").length === list.length ? items.map((m) => m[2]) : null;
@@ -139,14 +177,203 @@ function localeErrors(code, names, regions) {
   return errors;
 }
 
+/** Error de un diccionario que no es un literal: nombra el archivo y la línea. */
+class LiteralError extends Error {}
+
+const IDENT_START = /[A-Za-z_$]/;
+const IDENT_PART = /[\w$]/;
+const SIMPLE_ESCAPES = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", 0: "\0" };
+
+/**
+ * Lee el literal de un diccionario sin ejecutar nada: objetos, listas, textos ('…', "…" y `…` sin `${}`), números, booleanos y null,
+ * con comas finales, comentarios y claves con o sin comillas. Acepta `import …;` al inicio, `export default`, y `as const` o `satisfies …` al final.
+ */
+export function parseLiteralModule(text, label = "archivo") {
+  let at = 0;
+  const lineAt = (index) => text.slice(0, index).split("\n").length;
+  const fail = (message, index = at) => {
+    throw new LiteralError(`${label}:${lineAt(index)}: ${message}`);
+  };
+  const skip = () => {
+    for (;;) {
+      while (at < text.length && /\s/.test(text[at])) at += 1;
+      if (text.startsWith("//", at)) {
+        const end = text.indexOf("\n", at);
+        at = end === -1 ? text.length : end;
+      } else if (text.startsWith("/*", at)) {
+        const end = text.indexOf("*/", at + 2);
+        if (end === -1) fail("comentario sin cerrar");
+        at = end + 2;
+      } else return;
+    }
+  };
+  const word = (name) => text.startsWith(name, at) && !IDENT_PART.test(text[at + name.length] ?? "");
+  const escape = () => {
+    const char = text[at + 1];
+    if (char === undefined) fail("texto sin cerrar");
+    if (char in SIMPLE_ESCAPES && !(char === "0" && /\d/.test(text[at + 2] ?? ""))) {
+      at += 2;
+      return SIMPLE_ESCAPES[char];
+    }
+    if (char === "x") {
+      const hex = text.slice(at + 2, at + 4);
+      if (!/^[\da-fA-F]{2}$/.test(hex)) fail("escape \\x inválido");
+      at += 4;
+      return String.fromCharCode(parseInt(hex, 16));
+    }
+    if (char === "u") {
+      const braced = /^\{([\da-fA-F]{1,6})\}/.exec(text.slice(at + 2));
+      const fixed = /^[\da-fA-F]{4}/.exec(text.slice(at + 2));
+      const code = braced ? parseInt(braced[1], 16) : fixed ? parseInt(fixed[0], 16) : null;
+      if (code === null || code > 0x10ffff) fail("escape \\u inválido");
+      at += 2 + (braced ? braced[0].length : 4);
+      return String.fromCodePoint(code);
+    }
+    if (char === "\r" || char === "\n") {
+      at += char === "\r" && text[at + 2] === "\n" ? 3 : 2;
+      return "";
+    }
+    if (/\d/.test(char)) fail("escape numérico no permitido");
+    at += 2;
+    return char;
+  };
+  const string = () => {
+    const quoteChar = text[at];
+    const start = at;
+    at += 1;
+    let out = "";
+    for (;;) {
+      if (at >= text.length) fail("texto sin cerrar", start);
+      const char = text[at];
+      if (char === quoteChar) {
+        at += 1;
+        return out;
+      }
+      if (char === "\\") out += escape();
+      else if (quoteChar === "`" && char === "$" && text[at + 1] === "{") fail("la plantilla con ${} no es un literal: usa un texto normal");
+      else if (quoteChar !== "`" && (char === "\n" || char === "\r")) fail("texto sin cerrar", start);
+      else {
+        out += char;
+        at += 1;
+      }
+    }
+  };
+  const key = () => {
+    const char = text[at];
+    if (char === "'" || char === '"') return string();
+    if (char !== undefined && IDENT_START.test(char)) {
+      const start = at;
+      while (at < text.length && IDENT_PART.test(text[at])) at += 1;
+      return text.slice(start, at);
+    }
+    const number = /^\d+(\.\d+)?/.exec(text.slice(at));
+    if (number) {
+      at += number[0].length;
+      return number[0];
+    }
+    return fail("clave no permitida (solo nombres, textos o números; sin [calculadas] ni ...spread)");
+  };
+  const object = () => {
+    const out = Object.create(null);
+    at += 1;
+    for (;;) {
+      skip();
+      if (text[at] === "}") {
+        at += 1;
+        return out;
+      }
+      const name = key();
+      skip();
+      if (text[at] !== ":") fail(`se esperaba ":" después de la clave "${name}"`);
+      at += 1;
+      skip();
+      Object.defineProperty(out, name, { value: value(), enumerable: true, writable: true, configurable: true });
+      skip();
+      if (text[at] === ",") at += 1;
+      else if (text[at] !== "}") fail('se esperaba "," o "}"');
+    }
+  };
+  const list = () => {
+    const out = [];
+    at += 1;
+    for (;;) {
+      skip();
+      if (text[at] === "]") {
+        at += 1;
+        return out;
+      }
+      out.push(value());
+      skip();
+      if (text[at] === ",") at += 1;
+      else if (text[at] !== "]") fail('se esperaba "," o "]"');
+    }
+  };
+  function value() {
+    skip();
+    const char = text[at];
+    if (char === "{") return object();
+    if (char === "[") return list();
+    if (char === "'" || char === '"' || char === "`") return string();
+    const number = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(at));
+    if (number) {
+      at += number[0].length;
+      return Number(number[0]);
+    }
+    for (const [name, literal] of [["true", true], ["false", false], ["null", null]]) {
+      if (word(name)) {
+        at += name.length;
+        return literal;
+      }
+    }
+    return fail(char === undefined ? "el diccionario termina antes de tiempo" : "solo se aceptan literales (objetos, listas, textos, números, true, false, null); no se ejecuta código");
+  }
+
+  skip();
+  while (word("import")) {
+    const end = text.indexOf(";", at);
+    const line = text.indexOf("\n", at);
+    const whole = end !== -1 && !/\bexport\b/.test(text.slice(at, end));
+    const stop = whole ? end + 1 : line === -1 ? text.length : line;
+    const statement = text.slice(at, stop);
+    if (/^\s*import\s*[("'`]/.test(statement)) fail("import no permitido");
+    at = stop;
+    skip();
+  }
+  if (!word("export")) fail('se esperaba "export default"');
+  at += "export".length;
+  skip();
+  if (!word("default")) fail('se esperaba "export default"');
+  at += "default".length;
+  const result = value();
+  skip();
+  if (word("as")) {
+    at += 2;
+    skip();
+    if (!word("const")) fail('solo se acepta "as const"');
+    at += 5;
+    skip();
+  }
+  if (word("satisfies")) {
+    const end = text.indexOf(";", at);
+    at = end === -1 ? text.length : end;
+    skip();
+  }
+  if (text[at] === ";") at += 1;
+  skip();
+  if (at < text.length) fail("hay código después del diccionario");
+  return result;
+}
+
 export function readLocaleFile(file) {
-  const text = fs.readFileSync(file, "utf8");
-  const code = text
-    .replace(/^\s*import type .*$/gm, "")
-    .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/export default/, "result =")
-    .replace(/\s+as const[\s\S]*$/, "");
-  return vm.runInNewContext(code, { result: undefined }, { timeout: 1000 });
+  const result = parseLiteralModule(fs.readFileSync(file, "utf8"), file);
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new LiteralError(`${file}: el diccionario debe ser un objeto`);
+  }
+  for (const [key, value] of Object.entries(result)) {
+    const valid = typeof value === "string" || (isPlain(value) && Object.values(value).every((text) => typeof text === "string"));
+    if (!valid) throw new LiteralError(`${file}: "${key}" debe ser un texto o un objeto de textos (reglas de plural)`);
+  }
+  return result;
 }
 
 function walk(dir, found = []) {
@@ -174,9 +401,15 @@ export function findScopes(root, config) {
 
 const camel = (name) => name.charAt(0).toLowerCase() + name.slice(1);
 
+const SAFE_SEGMENT = /^[^\s'"`\\\x00-\x1f]+$/;
+
 export function scopeInfo(root, config, dir) {
   const rel = path.relative(path.join(root, config.src), dir).split(path.sep).join("/");
   const segments = rel.split("/");
+  const unsafe = segments.find((segment) => !SAFE_SEGMENT.test(segment));
+  if (unsafe !== undefined) {
+    throw new Error(`La carpeta "${unsafe}" (${inSrc(config.src, rel)}) no se puede importar de forma segura desde generated.ts: renómbrala sin espacios, comillas ni barras invertidas`);
+  }
   if (rel === APP_DIR) return { dir, prefix: "", alias: `@${APP_DIR}` };
   const owner = segments.slice(0, -1);
   const component = owner.lastIndexOf("components");
@@ -234,7 +467,7 @@ export function shapeErrors(key, mainValue, value, locale) {
     const want = placeholders(mainValue).join(",");
     return placeholders(value).join(",") === want ? [] : [`${key}: debe conservar los valores {${want.replaceAll(",", "}, {")}}`];
   }
-  if (typeof value !== "object" || value === null) return [`${key}: debe ser un objeto con las mismas reglas`];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [`${key}: debe ser un objeto con las mismas reglas`];
   const errors = [];
   const wantKeys = expectedKeys(mainValue, locale);
   if (Object.keys(value).sort().join("|") !== [...wantKeys].sort().join("|")) {
@@ -375,14 +608,27 @@ function serialize(dict) {
 const ident = (text) => text.replace(/\W/g, "_");
 const GENERATED_HEADER = "// Generado por /deck-front-i18n. No modificar.";
 
-const scopeName = (locale, scope) => `${ident(locale)}_${scope.prefix === "" ? "app" : ident(scope.prefix)}`;
+/** Nombre de import único por ámbito: `foo-bar` y `foo_bar` dan el mismo identificador, el segundo lleva sufijo `_2`. */
+function scopeNames(locale, scopes) {
+  const taken = new Set();
+  const names = new Map();
+  for (const scope of scopes) {
+    const base = `${ident(locale)}_${scope.prefix === "" ? "app" : ident(scope.prefix)}`;
+    let name = base;
+    for (let n = 2; taken.has(name); n += 1) name = `${base}_${n}`;
+    taken.add(name);
+    names.set(scope, name);
+  }
+  return names;
+}
 const sortedScopes = (root, config) => scopeInfos(root, config).sort((a, b) => a.prefix.localeCompare(b.prefix));
 
 export function bundleText(root, config, locale) {
   const scopes = sortedScopes(root, config);
-  const imports = scopes.map((scope) => ({ line: `import ${scopeName(locale, scope)} from '${scope.alias}/${locale}.locale';`, key: scope.alias }));
+  const names = scopeNames(locale, scopes);
+  const imports = scopes.map((scope) => ({ line: `import ${names.get(scope)} from ${quote(`${scope.alias}/${locale}.locale`)};`, key: scope.alias }));
   imports.sort((a, b) => a.key.localeCompare(b.key));
-  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${scopeName(locale, scope)},`);
+  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${names.get(scope)},`);
   return `${[GENERATED_HEADER, ...imports.map((i) => i.line)].join("\n")}\n\nexport default {\n${entries.join("\n")}\n};\n`;
 }
 
@@ -390,12 +636,13 @@ export function generatedText(root, config) {
   const scopes = sortedScopes(root, config);
   const main = ident(config.main);
   const others = config.locales.filter((l) => l !== config.main);
-  const imports = scopes.map((scope) => ({ line: `import ${scopeName(config.main, scope)} from '${scope.alias}/${config.main}.locale';`, key: scope.alias }));
+  const names = scopeNames(config.main, scopes);
+  const imports = scopes.map((scope) => ({ line: `import ${names.get(scope)} from ${quote(`${scope.alias}/${config.main}.locale`)};`, key: scope.alias }));
   imports.sort((a, b) => a.key.localeCompare(b.key));
   const head = [GENERATED_HEADER];
   if (others.length) head.push("import { loadScopes } from '@haui-ju/i18n';");
   head.push(...imports.map((i) => i.line));
-  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${scopeName(config.main, scope)},`);
+  const entries = scopes.map((scope) => `  ${propName(scope.prefix)}: ${names.get(scope)},`);
   const mainBlock = `const ${main} = {\n${entries.join("\n")}\n};`;
   const loaderLines = others.map((locale) => `  ${propName(locale)}: () => import('./bundles/${locale}.bundle').then(module => loadScopes(module.default)),`);
   const mainKey = main === config.main ? `  ${main},` : `  ${propName(config.main)}: ${main},`;
@@ -500,26 +747,45 @@ export function scopeReport(root, config) {
   return { generated: generatedState(root, config), proxy: proxyState(root, config), localeMap: localeMapState(root, config), orphans };
 }
 
+const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const NOTHING_WRITTEN = "No se escribió nada";
+
+/**
+ * Escribe las traducciones. Primero valida todo (estructura, ámbitos reales, idiomas, claves y formas) y solo si no hay errores escribe.
+ * Si una escritura falla devuelve `ok: false` con `written` y deja en el lock lo que sí se escribió.
+ */
 export function apply(root, config, translations) {
+  const fail = (errors) => ({ ok: false, errors, nota: NOTHING_WRITTEN });
+  if (!isPlain(translations)) return fail(['El JSON debe ser un objeto { "<ámbito>": { "<idioma>": { clave: valor } } }']);
+  const relOf = (dir) => path.relative(root, dir).split(path.sep).join("/");
+  const known = findScopes(root, config).map(relOf);
+  scopeInfos(root, config);
   const errors = [];
   const plan = [];
   const current = status(root, config);
   for (const [scope, locales] of Object.entries(translations)) {
-    const dir = path.join(root, scope);
-    const mainFile = path.join(dir, `${config.main}.locale.ts`);
-    if (!fs.existsSync(mainFile)) {
-      errors.push(`${scope}: no existe ${config.main}.locale.ts`);
+    if (!known.includes(scope)) {
+      errors.push(`${scope}: no es un ámbito de diccionarios (ámbitos: ${known.join(", ") || "ninguno"})`);
       continue;
     }
-    const mainDict = readLocaleFile(mainFile);
+    if (!isPlain(locales)) {
+      errors.push(`${scope}: debe ser un objeto { "<idioma>": { clave: valor } }`);
+      continue;
+    }
+    const dir = path.join(root, scope);
+    const mainDict = readLocaleFile(path.join(dir, `${config.main}.locale.ts`));
     for (const [locale, values] of Object.entries(locales)) {
       if (!config.locales.includes(locale) || locale === config.main) {
         errors.push(`${scope}: "${locale}" no es un idioma a generar`);
         continue;
       }
+      if (!isPlain(values)) {
+        errors.push(`${scope}/${locale}: debe ser un objeto { clave: valor }`);
+        continue;
+      }
       const item = current.find((c) => c.scope === scope && c.locale === locale);
       for (const key of Object.keys(item?.pending ?? {})) {
-        if (!(key in values)) errors.push(`${scope}/${locale}: falta la traducción de "${key}"`);
+        if (!Object.hasOwn(values, key)) errors.push(`${scope}/${locale}: falta la traducción de "${key}"`);
       }
       for (const [key, value] of Object.entries(values)) {
         if (!(key in mainDict)) errors.push(`${scope}/${locale}: "${key}" no existe en ${config.main}`);
@@ -528,33 +794,53 @@ export function apply(root, config, translations) {
       plan.push({ dir, scope, locale, values, mainDict, item });
     }
   }
-  if (errors.length) return { ok: false, errors };
+  if (errors.length) return fail(errors);
 
-  const lock = readLock(root, config);
-  const written = [];
-  for (const { dir, scope, locale, values, mainDict, item } of plan) {
+  const writes = plan.map(({ dir, scope, locale, values, mainDict, item }) => {
     const file = path.join(dir, `${locale}.locale.ts`);
     const existing = fs.existsSync(file) ? readLocaleFile(file) : {};
     const next = {};
-    (lock[scope] ??= {});
     const lockNext = {};
     for (const [key, value] of Object.entries(mainDict)) {
-      const keep = key in existing && !(key in values) && !(item?.pending && key in item.pending);
-      const out = keep ? existing[key] : (values[key] ?? existing[key]);
+      const keep = key in existing && !Object.hasOwn(values, key) && !(item?.pending && key in item.pending);
+      const out = keep ? existing[key] : (Object.hasOwn(values, key) ? values[key] : existing[key]);
       next[key] = out;
-      const frozen = item?.retranslate[key] && !(key in values);
+      const frozen = item?.retranslate[key] && !Object.hasOwn(values, key);
       if (!frozen) lockNext[key] = sig(value, out);
     }
     const text = `${HEADER}\nimport type { Translation } from '@haui-ju/i18n';\nimport type ${config.main} from './${config.main}.locale';\n\nexport default {\n${serialize(next)}\n} as const satisfies Translation<typeof ${config.main}>;\n`;
-    fs.writeFileSync(file, text, "utf8");
-    lock[scope][locale] = lockNext;
-    written.push(path.relative(root, file).split(path.sep).join("/"));
+    return { file, text, scope, locale, lockNext, rel: relOf(file) };
+  });
+
+  const lock = readLock(root, config);
+  const written = [];
+  const problems = [];
+  for (const write of writes) {
+    try {
+      fs.writeFileSync(write.file, write.text, "utf8");
+    } catch (error) {
+      problems.push(`No se pudo escribir ${write.rel}: ${error.message}`);
+      break;
+    }
+    (lock[write.scope] ??= {})[write.locale] = write.lockNext;
+    written.push(write.rel);
   }
   for (const scope of Object.keys(lock)) {
     if (!fs.existsSync(path.join(root, scope, `${config.main}.locale.ts`))) delete lock[scope];
   }
-  writeLock(root, config, lock);
-  written.push(...writeGenerated(root, config));
+  try {
+    writeLock(root, config, lock);
+  } catch (error) {
+    problems.push(`No se pudo escribir el lock: ${error.message}`);
+  }
+  try {
+    written.push(...writeGenerated(root, config));
+  } catch (error) {
+    problems.push(`No se pudo escribir generated.ts: ${error.message}`);
+  }
+  if (problems.length) {
+    return { ok: false, errors: problems, written, nota: "No se deshizo nada: lo de `written` quedó escrito y con su lock al día; corrige el error y repite apply (las claves que faltan salen como pendientes)" };
+  }
   return { ok: true, written };
 }
 
@@ -611,9 +897,18 @@ function migrateAppLocks(root, config, lock) {
 export function tidy(root, config) {
   const rel = (file) => path.relative(root, file).split(path.sep).join("/");
   const deleted = [];
-  for (const orphan of scopeReport(root, config).orphans) {
-    fs.rmSync(path.join(root, orphan));
+  const backedUp = [];
+  const report = scopeReport(root, config);
+  const backupRoot = path.join(lockDir(root, config), "removed", new Date().toISOString().replace(/[:.]/g, "-"));
+  for (const orphan of report.orphans) {
+    const from = path.join(root, orphan);
+    const to = path.join(backupRoot, orphan);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    fs.rmSync(from);
     deleted.push(orphan);
+    const shown = path.relative(root, to);
+    backedUp.push({ file: orphan, backup: (shown.startsWith("..") ? to : shown).split(path.sep).join("/") });
   }
   deleted.push(...removeStaleBundles(root, config));
   const promoted = [];
@@ -638,7 +933,9 @@ export function tidy(root, config) {
     }
   }
   writeLock(root, config, lock);
-  return { deleted, promoted, migrated, written: writeGenerated(root, config) };
+  const result = { deleted, promoted, migrated, written: writeGenerated(root, config) };
+  if (backedUp.length) result.backedUp = backedUp;
+  return result;
 }
 
 export function adopt(root, config) {
@@ -830,7 +1127,8 @@ export function writeLocaleMap(root, config) {
 }
 
 /** Modo de un `config.ts` existente: `url` si trae `routing`, `vite` si usa `createI18n` y, si no, `cookie`. */
-function modeOf(text) {
+function modeOf(source) {
+  const text = maskCode(source, { strings: true });
   if (/\brouting\s*:/.test(text)) return "url";
   if (/\bcreateI18n\s*\(/.test(text)) return "vite";
   return "cookie";
@@ -866,7 +1164,7 @@ const CACHE_COMPONENTS_ON = /\bcacheComponents\s*:\s*true\b/;
 export function cacheComponentsFile(root) {
   const name = NEXT_CONFIGS.find((item) => fs.existsSync(path.join(root, item)));
   if (!name) return null;
-  const text = fs.readFileSync(path.join(root, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const text = maskCode(fs.readFileSync(path.join(root, name), "utf8"), { strings: true });
   if (CACHE_COMPONENTS_ON.test(text)) return name;
   return null;
 }
@@ -926,10 +1224,13 @@ export function init(root, config, mode, explicit = {}, options = {}) {
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false"), "utf8");
     result[cacheFile] = "updated";
   }
-  const steps = [
-    "Instala el paquete con tu gestor (p. ej. pnpm add @haui-ju/i18n; necesita el .npmrc de GitHub Packages) con aprobación del usuario",
+  const steps = [];
+  if (!(I18N_PACKAGE in appDependencies(root))) {
+    steps.push(`Instala el paquete ${I18N_PACKAGE} con /deck-core-add i18n${appFlag(options.app)} (pide aprobación del usuario; necesita el .npmrc de GitHub Packages)`);
+  }
+  steps.push(
     `Declara los alias @i18n/* → ${inSrc(config.src, "i18n/*")} y @i18n-app/* → ${inSrc(config.src, `${APP_DIR}/*`)} en tsconfig y en el bundler`,
-  ];
+  );
   steps.push(PROVIDERS_ALIAS_NOTE(config.src));
   steps.push(`Declara también el alias de cada carpeta con diccionarios, p. ej. @views/* → ${inSrc(config.src, "views/*")} (los imports de generated.ts lo usan)`);
   steps.push(...actionSteps(mode));
@@ -979,33 +1280,36 @@ function urlSteps(root, config) {
 const WEB_PACKAGE = "@haui-ju/web";
 const WEB_SKILL = "deck-front-web";
 const BROADCAST_IMPORT = "import { Broadcast } from '@haui-ju/web/broadcast-channel';";
-const BROADCAST_IMPORT_PATTERN = /@haui-ju\/web\/broadcast-channel/;
+const BROADCAST_IMPORT_PATTERN = /\bimport\b[^;'"]*['"]@haui-ju\/web\/broadcast-channel['"]/;
 const BROADCAST_OPTION = /^[ \t]*broadcast[ \t]*:/m;
 
 const URL_MODE_NOTE = "En modo URL no hay nada que conectar: cada pestaña sigue su URL (/es, /en), así que el idioma no se sincroniza entre pestañas y broadcast no cambia nada. No se modificó ningún archivo.";
 
 const ALREADY_NOTE = "Ya conectado: i18n ya usa broadcast. No se modificó ningún archivo.";
 
+/** ` --app <nombre>` cuando la app se resolvió en un Turborepo: todos los comandos de las guías lo llevan. */
+const appFlag = (app) => (app ? ` --app ${app}` : "");
+
 /** Pasos para sincronizar el idioma entre pestañas, en orden; el texto de cada uno es fijo. */
 const BROADCAST_STEPS = [
-  { key: "package", text: "/deck-core-add web (instala el paquete @haui-ju/web)" },
-  { key: "skill", text: "npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y (instala la skill deck-front-web)" },
-  { key: "config", text: "/deck-front-web init broadcast-channel (crea y carga la config de broadcast-channel)" },
+  { key: "package", text: (app) => `/deck-core-add web${appFlag(app)} (instala el paquete @haui-ju/web)` },
+  { key: "skill", text: () => "npx skills add haui-ju/haui-deck/suit/front --skill deck-front-web -a claude-code -y (instala la skill deck-front-web)" },
+  { key: "config", text: (app) => `/deck-front-web init broadcast-channel${appFlag(app)} (crea y carga la config de broadcast-channel)` },
 ];
 
 const BROADCAST_MISSING = {
-  package: `Falta el paquete ${WEB_PACKAGE} en esta app.`,
-  skill: `Falta instalar la skill ${WEB_SKILL}.`,
-  config: "Falta la config de broadcast-channel (src/web/broadcast-channel/config.ts).",
+  package: () => `Falta el paquete ${WEB_PACKAGE} en esta app.`,
+  skill: () => `Falta instalar la skill ${WEB_SKILL}.`,
+  config: (src) => `Falta la config de broadcast-channel (${inSrc(src, "web/broadcast-channel/config.ts")}).`,
 };
 
 /** Guía fija: lo que falta y los pasos que quedan, con su comando exacto, y repetir el comando. */
-function broadcastGuide(missing) {
+function broadcastGuide(missing, ctx) {
   const left = BROADCAST_STEPS.slice(BROADCAST_STEPS.findIndex((step) => step.key === missing));
   return [
-    `${BROADCAST_MISSING[missing]} Para sincronizar el idioma entre pestañas ejecuta, en orden:`,
-    ...left.map((step, index) => `  ${index + 1}. ${step.text}`),
-    "Luego vuelve a ejecutar /deck-front-i18n add-broadcast-channel.",
+    `${BROADCAST_MISSING[missing](ctx.src)} Para sincronizar el idioma entre pestañas ejecuta, en orden:`,
+    ...left.map((step, index) => `  ${index + 1}. ${step.text(ctx.name)}`),
+    `Luego vuelve a ejecutar /deck-front-i18n add-broadcast-channel${appFlag(ctx.name)}.`,
   ];
 }
 
@@ -1025,22 +1329,15 @@ const VITE_MANUAL = (file) => [
 
 const normalize = (text) => text.replaceAll("\r\n", "\n");
 
-/** Índice del `}` que cierra el objeto de `createI18n({ ... })`, o -1. Salta textos y comentarios. */
-function createI18nObjectEnd(text) {
-  const call = text.search(/\bcreateI18n\s*\(\s*\{/);
+/** Índice del `}` que cierra el objeto de `createI18n({ ... })` en `masked` (texto sin comentarios ni contenido de textos), o -1. */
+function createI18nObjectEnd(masked) {
+  const call = masked.search(/\bcreateI18n\s*\(\s*\{/);
   if (call === -1) return { open: -1, close: -1 };
-  const open = text.indexOf("{", call);
+  const open = masked.indexOf("{", call);
   let depth = 0;
-  for (let at = open; at < text.length; at += 1) {
-    const char = text[at];
-    if (char === "/" && text[at + 1] === "/") at = text.indexOf("\n", at) === -1 ? text.length : text.indexOf("\n", at);
-    else if (char === "/" && text[at + 1] === "*") at = text.indexOf("*/", at) === -1 ? text.length : text.indexOf("*/", at) + 1;
-    else if (char === "'" || char === '"' || char === "`") {
-      let end = at + 1;
-      while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
-      at = end;
-    } else if (char === "{") depth += 1;
-    else if (char === "}") {
+  for (let at = open; at < masked.length; at += 1) {
+    if (masked[at] === "{") depth += 1;
+    else if (masked[at] === "}") {
       depth -= 1;
       if (depth === 0) return { open, close: at };
     }
@@ -1048,22 +1345,25 @@ function createI18nObjectEnd(text) {
   return { open, close: -1 };
 }
 
-/** Agrega el import y la opción `broadcast` al `createI18n` de un config.ts de Vite; `null` si no se puede de forma segura. */
+/** Agrega el import y la opción `broadcast` al `createI18n` de un config.ts de Vite; `null` si no se puede de forma segura. Ignora comentarios y textos al buscar. */
 function connectViteConfig(text) {
-  const hasOption = BROADCAST_OPTION.test(text);
-  const hasImport = BROADCAST_IMPORT_PATTERN.test(text);
+  const noComments = maskCode(text);
+  const masked = maskCode(text, { strings: true });
+  const hasOption = BROADCAST_OPTION.test(masked);
+  const hasImport = BROADCAST_IMPORT_PATTERN.test(noComments);
   if (hasOption && hasImport) return { text, changed: false };
   if (hasOption) return null;
-  const { open, close } = createI18nObjectEnd(text);
+  const { open, close } = createI18nObjectEnd(masked);
   if (close === -1) return null;
   const body = text.slice(open + 1, close);
   const indent = /\n([ \t]+)\S/.exec(body)?.[1] ?? "  ";
-  const head = body.trimEnd();
-  const comma = head.endsWith(",") || head.trim() === "" ? "" : ",";
-  const tail = body.slice(head.length);
-  let next = `${text.slice(0, open + 1)}${head}${comma}\n${indent}broadcast: Broadcast,${tail}${text.slice(close)}`;
+  const codeEnd = masked.slice(open + 1, close).trimEnd().length;
+  let head = body.trimEnd();
+  if (codeEnd > 0 && body[codeEnd - 1] !== ",") head = `${body.slice(0, codeEnd)},${body.slice(codeEnd).trimEnd()}`;
+  const tail = body.slice(body.trimEnd().length);
+  let next = `${text.slice(0, open + 1)}${head}\n${indent}broadcast: Broadcast,${tail}${text.slice(close)}`;
   if (!hasImport) {
-    const imports = [...next.matchAll(/^import\b[^;]*;[ \t]*$/gm)];
+    const imports = [...maskCode(next).matchAll(/^import\b[^;]*;[ \t]*$/gm)];
     const last = imports.at(-1);
     if (last) {
       const end = last.index + last[0].length;
@@ -1122,11 +1422,10 @@ function runAddBroadcast(ctx) {
   const type = detectType(ctx.root);
   if (mode === "url") return printBroadcast(ctx, type, "url", { status: "url", files: {}, notes: [URL_MODE_NOTE] });
   if (!type) failBroadcast({ errors: ["No se detectó el tipo de app: su package.json debe tener next, o react y vite"] });
-  const deps = appDependencies(ctx.root);
-  if (!(WEB_PACKAGE in deps)) failBroadcast({ errors: [`${WEB_PACKAGE} no está en el package.json de la app`], guide: broadcastGuide("package") });
-  if (!skillInstalled(ctx.configRoot)) failBroadcast({ errors: [`La skill ${WEB_SKILL} no está instalada`], guide: broadcastGuide("skill") });
+  if (!(WEB_PACKAGE in appDependencies(ctx.root))) failBroadcast({ errors: [`${WEB_PACKAGE} no está en el package.json de la app`], guide: broadcastGuide("package", ctx) });
+  if (!skillInstalled(ctx.configRoot)) failBroadcast({ errors: [`La skill ${WEB_SKILL} no está instalada`], guide: broadcastGuide("skill", ctx) });
   if (!fs.existsSync(path.join(ctx.root, inSrc(ctx.src, "web/broadcast-channel/config.ts")))) {
-    failBroadcast({ errors: ["Falta src/web/broadcast-channel/config.ts"], guide: broadcastGuide("config") });
+    failBroadcast({ errors: [`Falta ${inSrc(ctx.src, "web/broadcast-channel/config.ts")}`], guide: broadcastGuide("config", ctx) });
   }
   if (type === "next") return connectNext(ctx, type);
   connectVite(ctx, type);
@@ -1137,36 +1436,71 @@ function option(args, name) {
   return at === -1 ? null : (args[at + 1] ?? null);
 }
 
-function stripOption(args, name) {
-  const at = args.indexOf(name);
-  if (at === -1) return args;
-  return [...args.slice(0, at), ...args.slice(at + 2)];
-}
+const COMMANDS = ["init", "add-broadcast-channel", "check", "status", "generate", "adopt", "tidy", "apply"];
+const VALUE_FLAGS = ["--app", "--locales", "--default", "--routing"];
+const BOOLEAN_FLAGS = ["--write-next-config", "--next"];
+const USAGE = "i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config] | add-broadcast-channel (todos: [--app <nombre>] en un Turborepo)";
 
-/** Dependencias (y devDependencies) del package.json de la app. */
-function appDependencies(root) {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-    return { ...pkg.dependencies, ...pkg.devDependencies };
-  } catch {
-    return {};
+/** Error de uso del script: sale como JSON con `uso`. */
+class UsageError extends Error {}
+
+/** Valida los argumentos: opciones conocidas, cada una con su valor; devuelve los argumentos sueltos. */
+function parseArgs(args) {
+  const positional = [];
+  for (let at = 0; at < args.length; at += 1) {
+    const arg = args[at];
+    if (VALUE_FLAGS.includes(arg)) {
+      const value = args[at + 1];
+      if (value === undefined || value.startsWith("--")) throw new UsageError(`${arg} necesita un valor`);
+      at += 1;
+    } else if (arg.startsWith("--") && !BOOLEAN_FLAGS.includes(arg)) {
+      throw new UsageError(`Opción desconocida: ${arg}`);
+    } else if (!arg.startsWith("--")) positional.push(arg);
   }
+  return positional;
 }
 
-/** Tipo de app según su package.json: `next`, `react` (con vite) o null. */
-function detectType(root) {
+function printFailure(error) {
+  const payload = { ok: false, errors: [String(error?.message ?? error)] };
+  if (error instanceof UsageError) payload.uso = USAGE;
+  payload.nota = "El comando se detuvo con un error; corrígelo y repítelo (si dudas del estado, ejecuta check)";
+  console.error(JSON.stringify(payload, null, 2));
+}
+
+/** package.json de la app: `null` si no existe o no es JSON; lanza si es JSON pero no un objeto (p. ej. `null`). */
+function readPackage(root) {
   const file = path.join(root, "package.json");
   if (!fs.existsSync(file)) return null;
-  let pkg = {};
+  let pkg;
   try {
     pkg = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
     return null;
   }
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  if (!isPlain(pkg)) throw new Error("El package.json de la app debe ser un objeto JSON (tiene otro valor, p. ej. null): corrígelo");
+  return pkg;
+}
+
+/** Dependencias (y devDependencies) del package.json de la app. */
+function appDependencies(root) {
+  const pkg = readPackage(root);
+  return { ...(isPlain(pkg?.dependencies) ? pkg.dependencies : {}), ...(isPlain(pkg?.devDependencies) ? pkg.devDependencies : {}) };
+}
+
+/** Tipo de app según su package.json: `next`, `react` (con vite) o null. */
+function detectType(root) {
+  const deps = appDependencies(root);
   if ("next" in deps) return "next";
   if ("react" in deps && "vite" in deps) return "react";
   return null;
+}
+
+const I18N_PACKAGE = "@haui-ju/i18n";
+
+/** Aviso fijo cuando la app no declara `@haui-ju/i18n`; lista vacía si lo tiene. */
+function packageWarnings(ctx) {
+  if (I18N_PACKAGE in appDependencies(ctx.root)) return [];
+  return [`Falta el paquete ${I18N_PACKAGE} en el package.json de la app. Instálalo con /deck-core-add i18n${appFlag(ctx.name)} (pide aprobación antes de instalar).`];
 }
 
 /** Modo de init: `vite`, `cookie` o `url`. Lanza si no se puede decidir sin asumir. */
@@ -1215,45 +1549,64 @@ function runInit(ctx, args) {
   }
   const mode = initMode(detectType(ctx.root), args);
   const explicit = { routing: option(args, "--routing") !== null || args.includes("--next"), locales: option(args, "--locales") !== null, main: option(args, "--default") !== null };
-  const result = init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit, { writeNextConfig: args.includes("--write-next-config") });
-  console.log(JSON.stringify(result, null, 2));
+  const result = init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit, { writeNextConfig: args.includes("--write-next-config"), app: ctx.name });
+  console.log(JSON.stringify(ctx.name ? { app: ctx.name, ...result } : result, null, 2));
   if (result.conflicts.length) process.exit(1);
+}
+
+/** `check` y `status` no exigen rutas aprobadas, pero sí un bloque de rutas válido: un error real del config se informa tal cual. */
+function assertPathsConfig(ctx) {
+  if (ctx.name) return;
+  try {
+    requireApprovedPaths(ctx.configRoot);
+  } catch (error) {
+    if (!/aún no están aprobadas/.test(error.message)) throw error;
+  }
 }
 
 function main(argv) {
   const [command, ...args] = argv;
+  if (!COMMANDS.includes(command)) throw new UsageError(command ? `Comando desconocido: ${command}` : "Falta el comando");
+  const positional = parseArgs(args);
+  if (command === "apply" ? positional.length !== 1 : positional.length) {
+    throw new UsageError(command === "apply" ? "apply necesita el archivo JSON con las traducciones" : `Argumento inesperado: ${positional[0]}`);
+  }
   const ctx = context(resolveRoot(), args);
   const root = ctx.root;
-  const rest = stripOption(args, "--app");
-  if (command === "init") return runInit(ctx, rest);
+  if (command === "init") return runInit(ctx, args);
   if (command === "add-broadcast-channel") return runAddBroadcast(ctx);
+  if (command === "check" || command === "status") assertPathsConfig(ctx);
   const { errors, locales, main: mainLocale, src } = validateConfig(root, ctx.src);
   if (errors.length) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
     process.exit(1);
   }
   const config = { locales, main: mainLocale, src, lockDir: ctx.lockDir };
+  const warnings = packageWarnings(ctx);
+  const withWarnings = (payload) => (warnings.length ? { ...payload, warnings } : payload);
   if (command === "check") {
     const items = status(root, config);
     const outOfDate = items.filter((i) => Object.keys(i.pending).length || Object.keys(i.retranslate).length || i.removed.length);
     const { generated, proxy, localeMap, orphans } = scopeReport(root, config);
     const invalid = items.filter((i) => i.invalid.length).map((i) => ({ scope: i.scope, locale: i.locale, keys: i.invalid }));
     const failing = outOfDate.length > 0 || generated !== "ok" || localeMap === "stale" || proxy === "stale" || proxy === "invalid" || proxy === "misplaced";
-    console.log(JSON.stringify({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, proxy, localeMap, orphans }, null, 2));
+    console.log(JSON.stringify(withWarnings({ ok: !failing, config, scopes: findScopes(root, config).length, outOfDate: outOfDate.length, invalid, generated, proxy, localeMap, orphans }), null, 2));
     process.exit(failing ? 1 : 0);
   }
-  if (command === "status") return console.log(JSON.stringify({ config, items: status(root, config), ...scopeReport(root, config) }, null, 2));
+  if (command === "status") return console.log(JSON.stringify(withWarnings({ config, items: status(root, config), ...scopeReport(root, config) }), null, 2));
   if (["generate", "apply", "adopt", "tidy"].includes(command)) approvedSrc(ctx);
   if (command === "tidy") return console.log(JSON.stringify(tidy(root, config), null, 2));
   if (command === "adopt") return console.log(JSON.stringify(adopt(root, config), null, 2));
   if (command === "generate") return console.log(JSON.stringify({ written: writeGenerated(root, config) }, null, 2));
-  if (command === "apply") {
-    const result = apply(root, config, JSON.parse(fs.readFileSync(rest[0], "utf8")));
-    console.log(JSON.stringify(result, null, 2));
-    process.exit(result.ok ? 0 : 1);
+  let input;
+  try {
+    input = JSON.parse(fs.readFileSync(positional[0], "utf8"));
+  } catch (error) {
+    throw new Error(`No se pudo leer ${positional[0]} como JSON (${error.message})`);
   }
-  console.error("Uso: i18n.mjs check | status | generate | adopt | tidy | apply <archivo.json> | init [--locales es,en] [--default es] [--routing cookie|url] [--write-next-config] | add-broadcast-channel (todos: [--app <nombre>] en un Turborepo)");
-  process.exit(1);
+  const result = apply(root, config, input);
+  console.log(JSON.stringify(result, null, 2));
+  process.exit(result.ok ? 0 : 1);
 }
 
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
@@ -1261,7 +1614,7 @@ if (isMain) {
   try {
     main(process.argv.slice(2));
   } catch (err) {
-    console.error(String(err?.message ?? err));
+    printFailure(err);
     process.exit(1);
   }
 }
