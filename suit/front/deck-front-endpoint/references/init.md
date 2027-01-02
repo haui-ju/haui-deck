@@ -36,3 +36,5 @@ Copia `assets/hooks/refresh-index.mjs` a `.claude/hooks/haui-refresh-index.mjs` 
 
 - No genera docs ni código (`doc`, `core`).
 - No toca `paths` ni otras claves de `config.yaml`; solo elimina el `core:` de raíz antiguo.
+
+`--write` edita `services:` en el texto del config (conserva comentarios y orden) y no lo toca si no hay nada que guardar. Acepta rutas locales con o sin `./`; un alias sin enlace o un JSON mal formado salen como `{ ok: false, error, nota }` sin escribir.

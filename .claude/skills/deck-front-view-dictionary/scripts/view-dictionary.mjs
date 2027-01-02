@@ -2,12 +2,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MissingPathError, readConfig, resolveApp } from "./haui-config.mjs";
+import { MissingPathError, assertRelativePath, readConfig, requireApprovedPaths, resolveApp } from "./haui-config.mjs";
 
 const APP_VIEWS = "src/views";
 
 const camel = (words) => words.map((w, i) => (i === 0 ? w : w[0].toUpperCase() + w.slice(1))).join("");
-const pascal = (text) => text.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join("");
+
+/** Texto como literal TS entre comillas simples: escapa `\\`, `'`, saltos de línea y los separadores de línea unicode. */
+export const tsString = (text) =>
+  `'${String(text).replace(/[\\'\n\r\u2028\u2029]/g, (c) => ({ "\\": "\\\\", "'": "\\'", "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" })[c])}'`;
+
+const SPECIFIER = /^(@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~@-]+(\/[A-Za-z0-9._~@\-[\]]+)*$/;
+
+/** Especificador de módulo del import: solo caracteres de ruta de paquete o alias; sin comillas, `;`, espacios ni saltos de línea. */
+export function assertSpecifier(value) {
+  const text = String(value ?? "");
+  if (!SPECIFIER.test(text) || text.split("/").includes("..")) {
+    throw new Error(`--import "${text}" no es un especificador de módulo válido (p. ej. @core/config/company/v2/plants): solo letras, números, . _ ~ - @ y /`);
+  }
+  return text;
+}
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
 
 /** Lee un `dictionary.ts` del core: nombre de la constante pública, tipo y valores conocidos. */
 export function parseCoreDictionary(source) {
@@ -28,22 +44,26 @@ export function keyBase(viewName, constant) {
   return camel(words);
 }
 
-const humanize = (key) => key[0].toUpperCase() + key.slice(1).replace(/([A-Z])/g, " $1").toLowerCase();
+export const humanize = (key) => {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : key;
+};
 
 export function renderDictionary({ constant, type, keys, hasUnknown, importFrom, viewName, existing }) {
+  if (!IDENT.test(constant) || !IDENT.test(type) || !keys.every((k) => IDENT.test(k))) throw new Error("el dictionary del core tiene nombres que no son identificadores válidos");
   const base = keyBase(viewName, constant);
   const all = hasUnknown ? [...keys, "unknown"] : keys;
   const prefix = `${constant}_VIEW`;
   const viewType = `${type}View`;
-  const lines = all.map((key) => `  [${constant}.${key}]: { i18nLabel: '${viewName}.${base}.${key}' },`);
+  const lines = all.map((key) => `  [${constant}.${key}]: { i18nLabel: ${tsString(`${viewName}.${base}.${key}`)} },`);
   const block =
     `export const ${prefix} = {\n${lines.join("\n")}\n} satisfies Record<${type}, ${viewType}>;\n`;
   const head =
-    `import { ${constant}, type ${type} } from '${importFrom}';\n\n` +
+    `import { ${constant}, type ${type} } from ${tsString(importFrom)};\n\n` +
     `interface ${viewType} {\n  i18nLabel: string;\n  // TODO: icon, tone\n}\n\n`;
   if (existing === undefined) return `${head}${block}`;
   if (existing.includes(`export const ${prefix}`)) return existing;
-  const merged = existing.replace(/^(import [^\n]*\n)/, `$1import { ${constant}, type ${type} } from '${importFrom}';\n`);
+  const merged = existing.replace(/^(import [^\n]*\n)/, `$1import { ${constant}, type ${type} } from ${tsString(importFrom)};\n`);
   return `${merged}\ninterface ${viewType} {\n  i18nLabel: string;\n}\n\n${block}`;
 }
 
@@ -57,9 +77,9 @@ export function i18nEntries({ constant, keys, hasUnknown, viewName }) {
 function addKeys(file, entries) {
   const exists = fs.existsSync(file);
   const text = exists ? fs.readFileSync(file, "utf8") : "export default {\n} as const;\n";
-  const missing = entries.filter(([key]) => !text.includes(`'${key}'`));
+  const missing = entries.filter(([key]) => !text.includes(tsString(key)));
   if (!missing.length) return [];
-  const add = missing.map(([key, value]) => `  '${key}': '${value}',\n`).join("");
+  const add = missing.map(([key, value]) => `  ${tsString(key)}: ${tsString(value)},\n`).join("");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text.replace(/\} as const;\s*$/, `${add}} as const;\n`));
   return missing.map(([key]) => key);
@@ -69,22 +89,53 @@ function localesOf(appRoot) {
   const config = path.join(appRoot, "src/i18n/config.ts");
   if (!fs.existsSync(config)) return [];
   const match = fs.readFileSync(config, "utf8").match(/locales:\s*\[([^\]]*)\]/);
-  return match ? [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  return match ? [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((l) => /^[A-Za-z0-9_-]+$/.test(l)) : [];
 }
 
 /** Carpeta de las vistas de la app: `paths.views` en una app normal; en un Turborepo la estándar de la app (`src/views`, su alias está en el tsconfig de la app). */
 function viewsDirOf(root, target) {
   if (target.name) return path.join(target.root, APP_VIEWS);
-  return path.join(root, readConfig(root).paths?.views ?? APP_VIEWS);
+  return path.join(root, assertRelativePath("paths.views", readConfig(root).paths?.views ?? APP_VIEWS));
+}
+
+const inside = (base, target) => {
+  const rel = path.relative(base, target);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+};
+
+/** Aprobación de rutas: `packages.approved` en un Turborepo y `paths.approved` en una app normal. */
+function requireApproved(root) {
+  const config = readConfig(root);
+  if (!config.workspace) return requireApprovedPaths(root);
+  if (config.packages?.approved !== true) {
+    throw new Error("Las rutas de packages en .haui-deck/config.yaml aún no están aprobadas. Revísalas y cambia \"packages.approved\" a true, o ejecuta /deck-core-init approve");
+  }
+  return config.packages;
+}
+
+/** La vista: una ruta relativa dentro de la carpeta de vistas aprobada, sin `..` ni rutas absolutas, y que no salga por un enlace simbólico. */
+function resolveView(viewsDir, view) {
+  const text = String(view ?? "");
+  if (text.trim() === "" || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || text.split(/[\\/]/).some((s) => s === ".." || s === "." || s === "") || text.includes("\0")) {
+    throw new Error(`--view "${text}" no es válida: debe ser una carpeta relativa dentro de las vistas (p. ej. plants), sin "..", "." ni rutas absolutas`);
+  }
+  const viewDir = path.resolve(viewsDir, text);
+  if (!inside(path.resolve(viewsDir), viewDir)) throw new Error(`--view "${text}" sale de la carpeta de vistas: no se escribe fuera de ella`);
+  if (fs.existsSync(viewDir) && !inside(fs.realpathSync(viewsDir), fs.realpathSync(viewDir))) throw new Error(`--view "${text}" apunta fuera de la carpeta de vistas (enlace simbólico)`);
+  return viewDir;
 }
 
 export function run({ root, view, coreFile, importFrom, app, cwd = process.cwd() }) {
+  requireApproved(root);
   const target = resolveApp(root, { cwd, app });
   const viewsDir = viewsDirOf(root, target);
-  const viewName = path.basename(view);
-  const viewDir = path.join(viewsDir, view);
+  const viewDir = resolveView(viewsDir, view);
+  const viewName = path.basename(viewDir);
+  assertSpecifier(importFrom);
   if (!fs.existsSync(viewDir)) throw new Error(`la vista no existe: ${path.relative(root, viewDir)}`);
-  const parsed = parseCoreDictionary(fs.readFileSync(path.join(root, coreFile), "utf8"));
+  const coreAbs = path.resolve(root, coreFile);
+  if (!inside(path.resolve(root), coreAbs)) throw new Error(`--core "${coreFile}" sale del proyecto`);
+  const parsed = parseCoreDictionary(fs.readFileSync(coreAbs, "utf8"));
   const file = path.join(viewDir, "dictionary.tsx");
   const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined;
   const next = renderDictionary({ ...parsed, importFrom, viewName, existing });
@@ -106,19 +157,22 @@ function findRoot(start) {
   }
 }
 
+const fail = (payload) => {
+  console.error(JSON.stringify({ ok: false, ...payload, nota: "No se modificó nada" }));
+  process.exit(1);
+};
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = {};
   for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, "")] = process.argv[i + 1];
   if (!args.view || !args.core || !args.import) {
-    console.error("uso: view-dictionary.mjs --view <carpeta de views> --core <ruta del dictionary.ts del core> --import <alias del core, p. ej. @core/config/company/v2/plants> [--app <nombre>]");
-    process.exit(2);
+    fail({ error: "uso: view-dictionary.mjs --view <carpeta de views> --core <ruta del dictionary.ts del core> --import <alias del core, p. ej. @core/config/company/v2/plants> [--app <nombre>]" });
   }
   try {
     const root = process.env.CLAUDE_PROJECT_DIR ? path.resolve(process.env.CLAUDE_PROJECT_DIR) : findRoot(process.cwd());
     console.log(JSON.stringify(run({ root, view: args.view, coreFile: args.core, importFrom: args.import, app: args.app }), null, 2));
   } catch (error) {
-    if (error instanceof MissingPathError) console.error(JSON.stringify({ missing: error.key, suggestion: error.suggestion, message: error.message }));
-    else console.error(error.message);
-    process.exit(1);
+    if (error instanceof MissingPathError) fail({ missing: error.key, suggestion: error.suggestion, message: error.message });
+    fail({ error: String(error?.message ?? error) });
   }
 }

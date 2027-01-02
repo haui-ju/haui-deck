@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE_ALIAS, CORE_PACKAGE, checkApp, coreDirOf, isTurbo, printError, resolveRoot } from "./scan.mjs";
+import { MissingPathError } from "./haui-config.mjs";
+import { CORE_ALIAS, CORE_PACKAGE, checkApp, coreDirOf, isTurbo, resolveRoot } from "./scan.mjs";
 
 const VERSION = /^(v\d+(\.\d+)?|\d{4}-\d{2}-\d{2})$/;
 const FORMATS = {
@@ -20,7 +21,7 @@ const BY_METHOD = { POST: "create", PUT: "update", PATCH: "update", DELETE: "rem
 export const kebab = (text) =>
   text
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/[^A-Za-z0-9.]+/g, "-")
+    .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .toLowerCase();
 
@@ -43,14 +44,17 @@ export function actionOf({ method, endpoint, returns }) {
 
 export function planFolder({ service, method, endpoint, returns = "object" }) {
   method = method.toUpperCase();
+  if (!kebab(String(service ?? ""))) return { error: `el servicio "${service}" no es válido: necesita letras o números` };
   const segments = endpoint.split("?")[0].split("/").filter(Boolean);
+  const bad = segments.find((s) => s === "." || s === ".." || /[\\\0]/.test(s));
+  if (bad || /\.\.[\\/]|[\\/]\.\.$/.test(String(service))) return { error: `segmento no válido en el endpoint o el servicio ("${bad ?? service}"): no se permiten "." ni ".." ni "\\"` };
   if (segments[0] === "api") segments.shift();
   const versionAt = segments.findIndex((s) => VERSION.test(s));
   const version = versionAt === -1 ? "unversioned" : segments[versionAt];
   const rest = segments.filter((_, i) => i !== versionAt);
   const words = rest.filter((s) => !isParam(s)).map(kebab);
   const params = rest.filter(isParam).map(paramName);
-  if (words.length === 0) return { error: "el path no tiene ninguna palabra estática" };
+  if (words.length === 0 || words.some((w) => !w)) return { error: "el path no tiene ninguna palabra estática válida (los segmentos solo pueden llevar letras y números)" };
   const action = actionOf({ method, endpoint, returns });
   if (returns === "stream") return { error: "text/event-stream no se genera: no es una petición normal" };
   if (!action) return { error: `método sin acción: ${method} (OPTIONS no se genera)` };
@@ -119,6 +123,11 @@ function walkYamls(dir) {
   return out;
 }
 
+const fail = (payload) => {
+  console.error(JSON.stringify({ ok: false, ...payload, nota: "No se generó nada" }));
+  process.exit(1);
+};
+
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) args[argv[i].replace(/^--/, "")] = argv[i + 1];
@@ -131,19 +140,19 @@ export const importPrefix = (root) => (isTurbo(root) ? CORE_PACKAGE : CORE_ALIAS
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
   if (!args.service || !args.method || !args.endpoint) {
-    console.error("uso: plan-folder.mjs --service <alias> --method <GET|…> --endpoint '/v2/…' [--returns array|object|file|arrow|…] [--core <carpeta>] [--app <nombre>]");
-    process.exit(2);
+    fail({ error: "uso: plan-folder.mjs --service <alias> --method <GET|…> --endpoint '/v2/…' [--returns array|object|file|arrow|…] [--core <carpeta>] [--app <nombre>]" });
   }
   try {
     const root = resolveRoot();
     checkApp(root, args.app);
     const coreDir = args.core ?? coreDirOf(root);
+    if (path.posix.isAbsolute(coreDir) || path.win32.isAbsolute(coreDir) || coreDir.split(/[\\/]/).includes("..")) throw new Error(`--core "${coreDir}" debe ser relativa a la raíz y sin ".."`);
     const result = decide({ root, coreDir, service: args.service, method: args.method, endpoint: args.endpoint, returns: args.returns });
     if (!result.error) result.import = path.posix.join(importPrefix(root), ...result.base);
-    console.log(JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(result.error ? { ok: false, ...result, nota: "No se generó nada" } : result, null, 2));
     process.exit(result.error ? 1 : 0);
   } catch (error) {
-    printError(error);
-    process.exit(1);
+    if (error instanceof MissingPathError) fail({ missing: error.key, suggestion: error.suggestion, message: error.message });
+    fail({ error: String(error?.message ?? error) });
   }
 }

@@ -164,7 +164,7 @@ await test("view-dictionary: lee el dictionary del core", () => {
 
 await test("view-dictionary: genera dictionary.tsx con satisfies y agrega las claves i18n sin pisar", () => {
   const root = tmp();
-  put(root, ".haui-deck/config.yaml", "version: 1\npaths:\n  approved: true\n  views: src/views\n");
+  put(root, ".haui-deck/config.yaml", PATHS.replace("  endpointDocs: docs/endpoints\n", "").replace(/^/, "version: 1\n"));
   put(root, "src/views/plants/index.tsx", "export default 1;\n");
   put(root, "src/i18n/config.ts", "export default { locales: ['es', 'en'] as const, defaultLocale: 'es' };\n");
   put(root, "src/views/plants/i18n/es.locale.ts", "export default {\n  'header.title': 'Plantas',\n} as const;\n");

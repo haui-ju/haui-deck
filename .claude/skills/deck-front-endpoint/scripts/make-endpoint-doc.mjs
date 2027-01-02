@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { endpointDocs, readConfig, resolveRoot } from "./haui-config.mjs";
+import { MissingPathError, assertRelativePath, endpointDocs, readConfig, resolveRoot } from "./haui-config.mjs";
 
 export { resolveRoot };
 import { requireApproved } from "./scan.mjs";
@@ -158,7 +158,61 @@ export function sampleOf(spec, schema, depth = 0) {
   return { string: "", integer: 0, number: 0, boolean: false }[schema.type] ?? null;
 }
 
+const NOTHING_CHANGED = "No se modificó nada";
+
+/** Un nombre que irá como un solo segmento de carpeta (servicio): sin separadores, `.`/`..`, vacío ni NUL. */
+export function assertSegment(label, value) {
+  const text = String(value ?? "");
+  if (text.trim() === "" || text === "." || text === ".." || /[\\/\0]/.test(text) || path.win32.isAbsolute(text)) {
+    throw new Error(`${label} "${text}" no es válido: debe ser un solo nombre, sin "/", "\\", ".." ni vacío`);
+  }
+  return text;
+}
+
+/** Un path de endpoint: sus segmentos no pueden ser `.` ni `..` ni llevar `\` o NUL (se vuelven carpetas del doc). */
+export function assertEndpointPath(endpoint) {
+  const text = String(endpoint ?? "");
+  if (/[\\\0]/.test(text) || text.split("/").some((segment) => segment === "." || segment === "..")) {
+    throw new Error(`el endpoint "${text}" no es válido: no puede llevar segmentos "." o "..", ni "\\"`);
+  }
+  return text;
+}
+
+/** Confirma que `target` queda dentro de `base` (ambos ya resueltos). */
+export function assertInside(label, base, target) {
+  const rel = path.relative(base, target);
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`${label} sale de la carpeta permitida (${base}): no se escribe fuera de ella`);
+  }
+  return target;
+}
+
+function realAncestor(target) {
+  let dir = target;
+  while (!fs.existsSync(dir)) dir = path.dirname(dir);
+  return fs.realpathSync(dir);
+}
+
+/** Carpeta de salida: dentro de `docs.endpoints` (o su valor por defecto) y dentro del proyecto, también tras seguir enlaces simbólicos. */
+export function resolveOut(root, out) {
+  const base = path.resolve(root, assertRelativePath("docs.endpoints", endpointDocs(root)));
+  assertInside("docs.endpoints", path.resolve(root), base);
+  let resolved = base;
+  if (out !== undefined) {
+    const text = String(out);
+    if (text.trim() === "" || path.posix.isAbsolute(text) || path.win32.isAbsolute(text) || text.split(/[\\/]/).includes("..")) {
+      throw new Error(`--out "${text}" no es válido: debe ser relativa, sin ".." y dentro de ${path.relative(root, base) || "docs/endpoints"}`);
+    }
+    resolved = path.resolve(root, text);
+    assertInside("--out", base, resolved);
+  }
+  assertInside("la carpeta de los docs (enlace simbólico)", fs.realpathSync(path.resolve(root)), realAncestor(resolved));
+  return { base, out: resolved };
+}
+
 export function docRelativePath(service, endpoint, method) {
+  assertSegment("--service", service);
+  assertEndpointPath(endpoint);
   const segments = endpoint.split("/").filter(Boolean);
   if (segments[0] === "api") segments.shift();
   const version = /^v\d+$/.test(segments[0] ?? "") ? segments.shift() : "unversioned";
@@ -314,10 +368,6 @@ function parseArgs(argv) {
   return args;
 }
 
-function defaultOut(root) {
-  return endpointDocs(root);
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const root = resolveRoot();
@@ -328,8 +378,10 @@ async function main() {
   if (!args.url || !args.service || !args.endpoint.length) {
     throw new Error("Uso: --service <alias> [--url <spec>] --endpoint '/v2/…' [--method get,put] [--out dir] [--dry-run]");
   }
+  assertSegment("--service", args.service);
+  args.endpoint.forEach(assertEndpointPath);
+  const { out } = resolveOut(root, args.out);
   if (!args.dryRun) requireApproved(root);
-  const out = path.resolve(root, args.out ?? defaultOut(root));
   const spec = await loadSpec(args.url);
   const written = [];
   const unchanged = [];
@@ -338,7 +390,7 @@ async function main() {
     const methods = (args.method.length ? args.method : METHODS).filter((m) => spec.paths?.[endpoint]?.[m]);
     if (!methods.length) missing.push(endpoint);
     for (const method of methods) {
-      const file = path.join(out, docRelativePath(args.service, endpoint, method));
+      const file = assertInside("el doc", out, path.join(out, docRelativePath(args.service, endpoint, method)));
       const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
       const md = mergeWithExisting(renderEndpointDoc(spec, endpoint, method, args.url, { service: args.service }), existing);
       const rel = path.relative(root, file);
@@ -363,7 +415,8 @@ const isMain =
 
 if (isMain) {
   main().catch((err) => {
-    console.error(String(err?.message ?? err));
+    const payload = err instanceof MissingPathError ? { missing: err.key, suggestion: err.suggestion, message: err.message } : { error: String(err?.message ?? err) };
+    console.error(JSON.stringify({ ok: false, ...payload, nota: NOTHING_CHANGED }));
     process.exit(1);
   });
 }

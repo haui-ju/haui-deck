@@ -17,7 +17,7 @@ try {
   process.exit(1);
 }
 if (!trace.items.length && !trace.uncovered.length) {
-  console.error("No hay queries.yml: ejecuta index-endpoints.mjs");
+  console.error(JSON.stringify({ ok: false, error: "No hay queries.yml: ejecuta index-endpoints.mjs", nota: "No se modificó nada" }));
   process.exit(1);
 }
 

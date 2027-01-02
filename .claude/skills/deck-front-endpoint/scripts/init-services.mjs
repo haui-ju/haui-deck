@@ -2,19 +2,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { configPath, readConfig, stringifyYaml } from "./haui-config.mjs";
+import { configPath, parseYaml, readConfig, stringifyYaml } from "./haui-config.mjs";
 import { isTurbo, requireApproved, resolveRoot } from "./scan.mjs";
 
 const SECRET = /^(key|token|apikey|api_key|access_token|secret|password|auth)$/i;
 const CANDIDATES = ["/openapi.json", "/api-json", "/swagger.json", "/v3/api-docs"];
 
-const isLink = (text) => /^https?:\/\//.test(text) || /^(\.{1,2}\/|\/).+\.(json|ya?ml)$/.test(text);
+const isLink = (text) => /^https?:\/\//.test(text) || /\.(json|ya?ml)$/i.test(text);
 
 /** Separa los argumentos en pares { alias?, link }: `alias link`, `link` solo o un JSON `{ alias: link }`. */
 export function parseTokens(tokens) {
   const joined = tokens.join(" ").trim();
   if (joined.startsWith("{")) {
-    return Object.entries(JSON.parse(joined)).map(([alias, link]) => ({ alias, link }));
+    let parsed;
+    try {
+      parsed = JSON.parse(joined);
+    } catch (error) {
+      throw new Error(`el JSON de entrada no es válido (${error.message}): usa { "alias": "enlace" }`);
+    }
+    return Object.entries(parsed).map(([alias, link]) => {
+      if (typeof link !== "string" || !isLink(link)) throw new Error(`el enlace de "${alias}" debe ser una URL http(s) o un archivo .json/.yaml`);
+      return { alias, link };
+    });
   }
   const pairs = [];
   let alias;
@@ -23,9 +32,11 @@ export function parseTokens(tokens) {
       pairs.push({ alias, link: token });
       alias = undefined;
     } else {
+      if (alias) throw new Error(`"${alias}" y "${token}" son dos alias seguidos: cada alias necesita su enlace (URL http(s) o archivo .json/.yaml)`);
       alias = token;
     }
   }
+  if (alias) throw new Error(`el alias "${alias}" no tiene enlace: pasa una URL http(s) o un archivo .json/.yaml`);
   return pairs;
 }
 
@@ -124,40 +135,91 @@ export async function plan({ root, pairs, find = findSpec }) {
   return { rows, core: detectCore(root) };
 }
 
-/** Escribe `services:` conservando el resto del config y elimina el `core:` de raíz (duplicado de `paths.core`). Un alias en conflicto solo se pisa con `overwrite`. */
+const CHILD = /^[ \t]+\S/;
+
+/** Edita `services:` y quita el `core:` de raíz directamente en el texto, para conservar los comentarios y el orden del config. */
+export function editServices(text, entries, { removeCore = false } = {}) {
+  let lines = text.split("\n");
+  if (removeCore) lines = lines.filter((line) => !/^core:/.test(line));
+  let start = lines.findIndex((line) => /^services:\s*(\{\s*\})?\s*(#.*)?$/.test(line));
+  if (start === -1 && lines.some((line) => /^services:/.test(line))) throw new Error("`services:` del config no está en formato de bloque: conviértelo a mano a `alias:\\n    spec: …`");
+  if (start === -1) {
+    while (lines.length && lines.at(-1).trim() === "") lines.pop();
+    lines.push("services:");
+    start = lines.length - 1;
+  } else {
+    lines[start] = "services:";
+  }
+  for (const [alias, spec] of Object.entries(entries)) {
+    let last = start;
+    let end = start + 1;
+    while (end < lines.length && (/^[ \t]/.test(lines[end]) || lines[end].trim() === "")) {
+      if (lines[end].trim() !== "") last = end;
+      end += 1;
+    }
+    const block = stringifyYaml({ [alias]: { spec } }).trimEnd().split("\n").map((line) => `  ${line}`);
+    const key = stringifyYaml({ [alias]: 1 }).split(":")[0];
+    const at = lines.findIndex((line, i) => i > start && i <= last && (line === `  ${key}:` || line.startsWith(`  ${key}:`)));
+    if (at === -1) {
+      lines.splice(last + 1, 0, ...block);
+      continue;
+    }
+    let to = at + 1;
+    while (to <= last && (CHILD.test(lines[to]) && /^ {3,}|^\t/.test(lines[to]) || lines[to].trim() === "")) to += 1;
+    lines.splice(at, to - at, ...block);
+  }
+  return `${lines.join("\n").replace(/\n*$/, "")}\n`;
+}
+
+/** Escribe `services:` conservando el resto del config (y sus comentarios) y elimina el `core:` de raíz (duplicado de `paths.core`). Un alias en conflicto solo se pisa con `overwrite`. Sin nada que guardar no toca el archivo. */
 export function write({ root, rows, overwrite = false }) {
   const approved = requireApproved(root);
   const config = readConfig(root);
-  const services = { ...(config.services ?? {}) };
-  const saved = [];
+  const entries = {};
   for (const row of rows) {
-    if (row.status === "new" || (row.status === "conflict" && overwrite)) {
-      services[row.alias] = { spec: row.spec };
-      saved.push(row.alias);
-    }
+    if (row.status === "new" || (row.status === "conflict" && overwrite)) entries[row.alias] = row.spec;
   }
-  const { core: legacyCore, ...rest } = config;
+  const saved = Object.keys(entries);
+  if (!saved.length) return { saved, removed: [], core: approved.core };
   const removed = "core" in config ? ["core"] : [];
-  fs.mkdirSync(path.dirname(configPath(root)), { recursive: true });
-  fs.writeFileSync(configPath(root), stringifyYaml({ ...rest, services }));
+  const file = configPath(root);
+  const text = editServices(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "", entries, { removeCore: removed.length > 0 });
+  const parsed = parseYaml(text);
+  if (saved.some((alias) => parsed.services?.[alias]?.spec !== entries[alias]) || ("core" in parsed && removed.length)) {
+    throw new Error(`no se pudo editar ${path.relative(root, file)} sin perder datos: agrega los servicios a mano`);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, "utf8");
   return { saved, removed, core: approved.core };
 }
+
+const fail = (payload) => {
+  console.error(JSON.stringify({ ok: false, ...payload, nota: "No se modificó nada" }, null, 2));
+  process.exit(1);
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flags = { write: argv.includes("--write"), overwrite: argv.includes("--overwrite") };
   const tokens = argv.filter((a) => !a.startsWith("--"));
-  const root = resolveRoot();
-  const pairs = parseTokens(tokens);
-  const { rows, core } = await plan({ root, pairs });
+  let rows;
+  let core;
+  let root;
+  try {
+    root = resolveRoot();
+    const pairs = parseTokens(tokens);
+    if (!pairs.length) throw new Error("no se recibió ningún enlace: uso `init-services.mjs [alias] <url|archivo.json> … [--write] [--overwrite]`");
+    ({ rows, core } = await plan({ root, pairs }));
+  } catch (error) {
+    fail({ error: String(error?.message ?? error) });
+  }
   if (flags.write) {
     try {
       const { saved, removed } = write({ root, rows, overwrite: flags.overwrite });
       console.log(JSON.stringify({ rows, core: core.core, monorepo: core.monorepo, written: saved, removed }, null, 2));
     } catch (error) {
       const hint = core.monorepo && !core.core && !isTurbo(root) ? " En un monorepo define `paths.core` a mano (por ejemplo packages/common/src/core) y vuelve a ejecutar." : "";
-      console.error(JSON.stringify({ error: error.message + hint, rows }, null, 2));
-      process.exit(1);
+      fail({ error: String(error?.message ?? error) + hint, rows });
     }
   } else {
     console.log(JSON.stringify({ rows, core: core.core, monorepo: core.monorepo, written: [], removed: [] }, null, 2));

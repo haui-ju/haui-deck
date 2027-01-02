@@ -51,8 +51,8 @@ export function requireApproved(root) {
 
 /** Imprime el error de una skill: una ruta que falta sale como JSON `{ missing, suggestion }` para que Claude pregunte y guarde con `set`. */
 export function printError(error) {
-  if (error instanceof MissingPathError) console.error(JSON.stringify({ missing: error.key, suggestion: error.suggestion, message: error.message }));
-  else console.error(String(error?.message ?? error));
+  if (error instanceof MissingPathError) console.error(JSON.stringify({ ok: false, missing: error.key, suggestion: error.suggestion, message: error.message, nota: "No se modificó nada" }));
+  else console.error(JSON.stringify({ ok: false, error: String(error?.message ?? error), nota: "No se modificó nada" }));
 }
 
 /** Confirma que `app` existe en `workspace.apps` (no hace nada en una app normal). */

@@ -68,7 +68,7 @@ if (isMain) {
     console.log(JSON.stringify(result, null, 2));
     if (result.indexSkill === "missing") console.error("aviso: deck-front-endpoint no está instalada; el hook no hará nada hasta instalarla (npx skills add)");
   } catch (err) {
-    console.error(String(err?.message ?? err));
+    console.error(JSON.stringify({ ok: false, error: String(err?.message ?? err), nota: "No se modificó nada" }));
     process.exit(1);
   }
 }
