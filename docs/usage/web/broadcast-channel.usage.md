@@ -282,6 +282,132 @@ export default CartBadge;
 - Por dentro es `useSyncExternalStore(estado.subscribe, estado.get, () => estado.initial)`, la API oficial de React para estados externos: evita pintados a medias en el renderizado concurrente y usa `initial` al hidratar (sección 8.3).
 - Varios componentes con el mismo `cartState` siempre coinciden, porque leen el mismo estado.
 
+### Ejemplo completo: un carrito compartido
+
+**1. El canal**, en `src/web/broadcast-channel/channels.type.ts`:
+
+```ts
+declare module '@haui-ju/web/broadcast-channel' {
+  interface Namespaces {
+    shop: {
+      cart: { lines: { sku: string; qty: number }[] };
+    };
+  }
+}
+
+export {};
+```
+
+**2. El estado y sus acciones**, en `src/store/cartState.ts` (lo usan 2 o más vistas: tienda, carrito y checkout). Se crea una sola vez y se importa donde haga falta:
+
+```ts
+import { Broadcast } from '@haui-ju/web/broadcast-channel';
+
+/** Carrito del usuario, igual en todas las pestañas abiertas; vuelve a vacío al cerrarlas todas. */
+export const cartState = Broadcast.in('shop').sharedState('cart', { lines: [] });
+
+/** Suma una unidad del producto; si no estaba, lo agrega. */
+export const addToCart = (sku: string): void =>
+  cartState.set(cart => {
+    const found = cart.lines.some(line => line.sku === sku);
+    if (!found) return { lines: [...cart.lines, { sku, qty: 1 }] };
+    return {
+      lines: cart.lines.map(line => {
+        if (line.sku !== sku) return line;
+        return { ...line, qty: line.qty + 1 };
+      }),
+    };
+  });
+
+/** Quita el producto del carrito. */
+export const removeFromCart = (sku: string): void =>
+  cartState.set(cart => ({ lines: cart.lines.filter(line => line.sku !== sku) }));
+```
+
+Las acciones que solo asignan este estado viven en su mismo archivo, como en un store (`state-and-data.md`).
+
+**3. Leer**: el contador del header. Se vuelve a pintar solo cuando el carrito cambia, en esta pestaña o en otra:
+
+```tsx
+import type { FC } from 'react';
+import { useSharedState } from '@haui-ju/web/broadcast-channel/react';
+import { cartState } from '@store/cartState';
+
+/**
+ * Cantidad total de productos del carrito.
+ */
+const CartCount: FC = () => {
+  const cart = useSharedState(cartState);
+  const total = cart.lines.reduce((sum, line) => sum + line.qty, 0);
+  return <span>{total}</span>;
+};
+
+export default CartCount;
+```
+
+**4. Escribir**: el componente llama a la acción del paso 2. Como `set` recibe una función, parte siempre del valor actual, aunque otra pestaña lo haya cambiado un momento antes:
+
+```tsx
+import type { FC } from 'react';
+import { addToCart } from '@store/cartState';
+
+interface Props {
+  sku: string;
+}
+
+/**
+ * Botón "Agregar" de una tarjeta de producto.
+ *
+ * @param sku - `string`. Producto que suma al carrito.
+ */
+const AddToCart: FC<Props> = ({ sku }) => <button onClick={() => addToCart(sku)}>Agregar</button>;
+
+export default AddToCart;
+```
+
+**5. Después de un server action**: el action corre en el servidor y no llega a las pestañas (sección 8.2); el carrito se vacía en el cliente cuando el action termina bien:
+
+```tsx
+const onCheckout = async () => {
+  await checkout(cartState.get().lines);
+  cartState.set({ lines: [] });
+};
+```
+
+**6. Fuera de React**: `subscribe` sirve para lo que no es un componente, como el título de la pestaña:
+
+```ts
+const stop = cartState.subscribe(cart => {
+  document.title = `Tienda (${cart.lines.length})`;
+});
+```
+
+**Qué pasa en el navegador**, con tres pestañas:
+
+| Momento | Pestaña A | Pestaña B | Pestaña C |
+| --- | --- | --- | --- |
+| A agrega un producto | `set`: pinta 1 y envía | recibe y pinta 1 | (aún no existe) |
+| B agrega otro | recibe y pinta 2 | `set`: pinta 2 y envía | (aún no existe) |
+| Se abre C | responde con su `answer` | responde con su `answer` | pinta 0 (el inicial), pregunta con `ask` y pinta 2 con la primera respuesta |
+| Se cierran A, B y C | | | el carrito se pierde: la próxima pestaña arranca en 0 |
+
+En Next, C pinta primero el 0 del HTML del servidor y, al hidratar, el 2 (sección 8.3). En Vite, si la respuesta llega antes del primer render, C pinta 2 directamente.
+
+### Otros usos
+
+| Estado | Dónde vive | Para qué |
+| --- | --- | --- |
+| `Broadcast.in('products').sharedState('filters', { q: '', sort: 'price' })` | `views/products/store/filtersState.ts` (solo lo usa esa vista) | Los filtros siguen iguales si el usuario abre la vista en otra pestaña |
+| `Broadcast.sharedState('player', { muted: false })` | `src/store/playerState.ts` | Silenciar el reproductor en una pestaña lo silencia en todas |
+| `Broadcast.in('docs').sharedState('reader', { fontSize: 16 })` | `views/docs/store/readerState.ts` | Cambiar el tamaño de letra en una pestaña lo cambia en todas las de la documentación |
+
+### Cuándo no usar `sharedState`
+
+- **Para recordar datos entre visitas:** no guarda nada. Para eso está `web-storage` (futuro) o el backend.
+- **Para datos grandes o que no se pueden clonar:** cada `set` copia el valor completo a cada pestaña, y las funciones, las clases con métodos y los elementos del DOM no se pueden clonar (`set` lanza, como `send`). Se comparten ids y datos pequeños.
+- **Para estado de una sola pestaña:** si nada tiene que verse igual en otra pestaña, es un store de zustand normal (`state-and-data.md`).
+- **Cuando dos pestañas no pueden escribir a la vez:** gana el último `set` (sección 9).
+
 ### Escuchar en un componente
 
 No hay hook: `listen` devuelve cómo dejar de escuchar, justo lo que un `useEffect` espera.
