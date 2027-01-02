@@ -499,10 +499,10 @@ test("el lock es uno por ámbito: scope, hash de 8 hex, una clave por línea, mi
 test("dos ámbitos con las mismas dos últimas carpetas no chocan: el segundo lleva -2", () => {
   const root = synced();
   write(root, "src/a/billing/invoices/i18n/es.locale.ts", "export default {\n  total: 'Total',\n} as const;\n");
-  write(root, "src/b/billing/invoices/i18n/es.locale.ts", "export default {\n  total: 'Total',\n} as const;\n");
+  write(root, "src/b/x/billing/invoices/i18n/es.locale.ts", "export default {\n  total: 'Total',\n} as const;\n");
   const values = { en: { total: "Total" } };
-  assert.equal(applyJson(root, { "src/a/billing/invoices/i18n": values, "src/b/billing/invoices/i18n": values }).status, 0);
-  assert.deepEqual(JSON.parse(read(root, `${LOCK_DIR}/index.json`)), { "src/a/billing/invoices/i18n": "billing-invoices", "src/b/billing/invoices/i18n": "billing-invoices-2", [SCOPE]: "views-products" });
+  assert.equal(applyJson(root, { "src/a/billing/invoices/i18n": values, "src/b/x/billing/invoices/i18n": values }).status, 0);
+  assert.deepEqual(JSON.parse(read(root, `${LOCK_DIR}/index.json`)), { "src/a/billing/invoices/i18n": "billing-invoices", "src/b/x/billing/invoices/i18n": "billing-invoices-2", [SCOPE]: "views-products" });
 });
 
 test("retranslate lista conflictos e inválidos con su valor anterior y apply los resuelve", () => {
@@ -1559,4 +1559,226 @@ test("F4.76-12 todos los fallos del script son JSON con nota", () => {
   okWith(run(synced1, "apply", path.join(synced1, "no-existe.json")), /No se pudo leer/);
   fs.writeFileSync(path.join(synced1, "malo.json"), "{");
   okWith(run(synced1, "apply", path.join(synced1, "malo.json")), /No se pudo leer/);
+});
+
+// ---- Ronda 2 (F4.84) ----
+
+/** Mueve el proyecto a `<caja>/app` y crea `<caja>/outside`: todo lo que un enlace simbólico pueda tocar queda dentro de la caja temporal de la prueba. */
+function boxed(root) {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), "i18n-box-"));
+  const moved = path.join(box, "app");
+  fs.renameSync(root, moved);
+  fs.mkdirSync(path.join(box, "outside"));
+  return { root: moved, outside: path.join(box, "outside") };
+}
+
+const refused = (result) => okWith(result, /enlace simbólico/);
+
+test("F4.84-1 apply no escribe sobre un <idioma>.locale.ts que es un enlace simbólico hacia fuera", () => {
+  const { root, outside } = boxed(synced());
+  const target = path.join(outside, "en.ts");
+  const ORIGINAL = "export default { title: 'Original' } as const;\n";
+  fs.writeFileSync(target, ORIGINAL);
+  fs.rmSync(path.join(root, SCOPE, "en.locale.ts"));
+  fs.symlinkSync(target, path.join(root, SCOPE, "en.locale.ts"));
+  refused(applyJson(root, { [SCOPE]: { en: EN } }));
+  assert.equal(fs.readFileSync(target, "utf8"), ORIGINAL);
+});
+
+test("F4.84-1 generate no escribe sobre un generated.ts que es un enlace simbólico hacia fuera", () => {
+  const { root, outside } = boxed(synced());
+  const target = path.join(outside, "gen.ts");
+  fs.writeFileSync(target, "ORIGINAL");
+  fs.rmSync(path.join(root, "src/i18n/generated.ts"));
+  fs.symlinkSync(target, path.join(root, "src/i18n/generated.ts"));
+  refused(run(root, "generate"));
+  assert.equal(fs.readFileSync(target, "utf8"), "ORIGINAL");
+});
+
+test("F4.84-1 apply no escribe locks por un .haui-deck/i18n que es un enlace simbólico, ni toca los diccionarios", () => {
+  const root0 = project();
+  write(root0, `${SCOPE}/es.locale.ts`, MAIN);
+  const { root, outside } = boxed(root0);
+  fs.mkdirSync(path.join(outside, "locks"));
+  fs.symlinkSync(path.join(outside, "locks"), path.join(root, ".haui-deck/i18n"));
+  refused(applyJson(root, { [SCOPE]: { en: EN } }));
+  assert.deepEqual(fs.readdirSync(path.join(outside, "locks")), []);
+  assert.ok(!fs.existsSync(path.join(root, SCOPE, "en.locale.ts")));
+});
+
+test("F4.84-1 tidy no copia respaldos por un removed que es un enlace simbólico y deja el archivo sin borrar", () => {
+  const { root, outside } = boxed(synced());
+  write(root, `${SCOPE}/fr.locale.ts`, "export default { title: 'Produits' } as const;\n");
+  fs.mkdirSync(path.join(outside, "out"));
+  fs.symlinkSync("../../../outside/out", path.join(root, ".haui-deck/i18n/removed"));
+  refused(run(root, "tidy"));
+  assert.deepEqual(fs.readdirSync(path.join(outside, "out")), []);
+  assert.ok(fs.existsSync(path.join(root, SCOPE, "fr.locale.ts")));
+});
+
+test("F4.84-1 una carpeta enlazada que apunta dentro del proyecto sigue permitida", () => {
+  const { root } = boxed(synced());
+  fs.mkdirSync(path.join(root, "real"));
+  fs.rmSync(path.join(root, "src/i18n/bundles"), { recursive: true, force: true });
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "src/i18n/bundles"));
+  assert.equal(run(root, "generate").status, 0);
+  assert.ok(fs.existsSync(path.join(root, "real/en.bundle.ts")));
+});
+
+const BC_NESTED = "export const i18n = createI18n({\n  label: `a${ `}` }b`,\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n});\n";
+
+test("F4.84-2 add-broadcast-channel entiende plantillas anidadas y el resultado queda balanceado", () => {
+  const { root, home } = bcApp("vite");
+  write(root, "src/i18n/config.ts", `import { createI18n } from '@haui-ju/i18n';\n\n${BC_NESTED}`);
+  const out = bcOut(runBc(root, home));
+  assert.equal(out.status, "connected");
+  assert.equal(read(root, "src/i18n/config.ts"), `import { createI18n } from '@haui-ju/i18n';\nimport { Broadcast } from '@haui-ju/web/broadcast-channel';\n\n${BC_NESTED.replace("  defaultLocale: 'es',\n", "  defaultLocale: 'es',\n  broadcast: Broadcast,\n")}`);
+});
+
+test("F4.84-2 add-broadcast-channel rechaza un config que no se puede leer con seguridad (plantilla sin cerrar)", () => {
+  const { root, home } = bcApp("vite");
+  const broken = "import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  label: `a${ {,\n  locales: ['es'] as const,\n  defaultLocale: 'es',\n});\n";
+  write(root, "src/i18n/config.ts", broken);
+  const result = runBc(root, home);
+  assert.equal(result.status, 1);
+  assert.match(bcOut(result).errors[0], /No se encontró la llamada createI18n/);
+  assert.equal(read(root, "src/i18n/config.ts"), broken);
+});
+
+test("F4.84-3 locales y defaultLocale se leen del createI18n, no de un señuelo anterior", () => {
+  const root = project(null);
+  write(root, "src/i18n/config.ts", "const DECOY = { locales: ['fr', 'de'], defaultLocale: 'fr' };\nconst NOTE = \"locales: ['zz'] defaultLocale: 'zz'\";\n// locales: ['yy'], defaultLocale: 'yy'\nexport const i18n = createI18n({\n  persist: { locales: ['xx'], defaultLocale: 'xx' },\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n});\n");
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  assert.deepEqual(json(run(root, "check")).config.locales, ["es", "en"]);
+  assert.equal(json(run(root, "check")).config.main, "es");
+  assert.equal(run(root, "generate").status, 0);
+  assert.ok(fs.existsSync(path.join(root, "src/i18n/bundles/en.bundle.ts")));
+  assert.ok(!fs.existsSync(path.join(root, "src/i18n/bundles/fr.bundle.ts")));
+});
+
+test("F4.84-3 proxy.ts se reescribe solo en el createI18nProxy, no en un señuelo anterior", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, MAIN);
+  const decoy = "const DECOY = { locales: ['zz'], defaultLocale: 'zz' };\n";
+  write(root, "src/proxy.ts", `${decoy}export const proxy = createI18nProxy({\n  locales: ['es'],\n  defaultLocale: 'es',\n  persist: 'cookie',\n});\n`);
+  assert.equal(run(root, "generate").status, 0);
+  const proxy = read(root, "src/proxy.ts");
+  assert.ok(proxy.startsWith(decoy), proxy);
+  assert.match(proxy, /locales: \['es', 'en'\],\n  defaultLocale: 'es',/);
+});
+
+test("F4.84-4 las claves de Object.prototype son claves normales: salen pendientes y apply las escribe", () => {
+  const root = project();
+  const names = ["constructor", "toString", "valueOf", "hasOwnProperty"];
+  write(root, `${SCOPE}/es.locale.ts`, `export default {\n${names.map((n) => `  ${n}: 'T-${n}',`).join("\n")}\n} as const;\n`);
+  const item = json(run(root, "status")).items[0];
+  assert.deepEqual(Object.keys(item.pending), names);
+  assert.deepEqual(Object.keys(item.retranslate), []);
+  const en = Object.fromEntries(names.map((n) => [n, `E-${n}`]));
+  assert.equal(applyJson(root, { [SCOPE]: { en } }).status, 0);
+  assert.deepEqual(Object.keys(json(run(root, "status")).items[0].pending), []);
+  assert.equal(run(root, "check").status, 0);
+  assert.equal(run(root, "adopt").status, 0);
+  assert.match(read(root, `${SCOPE}/en.locale.ts`), /constructor: 'E-constructor'/);
+});
+
+test("F4.84-4 una clave \"__proto__\" en el diccionario se rechaza con un error claro, no desaparece", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, "export default {\n  title: 'Hola',\n  \"__proto__\": 'x',\n} as const;\n");
+  const out = okWith(run(root, "status"), /__proto__/);
+  assert.match(out.errors[0], /es\.locale\.ts:3/);
+  okWith(applyJson(root, { [SCOPE]: { en: { title: "Hi" } } }), /__proto__/);
+});
+
+test("F4.84-4 una carpeta de ámbito llamada __proto__ genera una clave que no fija el prototipo", () => {
+  const root = project();
+  write(root, "src/views/__proto__/i18n/es.locale.ts", "export default { title: 'Hola' } as const;\n");
+  assert.equal(applyJson(root, { "src/views/__proto__/i18n": { en: { title: "Hi" } } }).status, 0);
+  const generated = read(root, "src/i18n/generated.ts");
+  assert.match(generated, /\['__proto__'\]: es___proto__,/);
+  assert.doesNotMatch(generated, /^\s+__proto__:/m);
+  assert.match(read(root, "src/i18n/bundles/en.bundle.ts"), /\['__proto__'\]: en___proto__,/);
+});
+
+test("F4.84-5 dos carpetas con el mismo prefijo se rechazan nombrándolas, y check no dice generated: ok", () => {
+  for (const [a, b, prefix] of [["src/components/Home/i18n", "src/views/home/i18n", "home"], ["src/views/a.b/i18n", "src/views/a/b/i18n", "a.b"]]) {
+    const root = project({ locales: ["es"], main: "es" });
+    write(root, `${a}/es.locale.ts`, "export default { title: 'Hola' } as const;\n");
+    write(root, `${b}/es.locale.ts`, "export default { title: 'Hola' } as const;\n");
+    for (const command of ["check", "generate", "status"]) {
+      const out = okWith(run(root, command), new RegExp(`mismo prefijo "${prefix.replace(".", "\\.")}"`));
+      assert.ok(out.errors[0].includes(a) && out.errors[0].includes(b), out.errors[0]);
+    }
+    assert.ok(!fs.existsSync(path.join(root, "src/i18n/generated.ts")));
+  }
+});
+
+test("F4.84-6 un routing anidado no cambia el modo: solo cuenta el primer nivel del config", () => {
+  const { root, home } = bcApp("vite");
+  write(root, "src/i18n/config.ts", "import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n  persist: { routing: 'x', storage: 'cookie' },\n});\n");
+  const out = bcOut(runBc(root, home));
+  assert.equal(out.routing, "vite");
+  assert.equal(out.status, "connected");
+  const url = bcApp("vite");
+  write(url.root, "src/i18n/config.ts", "import { createI18n } from '@haui-ju/i18n';\n\nexport const i18n = createI18n({\n  locales: ['es', 'en'] as const,\n  defaultLocale: 'es',\n  routing: { url: lang },\n});\n");
+  assert.equal(bcOut(runBc(url.root, url.home)).status, "url");
+});
+
+test("F4.84-7 un diccionario con miles de niveles da un error con archivo y línea, no un RangeError", () => {
+  for (const [open, close] of [["{a:", "}"], ["[", "]"]]) {
+    const root = project();
+    write(root, `${SCOPE}/es.locale.ts`, `export default {\n  a: ${open.repeat(6000)}'x'${close.repeat(6000)},\n};\n`);
+    const out = okWith(run(root, "check"), /anidado a más de 200 niveles/);
+    assert.match(out.errors[0], /es\.locale\.ts:2:/);
+    assert.doesNotMatch(out.errors.join(" "), /Maximum call stack/);
+  }
+});
+
+test("F4.84-8 satisfies: se lee el tipo completo y después solo puede haber espacios, comentarios o ;", () => {
+  const dict = (tail) => `export default {a:"x"} ${tail}`;
+  const accepted = [
+    "satisfies Foo<{a:\";\"}>;\n",
+    "satisfies Foo\n",
+    "as const satisfies Translation<typeof es> /* fin */ ;\n",
+    "satisfies A | B;\n",
+    "satisfies Foo<\n  { a: ';' }\n> // comentario\n",
+    "satisfies ns.Foo[];",
+  ];
+  const rejected = ["satisfies Foo\nconsole.log(1)\n", "satisfies Foo; console.log(1)\n", "satisfies Foo Bar\n", "satisfies\n", "satisfies Foo<{a:\";\"}\n"];
+  for (const tail of accepted) {
+    const root = project();
+    write(root, `${SCOPE}/es.locale.ts`, dict(tail));
+    assert.equal(run(root, "status").status, 0, tail);
+  }
+  for (const tail of rejected) {
+    const root = project();
+    write(root, `${SCOPE}/es.locale.ts`, dict(tail));
+    okWith(run(root, "status"), /es\.locale\.ts:\d+:/);
+  }
+});
+
+test("F4.84-9 add-broadcast-channel conserva los saltos de línea CRLF de config.ts y del provider", () => {
+  const { root, home } = bcApp("vite");
+  const crlf = read(root, "src/i18n/config.ts").replaceAll("\n", "\r\n");
+  write(root, "src/i18n/config.ts", crlf);
+  assert.equal(bcOut(runBc(root, home)).status, "connected");
+  const config = read(root, "src/i18n/config.ts");
+  assert.ok(!/(?<!\r)\n/.test(config), JSON.stringify(config));
+  assert.match(config, /broadcast: Broadcast,\r\n\}\);\r\n$/);
+  assert.match(config, /from '\.\/generated';\r\nimport \{ Broadcast \}/);
+  const next = bcApp("cookie");
+  write(next.root, PROVIDER, read(next.root, PROVIDER).replaceAll("\n", "\r\n"));
+  assert.equal(bcOut(runBc(next.root, next.home)).status, "connected");
+  assert.ok(!/(?<!\r)\n/.test(read(next.root, PROVIDER)));
+  assert.match(read(next.root, PROVIDER), /Broadcast/);
+});
+
+test("F4.84-10 las claves sin comillas pueden ser identificadores Unicode; getters y métodos se rechazan con un mensaje claro", () => {
+  const root = project();
+  write(root, `${SCOPE}/es.locale.ts`, "export default {\n  ñandú: 'x',\n  año: { one: 'a', other: 'b' },\n  𠮷: 'y',\n  $ok_1: 'z',\n} as const;\n");
+  assert.deepEqual(Object.keys(json(run(root, "status")).items[0].pending), ["ñandú", "año", "𠮷", "$ok_1"]);
+  for (const [body, message] of [["get foo() { return 'x'; }", /getter, un setter o un método/], ["foo() { return 'x'; }", /getter, un setter o un método/], ["foo", /propiedad abreviada/], ["async foo() {}", /getter, un setter o un método/]]) {
+    write(root, `${SCOPE}/es.locale.ts`, `export default {\n  ${body},\n};\n`);
+    okWith(run(root, "status"), message);
+  }
 });

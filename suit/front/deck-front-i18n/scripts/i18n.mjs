@@ -52,6 +52,9 @@
  * En un Turborepo (`workspace` en .haui-deck/config.yaml) todos los comandos trabajan sobre una app: `--app <nombre>` o el
  * directorio actual; los diccionarios y generated.ts son de la app y el lock va en .haui-deck/i18n/<app>/.
  *
+ * Ninguna escritura sigue un enlace simbólico fuera de la app (o del proyecto en un Turborepo): se rechaza con un error JSON antes de escribir.
+ * `locales`, `defaultLocale` y `routing` se leen solo del primer nivel de `createI18n({…})` (o `i18nConfig`); dos carpetas con el mismo prefijo de ámbito se rechazan.
+ *
  * Todos los comandos validan primero el config: un idioma inexistente detiene todo antes de escribir.
  */
 import crypto from "node:crypto";
@@ -112,12 +115,12 @@ export function maskCode(text, { strings = false } = {}) {
       out += blank(text.slice(at, stop));
       at = stop;
     } else if (char === "'" || char === '"' || char === "`") {
-      let end = at + 1;
-      while (end < text.length && text[end] !== char && (char === "`" || text[end] !== "\n")) end += text[end] === "\\" ? 2 : 1;
-      const stop = Math.min(end, text.length);
-      const body = text.slice(at + 1, stop);
-      out += char + (strings ? blank(body) : body) + (stop < text.length && text[stop] === char ? char : "");
-      at = stop + (text[stop] === char ? 1 : 0);
+      const end = char === "`" ? templateEnd(text, at) : quotedEnd(text, at);
+      const closed = end !== -1;
+      const stop = closed ? end : text.length;
+      const body = text.slice(at + 1, closed ? stop - 1 : stop);
+      out += char + (strings ? blank(body) : body) + (closed ? char : "");
+      at = stop;
     } else {
       out += char;
       at += 1;
@@ -126,13 +129,125 @@ export function maskCode(text, { strings = false } = {}) {
   return out;
 }
 
+/** Índice justo después del texto '…' o "…" que empieza en `at` (un salto de línea lo corta: no cierra); -1 si no cierra. */
+function quotedEnd(text, at) {
+  const char = text[at];
+  for (let end = at + 1; end < text.length; end += text[end] === "\\" ? 2 : 1) {
+    if (text[end] === char) return end + 1;
+    if (text[end] === "\n") return -1;
+  }
+  return -1;
+}
+
+/** Índice justo después de la plantilla `…` que empieza en `at`, con `${ … }` anidados (que pueden traer textos, plantillas y comentarios); -1 si no cierra. */
+function templateEnd(text, at) {
+  // Pila de contextos: "tpl" = dentro del texto de una plantilla; un número = dentro de un `${ … }` con esa cantidad de `{` abiertas.
+  const stack = ["tpl"];
+  for (let end = at + 1; end < text.length; ) {
+    const char = text[end];
+    const top = stack.length - 1;
+    if (stack[top] === "tpl") {
+      if (char === "\\") end += 2;
+      else if (char === "`") {
+        stack.pop();
+        end += 1;
+        if (!stack.length) return end;
+      } else if (char === "$" && text[end + 1] === "{") {
+        stack.push(0);
+        end += 2;
+      } else end += 1;
+    } else if (char === "/" && text[end + 1] === "/") {
+      const line = text.indexOf("\n", end);
+      end = line === -1 ? text.length : line;
+    } else if (char === "/" && text[end + 1] === "*") {
+      const close = text.indexOf("*/", end + 2);
+      end = close === -1 ? text.length : close + 2;
+    } else if (char === "'" || char === '"') {
+      const close = quotedEnd(text, end);
+      end = close === -1 ? end + 1 : close;
+    } else if (char === "`") {
+      stack.push("tpl");
+      end += 1;
+    } else {
+      if (char === "{") stack[top] += 1;
+      else if (char === "}") {
+        if (stack[top] === 0) stack.pop();
+        else stack[top] -= 1;
+      }
+      end += 1;
+    }
+  }
+  return -1;
+}
+
+const CONFIG_OBJECT_STARTS = [
+  /\bcreateI18n(?:Proxy)?\s*\(\s*\{/,
+  /\bi18nConfig\s*(?::[^=;]+)?=\s*\{/,
+  /\bexport\s+(?:default|const\s+[\w$]+\s*(?::[^=;]+)?=)\s*\{/,
+];
+
+/**
+ * Objeto de configuración de un config.ts o proxy.ts: el argumento de `createI18n({…})` / `createI18nProxy({…})` o, en Next, el objeto
+ * de `i18nConfig`. Devuelve `clean` (sin comentarios) y `top` (misma longitud: solo se ven los `{` `,` y claves de su primer nivel;
+ * todo lo anidado, los textos y lo que queda fuera del objeto son espacios), o null si no hay objeto.
+ */
+function configObject(text) {
+  const masked = maskCode(text, { strings: true });
+  let open = -1;
+  for (const pattern of CONFIG_OBJECT_STARTS) {
+    const found = pattern.exec(masked);
+    if (found) {
+      open = found.index + found[0].length - 1;
+      break;
+    }
+  }
+  if (open === -1) return null;
+  let top = " ".repeat(open);
+  let depth = 0;
+  for (let at = open; at < masked.length; at += 1) {
+    const char = masked[at];
+    const opens = "{[(".includes(char);
+    const closes = "}])".includes(char);
+    if (closes) depth -= 1;
+    top += char === "\n" ? "\n" : depth === 1 || (depth === 0 && closes) || (depth === 0 && opens) ? char : " ";
+    if (opens) depth += 1;
+    if (depth === 0) return { clean: maskCode(text), top: top + " ".repeat(masked.length - at - 1), open, close: at };
+  }
+  return null;
+}
+
+/** Posición del valor de la clave `name` en el primer nivel del objeto (justo después de los `:`); -1 si no está. */
+function topKeyValue(object, name) {
+  const found = new RegExp(`[{,]\\s*${name}\\s*:`).exec(object.top);
+  return found ? found.index + found[0].length : -1;
+}
+
+/** `locales` y `defaultLocale` como literales, leídos solo del primer nivel del objeto de configuración; `spans` son sus posiciones en `text`. */
 function readLiterals(text) {
-  const clean = maskCode(text);
-  const list = /\blocales\s*:\s*\[([^\]]*)\]/.exec(clean)?.[1];
-  const items = list === undefined ? null : [...list.matchAll(/\s*(['"])([^'"]*)\1\s*(,|$)/g)];
-  const locales = items && items.map((m) => m[0]).join("").length === list.length ? items.map((m) => m[2]) : null;
-  const defaultLocale = /\bdefaultLocale\s*:\s*(['"])([^'"]*)\1/.exec(clean)?.[2] ?? null;
-  return { locales, defaultLocale };
+  const none = { locales: null, defaultLocale: null, spans: {} };
+  const object = configObject(text);
+  if (!object) return none;
+  const spans = {};
+  let locales = null;
+  let defaultLocale = null;
+  const listAt = topKeyValue(object, "locales");
+  if (listAt !== -1) {
+    const list = /^(\s*)\[([^\]]*)\]/.exec(object.clean.slice(listAt));
+    if (list) {
+      const items = [...list[2].matchAll(/\s*(['"])([^'"]*)\1\s*(,|$)/g)];
+      if (items.map((m) => m[0]).join("").length === list[2].length) locales = items.map((m) => m[2]);
+      spans.locales = [listAt + list[1].length, listAt + list[0].length];
+    }
+  }
+  const mainAt = topKeyValue(object, "defaultLocale");
+  if (mainAt !== -1) {
+    const literal = /^(\s*)(['"])([^'"]*)\2/.exec(object.clean.slice(mainAt));
+    if (literal) {
+      defaultLocale = literal[3];
+      spans.defaultLocale = [mainAt + literal[1].length, mainAt + literal[0].length];
+    }
+  }
+  return { locales, defaultLocale, spans };
 }
 
 export function validateLocales(locales, main, label = "") {
@@ -180,8 +295,12 @@ function localeErrors(code, names, regions) {
 /** Error de un diccionario que no es un literal: nombra el archivo y la línea. */
 class LiteralError extends Error {}
 
-const IDENT_START = /[A-Za-z_$]/;
-const IDENT_PART = /[\w$]/;
+const IDENT_START = /^[\p{ID_Start}$_]$/u;
+const IDENT_PART = /^[\p{ID_Continue}$\u200c\u200d]$/u;
+/** Tope de anidación de un diccionario: más allá no es un diccionario de textos y la lectura recursiva se quedaría sin pila. */
+const MAX_DEPTH = 200;
+/** Carácter (punto de código completo) que empieza en `index`, o "" si no hay. */
+const charAt = (text, index) => (index < text.length ? String.fromCodePoint(text.codePointAt(index)) : "");
 const SIMPLE_ESCAPES = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", 0: "\0" };
 
 /**
@@ -207,7 +326,12 @@ export function parseLiteralModule(text, label = "archivo") {
       } else return;
     }
   };
-  const word = (name) => text.startsWith(name, at) && !IDENT_PART.test(text[at + name.length] ?? "");
+  const word = (name) => text.startsWith(name, at) && !IDENT_PART.test(charAt(text, at + name.length));
+  let depth = 0;
+  const enter = () => {
+    depth += 1;
+    if (depth > MAX_DEPTH) fail(`el diccionario está anidado a más de ${MAX_DEPTH} niveles`);
+  };
   const escape = () => {
     const char = text[at + 1];
     if (char === undefined) fail("texto sin cerrar");
@@ -261,9 +385,10 @@ export function parseLiteralModule(text, label = "archivo") {
   const key = () => {
     const char = text[at];
     if (char === "'" || char === '"') return string();
-    if (char !== undefined && IDENT_START.test(char)) {
+    if (char !== undefined && IDENT_START.test(charAt(text, at))) {
       const start = at;
-      while (at < text.length && IDENT_PART.test(text[at])) at += 1;
+      at += charAt(text, at).length;
+      while (at < text.length && IDENT_PART.test(charAt(text, at))) at += charAt(text, at).length;
       return text.slice(start, at);
     }
     const number = /^\d+(\.\d+)?/.exec(text.slice(at));
@@ -275,15 +400,23 @@ export function parseLiteralModule(text, label = "archivo") {
   };
   const object = () => {
     const out = Object.create(null);
+    enter();
     at += 1;
     for (;;) {
       skip();
       if (text[at] === "}") {
         at += 1;
+        depth -= 1;
         return out;
       }
+      const keyAt = at;
       const name = key();
+      if (name === "__proto__") fail('la clave "__proto__" no se admite: en JavaScript fija el prototipo del objeto y la clave se pierde; renómbrala', keyAt);
       skip();
+      if (text[at] === "(" || (["get", "set", "async"].includes(name) && text[at] !== ":" && text[at] !== "," && text[at] !== "}")) {
+        fail(`"${name}" parece un getter, un setter o un método: un diccionario solo admite clave: valor (textos y objetos de textos)`, keyAt);
+      }
+      if (text[at] === "," || text[at] === "}") fail(`la propiedad abreviada "${name}" no es un literal: escribe "${name}: valor"`, keyAt);
       if (text[at] !== ":") fail(`se esperaba ":" después de la clave "${name}"`);
       at += 1;
       skip();
@@ -295,11 +428,13 @@ export function parseLiteralModule(text, label = "archivo") {
   };
   const list = () => {
     const out = [];
+    enter();
     at += 1;
     for (;;) {
       skip();
       if (text[at] === "]") {
         at += 1;
+        depth -= 1;
         return out;
       }
       out.push(value());
@@ -328,6 +463,63 @@ export function parseLiteralModule(text, label = "archivo") {
     return fail(char === undefined ? "el diccionario termina antes de tiempo" : "solo se aceptan literales (objetos, listas, textos, números, true, false, null); no se ejecuta código");
   }
 
+  /** Cierre que corresponde a `(`, `[`, `{` o `<` en una expresión de tipo (con textos y comentarios dentro). */
+  const balanced = () => {
+    const closers = { "(": ")", "[": "]", "{": "}", "<": ">" };
+    const stack = [];
+    for (;;) {
+      skip();
+      const char = text[at];
+      if (char === undefined) fail("la expresión de tipo no cierra");
+      if (char === "'" || char === '"' || char === "`") {
+        const quoteChar = char;
+        at += 1;
+        while (at < text.length && text[at] !== quoteChar) at += text[at] === "\\" ? 2 : 1;
+        if (at >= text.length) fail("texto sin cerrar en la expresión de tipo");
+        at += 1;
+      } else if (char === "=" && text[at + 1] === ">") at += 2;
+      else {
+        if (char in closers) stack.push(closers[char]);
+        else if (char === stack.at(-1)) stack.pop();
+        else if (")]}".includes(char)) fail(`"${char}" inesperado en la expresión de tipo`);
+        at += 1;
+        if (!stack.length) return;
+      }
+    }
+  };
+  /** Expresión de tipo tras `satisfies`: nombres con `.`, `<…>`, `[…]`, `{…}`, `(…)`, textos y uniones `|` / `&`; termina donde ya no continúa. */
+  const typeExpression = () => {
+    for (;;) {
+      skip();
+      while (word("keyof") || word("typeof") || word("readonly")) {
+        at += /^\w+/.exec(text.slice(at))[0].length;
+        skip();
+      }
+      const char = text[at];
+      if (char === "{" || char === "(" || char === "[") balanced();
+      else if (char === "'" || char === '"' || char === "`") string();
+      else if (char !== undefined && IDENT_START.test(charAt(text, at))) {
+        for (;;) {
+          at += charAt(text, at).length;
+          while (at < text.length && IDENT_PART.test(charAt(text, at))) at += charAt(text, at).length;
+          if (text[at] === "." && IDENT_START.test(charAt(text, at + 1))) at += 1;
+          else break;
+        }
+      } else fail("se esperaba un tipo después de satisfies");
+      for (;;) {
+        if (text[at] === "<" || text[at] === "[") balanced();
+        else break;
+      }
+      const before = at;
+      skip();
+      if (text[at] === "|" || text[at] === "&") at += 1;
+      else {
+        at = before;
+        return;
+      }
+    }
+  };
+
   skip();
   while (word("import")) {
     const end = text.indexOf(";", at);
@@ -354,8 +546,8 @@ export function parseLiteralModule(text, label = "archivo") {
     skip();
   }
   if (word("satisfies")) {
-    const end = text.indexOf(";", at);
-    at = end === -1 ? text.length : end;
+    at += "satisfies".length;
+    typeExpression();
     skip();
   }
   if (text[at] === ";") at += 1;
@@ -417,8 +609,19 @@ export function scopeInfo(root, config, dir) {
   return { dir, prefix, alias: `@${segments[0]}/${segments.slice(1).join("/")}` };
 }
 
+/** Ámbitos con su prefijo; dos carpetas que dan el mismo prefijo romperían `generated.ts` (clave repetida), así que se rechazan nombrándolas. */
 export function scopeInfos(root, config) {
-  return findScopes(root, config).map((dir) => scopeInfo(root, config, dir));
+  const infos = findScopes(root, config).map((dir) => scopeInfo(root, config, dir));
+  const seen = new Map();
+  for (const info of infos) {
+    const other = seen.get(info.prefix);
+    if (other) {
+      const rel = (item) => inSrc(config.src, path.relative(path.join(root, config.src), item.dir).split(path.sep).join("/"));
+      throw new Error(`Las carpetas ${rel(other)} y ${rel(info)} dan el mismo prefijo "${info.prefix}" en generated.ts: renombra una (el prefijo sale de la carpeta que contiene i18n/, y las subcarpetas se unen con puntos)`);
+    }
+    seen.set(info.prefix, info);
+  }
+  return infos;
 }
 
 const placeholders = (text) => [...new Set([...String(text).matchAll(PLACEHOLDER)].map((m) => m[1]))].sort();
@@ -507,7 +710,7 @@ const indexText = (index) => {
 
 /** Locks por ámbito leídos de los archivos (el índice es solo una caché): { ámbito: { archivo, locales } }. */
 function readLockFiles(root, config) {
-  const found = {};
+  const found = Object.create(null);
   const dir = lockDir(root, config);
   if (!fs.existsSync(dir)) return found;
   for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(LOCK_SUFFIX)).sort()) {
@@ -525,10 +728,64 @@ function readLock(root, config) {
   return Object.fromEntries(Object.entries(readLockFiles(root, config)).map(([scope, { locales }]) => [scope, locales]));
 }
 
-function writeFileIfChanged(file, text) {
-  if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return;
+/** Carpetas dentro de las que se puede escribir: la raíz de la app y, en un Turborepo, la raíz del proyecto (ahí va el lock). */
+const writeBases = (root, config) => [root, config?.guardRoot].filter(Boolean);
+
+/** `true` si `target` (o su ancestro existente más profundo, o el destino de un enlace simbólico) cae dentro de `base`, resolviendo enlaces simbólicos. */
+function realInside(base, target) {
+  let realBase;
+  try {
+    realBase = fs.realpathSync(base);
+  } catch {
+    return false;
+  }
+  for (let probe = path.resolve(target); ; probe = path.dirname(probe)) {
+    let exists = true;
+    try {
+      fs.lstatSync(probe);
+    } catch {
+      exists = false;
+    }
+    if (exists) {
+      let real;
+      try {
+        real = fs.realpathSync(probe);
+      } catch {
+        return false;
+      }
+      const rel = path.relative(realBase, real);
+      return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+    }
+    if (path.dirname(probe) === probe) return false;
+  }
+}
+
+/** Rechaza (lanza) una escritura que por un enlace simbólico saldría de la app o del proyecto. */
+function guard(root, config, target) {
+  if (writeBases(root, config).some((base) => realInside(base, target))) return;
+  throw new Error(`Escritura rechazada: ${path.relative(root, target).split(path.sep).join("/") || target} sale del proyecto por un enlace simbólico; reemplázalo por una carpeta o un archivo normal`);
+}
+
+function safeMkdir(root, config, dir) {
+  guard(root, config, dir);
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function safeWrite(root, config, file, text) {
+  guard(root, config, file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text, "utf8");
+}
+
+function safeRm(root, config, target, options = {}) {
+  guard(root, config, path.dirname(target));
+  fs.rmSync(target, options);
+}
+
+function writeFileIfChanged(root, config, file, text) {
+  guard(root, config, file);
+  if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return;
+  safeWrite(root, config, file, text);
 }
 
 /** Escribe un lock por ámbito y el índice; conserva los nombres ya asignados y borra los locks que sobran. */
@@ -552,14 +809,17 @@ function writeLock(root, config, lock) {
     taken.add(name);
     index[scope] = name;
   }
-  for (const scope of scopes) writeFileIfChanged(path.join(dir, `${index[scope]}${LOCK_SUFFIX}`), lockText(scope, lock[scope]));
+  for (const scope of scopes) writeFileIfChanged(root, config, path.join(dir, `${index[scope]}${LOCK_SUFFIX}`), lockText(scope, lock[scope]));
   if (fs.existsSync(dir)) {
     for (const name of fs.readdirSync(dir)) {
-      if (name.endsWith(LOCK_SUFFIX) && !taken.has(name.slice(0, -LOCK_SUFFIX.length))) fs.rmSync(path.join(dir, name));
+      if (name.endsWith(LOCK_SUFFIX) && !taken.has(name.slice(0, -LOCK_SUFFIX.length))) safeRm(root, config, path.join(dir, name));
     }
   }
-  if (scopes.length || fs.existsSync(path.join(dir, INDEX))) writeFileIfChanged(path.join(dir, INDEX), indexText(index));
+  if (scopes.length || fs.existsSync(path.join(dir, INDEX))) writeFileIfChanged(root, config, path.join(dir, INDEX), indexText(index));
 }
+
+/** Valor propio de `object[key]`: una clave como `constructor` o `toString` no hereda nada de `Object.prototype`. */
+const own = (object, key) => (object && Object.hasOwn(object, key) ? object[key] : undefined);
 
 function addPlurals(item, key, value, locale) {
   const categories = requiredCategories(value, locale);
@@ -575,13 +835,13 @@ export function status(root, config) {
     for (const locale of config.locales.filter((l) => l !== config.main)) {
       const file = path.join(dir, `${locale}.locale.ts`);
       const current = fs.existsSync(file) ? readLocaleFile(file) : {};
-      const entries = lock[scope]?.[locale] ?? {};
-      const item = { scope, locale, pending: {}, retranslate: {}, plurals: {}, removed: [], invalid: [] };
+      const entries = own(lock[scope], locale) ?? {};
+      const item = { scope, locale, pending: Object.create(null), retranslate: Object.create(null), plurals: Object.create(null), removed: [], invalid: [] };
       for (const [key, value] of Object.entries(mainDict)) {
         const cur = current[key];
         const broken = cur !== undefined && shapeErrors(key, value, cur, locale).length > 0;
-        if (cur === undefined || (broken && !entries[key])) item.pending[key] = value;
-        else if (broken || entries[key] !== sig(value, cur)) item.retranslate[key] = { value, previous: cur };
+        if (cur === undefined || (broken && own(entries, key) === undefined)) item.pending[key] = value;
+        else if (broken || own(entries, key) !== sig(value, cur)) item.retranslate[key] = { value, previous: cur };
         if (broken && !(key in item.pending)) item.invalid.push(key);
         if (key in item.pending || key in item.retranslate) addPlurals(item, key, value, locale);
       }
@@ -594,7 +854,7 @@ export function status(root, config) {
 
 const ESCAPES = [["\\", "\\\\"], ["'", "\\'"], ["\n", "\\n"], ["\r", "\\r"], ["\u2028", "\\u2028"], ["\u2029", "\\u2029"]];
 const quote = (text) => `'${ESCAPES.reduce((out, [raw, escaped]) => out.replaceAll(raw, escaped), String(text))}'`;
-const propName = (key) => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : quote(key));
+const propName = (key) => (key === "__proto__" ? "['__proto__']" : /^[A-Za-z_$][\w$]*$/.test(key) ? key : quote(key));
 
 function serialize(dict) {
   const lines = Object.entries(dict).map(([key, value]) => {
@@ -681,7 +941,7 @@ export function generatedState(root, config) {
 export function removeStaleBundles(root, config) {
   const deleted = [];
   for (const name of staleBundles(root, config)) {
-    fs.rmSync(path.join(bundlesDir(root, config), name));
+    safeRm(root, config, path.join(bundlesDir(root, config), name));
     deleted.push(inSrc(config.src, "i18n/bundles", name));
   }
   return deleted;
@@ -693,8 +953,6 @@ const PROXY_FILE = "proxy.ts";
 const proxyRel = () => `src/${PROXY_FILE}`;
 const proxyPath = (root) => path.join(root, proxyRel());
 const otherProxyPath = (root) => path.join(root, PROXY_FILE);
-const LOCALES_LIST = /(\blocales\s*:\s*)\[[^\]]*\]/;
-const DEFAULT_LITERAL = /(\bdefaultLocale\s*:\s*)(['"])[^'"]*\2/;
 
 /** Estado de `proxy.ts` frente a `config.ts`: null si no existe (modo cookie), `ok`, `stale` (idiomas distintos), `invalid` (no se pueden leer como literales) o `misplaced` (está donde Next no lo carga). */
 export function proxyState(root, config) {
@@ -710,10 +968,15 @@ export function proxyState(root, config) {
 function writeProxy(root, config) {
   if (proxyState(root, config) !== "stale") return [];
   const file = proxyPath(root);
-  const text = fs.readFileSync(file, "utf8")
-    .replace(LOCALES_LIST, (_, head) => `${head}[${config.locales.map(quote).join(", ")}]`)
-    .replace(DEFAULT_LITERAL, (_, head) => `${head}${quote(config.main)}`);
-  fs.writeFileSync(file, text, "utf8");
+  const original = fs.readFileSync(file, "utf8");
+  const { spans } = readLiterals(original);
+  const edits = [
+    [spans.locales, `[${config.locales.map(quote).join(", ")}]`],
+    [spans.defaultLocale, quote(config.main)],
+  ].filter(([span]) => span).sort((a, b) => b[0][0] - a[0][0]);
+  let text = original;
+  for (const [[from, to], value] of edits) text = `${text.slice(0, from)}${value}${text.slice(to)}`;
+  safeWrite(root, config, file, text);
   return [proxyRel()];
 }
 
@@ -723,10 +986,10 @@ export function writeGenerated(root, config) {
     .filter((l) => l !== config.main)
     .map((locale) => ({ file: bundlePath(root, config, locale), text: bundleText(root, config, locale), rel: inSrc(config.src, "i18n/bundles", `${locale}.bundle.ts`) }));
   files.push({ file: generatedPath(root, config), text: generatedText(root, config), rel: inSrc(config.src, "i18n/generated.ts") });
+  for (const { file } of files) guard(root, config, file);
   for (const { file, text, rel } of files) {
     if (fileState(file, text) === "ok") continue;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text, "utf8");
+    safeWrite(root, config, file, text);
     written.push(rel);
   }
   removeStaleBundles(root, config);
@@ -799,8 +1062,8 @@ export function apply(root, config, translations) {
   const writes = plan.map(({ dir, scope, locale, values, mainDict, item }) => {
     const file = path.join(dir, `${locale}.locale.ts`);
     const existing = fs.existsSync(file) ? readLocaleFile(file) : {};
-    const next = {};
-    const lockNext = {};
+    const next = Object.create(null);
+    const lockNext = Object.create(null);
     for (const [key, value] of Object.entries(mainDict)) {
       const keep = key in existing && !Object.hasOwn(values, key) && !(item?.pending && key in item.pending);
       const out = keep ? existing[key] : (Object.hasOwn(values, key) ? values[key] : existing[key]);
@@ -812,12 +1075,13 @@ export function apply(root, config, translations) {
     return { file, text, scope, locale, lockNext, rel: relOf(file) };
   });
 
+  preflight(root, config, writes.map((write) => write.file));
   const lock = readLock(root, config);
   const written = [];
   const problems = [];
   for (const write of writes) {
     try {
-      fs.writeFileSync(write.file, write.text, "utf8");
+      safeWrite(root, config, write.file, write.text);
     } catch (error) {
       problems.push(`No se pudo escribir ${write.rel}: ${error.message}`);
       break;
@@ -872,7 +1136,7 @@ function migrateLegacy(root, config, lock) {
       migrated.push(`${scope}/${locale}`);
     }
   }
-  fs.rmSync(file);
+  safeRm(root, config, file);
   return migrated;
 }
 
@@ -889,23 +1153,32 @@ function migrateAppLocks(root, config, lock) {
       migrated.push(`${scope}/${locale}`);
     }
   }
+  guard(root, config, old);
   fs.rmSync(old, { recursive: true, force: true });
   if (!fs.readdirSync(path.join(root, ".haui-deck")).length) fs.rmdirSync(path.join(root, ".haui-deck"));
   return migrated;
 }
 
+/** Antes de escribir: ni el lock, ni `generated.ts`, ni los bundles, ni los archivos dados pueden salir del proyecto por un enlace simbólico. */
+function preflight(root, config, files = []) {
+  for (const target of [lockDir(root, config), generatedPath(root, config), bundlesDir(root, config), ...files]) guard(root, config, target);
+}
+
 export function tidy(root, config) {
+  preflight(root, config);
   const rel = (file) => path.relative(root, file).split(path.sep).join("/");
   const deleted = [];
   const backedUp = [];
   const report = scopeReport(root, config);
   const backupRoot = path.join(lockDir(root, config), "removed", new Date().toISOString().replace(/[:.]/g, "-"));
+  if (report.orphans.length) guard(root, config, backupRoot);
   for (const orphan of report.orphans) {
     const from = path.join(root, orphan);
     const to = path.join(backupRoot, orphan);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
+    guard(root, config, to);
+    safeMkdir(root, config, path.dirname(to));
     fs.copyFileSync(from, to);
-    fs.rmSync(from);
+    safeRm(root, config, from);
     deleted.push(orphan);
     const shown = path.relative(root, to);
     backedUp.push({ file: orphan, backup: (shown.startsWith("..") ? to : shown).split(path.sep).join("/") });
@@ -916,7 +1189,7 @@ export function tidy(root, config) {
   for (const dir of findScopes(root, config)) {
     const file = path.join(dir, `${config.main}.locale.ts`);
     if (fs.readFileSync(file, "utf8").startsWith("// Generado por /deck-front-i18n")) {
-      fs.writeFileSync(file, `export default {\n${serialize(readLocaleFile(file))}\n} as const;\n`, "utf8");
+      safeWrite(root, config, file, `export default {\n${serialize(readLocaleFile(file))}\n} as const;\n`);
       promoted.push(rel(file));
     }
   }
@@ -946,9 +1219,9 @@ export function adopt(root, config) {
     if (!keys.length) continue;
     const mainDict = readLocaleFile(path.join(root, item.scope, `${config.main}.locale.ts`));
     const current = readLocaleFile(path.join(root, item.scope, `${item.locale}.locale.ts`));
-    const next = { ...lock[item.scope]?.[item.locale] };
+    const next = Object.assign(Object.create(null), lock[item.scope]?.[item.locale]);
     for (const key of keys) next[key] = sig(mainDict[key], current[key]);
-    (lock[item.scope] ??= {})[item.locale] = Object.fromEntries(Object.keys(mainDict).filter((key) => key in next).map((key) => [key, next[key]]));
+    (lock[item.scope] ??= {})[item.locale] = Object.fromEntries(Object.keys(mainDict).filter((key) => Object.hasOwn(next, key)).map((key) => [key, next[key]]));
     adopted.push({ scope: item.scope, locale: item.locale, keys });
   }
   if (adopted.length) writeLock(root, config, lock);
@@ -1122,15 +1395,15 @@ export function writeLocaleMap(root, config) {
   const body = config.locales.map((code) => kept.get(code) ?? mapLine(code)).join("\n");
   const { block } = map;
   const next = `${map.text.slice(0, block.index)}${block[1]}${body}${block[3]}${map.text.slice(block.index + block[0].length)}`;
-  fs.writeFileSync(map.file, next, "utf8");
+  safeWrite(root, config, map.file, next);
   return [inSrc(config.src, MAP_FILE)];
 }
 
-/** Modo de un `config.ts` existente: `url` si trae `routing`, `vite` si usa `createI18n` y, si no, `cookie`. */
+/** Modo de un `config.ts` existente: `url` si trae `routing` en el primer nivel de su objeto de configuración, `vite` si usa `createI18n` y, si no, `cookie`. */
 function modeOf(source) {
-  const text = maskCode(source, { strings: true });
-  if (/\brouting\s*:/.test(text)) return "url";
-  if (/\bcreateI18n\s*\(/.test(text)) return "vite";
+  const object = configObject(source);
+  if (object && topKeyValue(object, "routing") !== -1) return "url";
+  if (/\bcreateI18n\s*\(/.test(maskCode(source, { strings: true }))) return "vite";
   return "cookie";
 }
 
@@ -1210,8 +1483,7 @@ export function init(root, config, mode, explicit = {}, options = {}) {
       result[rel] = "skipped";
       continue;
     }
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text, "utf8");
+    safeWrite(root, config, file, text);
     result[rel] = "created";
   }
   if (conflicts.length) {
@@ -1221,7 +1493,7 @@ export function init(root, config, mode, explicit = {}, options = {}) {
   }
   if (cacheFile !== null) {
     const file = path.join(root, cacheFile);
-    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false"), "utf8");
+    safeWrite(root, config, file, fs.readFileSync(file, "utf8").replace(CACHE_COMPONENTS_ON, "cacheComponents: false"));
     result[cacheFile] = "updated";
   }
   const steps = [];
@@ -1329,6 +1601,21 @@ const VITE_MANUAL = (file) => [
 
 const normalize = (text) => text.replaceAll("\r\n", "\n");
 
+/** Salto de línea del archivo: CRLF si lo usa, si no LF. */
+const eolOf = (text) => (text.includes("\r\n") ? "\r\n" : "\n");
+
+/** `true` si los `{}`, `[]` y `()` del código (sin comentarios ni contenido de textos) están balanceados. */
+function bracketsBalanced(text) {
+  const masked = maskCode(text, { strings: true });
+  const closers = { "{": "}", "[": "]", "(": ")" };
+  const stack = [];
+  for (const char of masked) {
+    if (char in closers) stack.push(closers[char]);
+    else if ("}])".includes(char) && stack.pop() !== char) return false;
+  }
+  return stack.length === 0;
+}
+
 /** Índice del `}` que cierra el objeto de `createI18n({ ... })` en `masked` (texto sin comentarios ni contenido de textos), o -1. */
 function createI18nObjectEnd(masked) {
   const call = masked.search(/\bcreateI18n\s*\(\s*\{/);
@@ -1349,10 +1636,11 @@ function createI18nObjectEnd(masked) {
 function connectViteConfig(text) {
   const noComments = maskCode(text);
   const masked = maskCode(text, { strings: true });
+  const eol = eolOf(text);
   const hasOption = BROADCAST_OPTION.test(masked);
   const hasImport = BROADCAST_IMPORT_PATTERN.test(noComments);
   if (hasOption && hasImport) return { text, changed: false };
-  if (hasOption) return null;
+  if (hasOption || !bracketsBalanced(text)) return null;
   const { open, close } = createI18nObjectEnd(masked);
   if (close === -1) return null;
   const body = text.slice(open + 1, close);
@@ -1361,15 +1649,17 @@ function connectViteConfig(text) {
   let head = body.trimEnd();
   if (codeEnd > 0 && body[codeEnd - 1] !== ",") head = `${body.slice(0, codeEnd)},${body.slice(codeEnd).trimEnd()}`;
   const tail = body.slice(body.trimEnd().length);
-  let next = `${text.slice(0, open + 1)}${head}\n${indent}broadcast: Broadcast,${tail}${text.slice(close)}`;
+  let next = `${text.slice(0, open + 1)}${head}${eol}${indent}broadcast: Broadcast,${tail}${text.slice(close)}`;
   if (!hasImport) {
-    const imports = [...maskCode(next).matchAll(/^import\b[^;]*;[ \t]*$/gm)];
+    const imports = [...maskCode(next).matchAll(/^import\b[^;]*;[ \t]*(?=\r?$)/gm)];
     const last = imports.at(-1);
     if (last) {
       const end = last.index + last[0].length;
-      next = `${next.slice(0, end)}\n${BROADCAST_IMPORT}${next.slice(end)}`;
-    } else next = `${BROADCAST_IMPORT}\n${next}`;
+      next = `${next.slice(0, end)}${eol}${BROADCAST_IMPORT}${next.slice(end)}`;
+    } else next = `${BROADCAST_IMPORT}${eol}${next}`;
   }
+  const after = createI18nObjectEnd(maskCode(next, { strings: true }));
+  if (!bracketsBalanced(next) || after.close === -1 || !BROADCAST_OPTION.test(maskCode(next, { strings: true }).slice(after.open, after.close))) return null;
   return { text: next, changed: true };
 }
 
@@ -1385,30 +1675,32 @@ const failBroadcast = (payload) => {
 
 const printBroadcast = (ctx, type, mode, result) => console.log(JSON.stringify({ ok: true, app: ctx.name, type, routing: mode, ...result }, null, 2));
 
+/** Configuración mínima para el guardián de escrituras: dónde vive el proyecto (la raíz de la app o, en un Turborepo, la del proyecto). */
+const guardOf = (ctx) => ({ guardRoot: ctx.configRoot });
+
 function connectNext(ctx, type) {
   const rel = providerRel(ctx.src);
   const file = path.join(ctx.root, rel);
   const connected = normalize(asset(PROVIDER_BROADCAST_TEMPLATE));
   if (!fs.existsSync(file)) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, connected, "utf8");
+    safeWrite(ctx.root, guardOf(ctx), file, connected);
     const note = "Se creó I18nAppProvider con broadcast: en app/layout.tsx usa <I18nAppProvider {...i18n}> (de '@providers/I18nAppProvider') en vez del I18nProvider de la librería.";
     return printBroadcast(ctx, type, "cookie", { status: "connected", files: { [rel]: "created" }, notes: [note] });
   }
   const current = normalize(fs.readFileSync(file, "utf8"));
   if (current === connected) return printBroadcast(ctx, type, "cookie", { status: "already", files: { [rel]: "same" }, notes: [ALREADY_NOTE] });
   if (current !== normalize(asset(PROVIDER_TEMPLATES.cookie))) failBroadcast({ errors: NEXT_MANUAL(rel), files: { [rel]: "exists" } });
-  fs.writeFileSync(file, connected, "utf8");
+  safeWrite(ctx.root, guardOf(ctx), file, connected.replaceAll("\n", eolOf(fs.readFileSync(file, "utf8"))));
   printBroadcast(ctx, type, "cookie", { status: "connected", files: { [rel]: "updated" }, notes: ["Conectado: I18nAppProvider ahora pasa broadcast a I18nProvider."] });
 }
 
 function connectVite(ctx, type) {
   const rel = inSrc(ctx.src, CONFIG_TS);
   const file = path.join(ctx.root, rel);
-  const result = connectViteConfig(normalize(fs.readFileSync(file, "utf8")));
+  const result = connectViteConfig(fs.readFileSync(file, "utf8"));
   if (!result) failBroadcast({ errors: VITE_MANUAL(rel), files: { [rel]: "exists" } });
   if (!result.changed) return printBroadcast(ctx, type, "vite", { status: "already", files: { [rel]: "same" }, notes: [ALREADY_NOTE] });
-  fs.writeFileSync(file, result.text, "utf8");
+  safeWrite(ctx.root, guardOf(ctx), file, result.text);
   printBroadcast(ctx, type, "vite", { status: "connected", files: { [rel]: "updated" }, notes: ["Conectado: createI18n ahora recibe broadcast: Broadcast."] });
 }
 
@@ -1549,7 +1841,7 @@ function runInit(ctx, args) {
   }
   const mode = initMode(detectType(ctx.root), args);
   const explicit = { routing: option(args, "--routing") !== null || args.includes("--next"), locales: option(args, "--locales") !== null, main: option(args, "--default") !== null };
-  const result = init(ctx.root, { locales, main, src, lockDir: ctx.lockDir }, mode, explicit, { writeNextConfig: args.includes("--write-next-config"), app: ctx.name });
+  const result = init(ctx.root, { locales, main, src, lockDir: ctx.lockDir, guardRoot: ctx.configRoot }, mode, explicit, { writeNextConfig: args.includes("--write-next-config"), app: ctx.name });
   console.log(JSON.stringify(ctx.name ? { app: ctx.name, ...result } : result, null, 2));
   if (result.conflicts.length) process.exit(1);
 }
@@ -1581,7 +1873,7 @@ function main(argv) {
     console.error(JSON.stringify({ ok: false, errors, nota: "No se modificó nada" }, null, 2));
     process.exit(1);
   }
-  const config = { locales, main: mainLocale, src, lockDir: ctx.lockDir };
+  const config = { locales, main: mainLocale, src, lockDir: ctx.lockDir, guardRoot: ctx.configRoot };
   const warnings = packageWarnings(ctx);
   const withWarnings = (payload) => (warnings.length ? { ...payload, warnings } : payload);
   if (command === "check") {
