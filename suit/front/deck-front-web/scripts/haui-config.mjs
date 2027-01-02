@@ -333,6 +333,7 @@ export function resolveRoot(start = process.cwd()) {
 }
 
 export const APPROVE_GUIDE = "ejecuta /deck-core-init y, tras revisar las rutas, /deck-core-init approve";
+export const APPROVE_REVIEW = "revisa las rutas y ejecuta /deck-core-init approve";
 
 export function requireApprovedPaths(root) {
   const config = readConfig(root);
@@ -342,7 +343,7 @@ export function requireApprovedPaths(root) {
   }
   if (paths.approved !== true) {
     const shown = PATH_KEYS.filter((key) => paths[key]).map((key) => `${key}: ${paths[key]}`).join(", ");
-    throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (${shown}). Revísalas y cambia "paths.approved" a true, o ${APPROVE_GUIDE}`);
+    throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (${shown}). Revísalas y cambia "paths.approved" a true, o ${APPROVE_REVIEW}`);
   }
   const missing = PATH_KEYS.filter((key) => typeof paths[key] !== "string" || paths[key] === "");
   if (missing.length) throw new Error(`Faltan rutas en ${CONFIG_FILE} (paths): ${missing.join(", ")}`);
@@ -358,7 +359,7 @@ export function requireApproved(root) {
   const config = readConfig(root);
   if (config.workspace && typeof config.workspace === "object") {
     if (config.packages?.approved !== true) {
-      throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (packages). Revísalas y cambia "packages.approved" a true, o ${APPROVE_GUIDE}`);
+      throw new Error(`Las rutas de ${CONFIG_FILE} aún no están aprobadas (packages). Revísalas y cambia "packages.approved" a true, o ${APPROVE_REVIEW}`);
     }
     return config.packages;
   }

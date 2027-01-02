@@ -1,6 +1,6 @@
 # web/broadcast-channel: sincronizar pestañas del navegador
 
-Diseño de `@haui-ju/web/broadcast-channel`, el primer envoltorio de `@haui-ju/web` (el paquete donde vive tu forma de usar las APIs del navegador). Aún no está implementado: este documento es la especificación que se revisa antes de escribir el código. Soporta **React (Vite)** y **Next**; la sección 8 recorre los casos y problemas de cada uno. Lo decidido y lo pendiente está en la tabla de la sección 11.
+Diseño de `@haui-ju/web/broadcast-channel`, el primer envoltorio de `@haui-ju/web` (el paquete donde vive tu forma de usar las APIs del navegador). Está implementado en `@haui-ju/web` 1.0.0 (sin publicar aún); este documento es su referencia. Soporta **React (Vite)** y **Next**; la sección 8 recorre los casos y problemas de cada uno. Lo decidido y lo pendiente está en la tabla de la sección 11.
 
 Cada API del navegador tiene su documento en `docs/usage/web/<api>.usage.md`; este es el de `BroadcastChannel`.
 
@@ -410,28 +410,9 @@ import { Broadcast } from "@haui-ju/web/broadcast-channel";
 export const cartState = Broadcast.in("shop").sharedState("cart", {
   lines: [],
 });
-
-/** Suma una unidad del producto; si no estaba, lo agrega. */
-export const addToCart = (sku: string): void =>
-  cartState.set((cart) => {
-    const found = cart.lines.some((line) => line.sku === sku);
-    if (!found) return { lines: [...cart.lines, { sku, qty: 1 }] };
-    return {
-      lines: cart.lines.map((line) => {
-        if (line.sku !== sku) return line;
-        return { ...line, qty: line.qty + 1 };
-      }),
-    };
-  });
-
-/** Quita el producto del carrito. */
-export const removeFromCart = (sku: string): void =>
-  cartState.set((cart) => ({
-    lines: cart.lines.filter((line) => line.sku !== sku),
-  }));
 ```
 
-Las acciones que solo asignan este estado viven en su mismo archivo, como en un store.
+El archivo exporta solo `cartState` (un símbolo principal por archivo): los componentes escriben con `cartState.set(...)`. Una acción con lógica propia va en su propio archivo (`addToCart.ts`), nunca junto al estado.
 
 **3. Leer**: el contador del header. Se vuelve a pintar solo cuando el carrito cambia, en esta pestaña o en otra:
 
@@ -452,11 +433,11 @@ const CartCount: FC = () => {
 export default CartCount;
 ```
 
-**4. Escribir**: agregar y quitar productos. `set` con función parte siempre del valor actual, aunque lo haya cambiado otra pestaña un momento antes:
+**4. Escribir**: agregar productos (quitar es `cartState.set((cart) => ({ lines: cart.lines.filter((line) => line.sku !== sku) }))`). `set` con función parte siempre del valor actual, aunque lo haya cambiado otra pestaña un momento antes:
 
 ```tsx
 import type { FC } from "react";
-import { addToCart } from "@broadcast-state/cartState";
+import { cartState } from "@broadcast-state/cartState";
 
 interface Props {
   sku: string;
@@ -468,7 +449,19 @@ interface Props {
  * @param sku - `string`. Producto que suma al carrito.
  */
 const AddToCart: FC<Props> = ({ sku }) => (
-  <button onClick={() => addToCart(sku)}>Agregar</button>
+  <button
+    onClick={() =>
+      cartState.set((cart) => {
+        const found = cart.lines.some((line) => line.sku === sku);
+        if (!found) return { lines: [...cart.lines, { sku, qty: 1 }] };
+        return {
+          lines: cart.lines.map((line) => (line.sku === sku ? { ...line, qty: line.qty + 1 } : line)),
+        };
+      })
+    }
+  >
+    Agregar
+  </button>
 );
 
 export default AddToCart;

@@ -67,6 +67,9 @@ const IMPORT_NAME: Record<string, (name: string | null) => string> = {
   Name: name => name ?? '*',
 };
 
+const importName = (kind: string, name: string | null | undefined) =>
+  (IMPORT_NAME[kind] ?? ((value: string | null) => value ?? '*'))(name ?? null);
+
 function parseFile(root: string, file: string): SourceFile {
   const text = fs.readFileSync(file, 'utf8');
   const result = parseSync(file, text, { lang: file.endsWith('x') ? 'tsx' : 'ts' });
@@ -74,7 +77,7 @@ function parseFile(root: string, file: string): SourceFile {
     ...result.module.staticImports.map(item => ({
       specifier: item.moduleRequest.value,
       names: item.entries.length
-        ? item.entries.map(entry => IMPORT_NAME[entry.importName.kind](entry.importName.name))
+        ? item.entries.map(entry => importName(entry.importName.kind, entry.importName.name))
         : ['*'],
       line: lineAt(text, item.start),
     })),
@@ -83,7 +86,7 @@ function parseFile(root: string, file: string): SourceFile {
         .filter(entry => entry.moduleRequest)
         .map(entry => ({
           specifier: entry.moduleRequest!.value,
-          names: [IMPORT_NAME[entry.importName.kind](entry.importName.name)],
+          names: [importName(entry.importName.kind, entry.importName.name)],
           line: lineAt(text, item.start),
         }))
     ),
@@ -122,7 +125,7 @@ export const sourceFiles = (): SourceFile[] =>
 export const layerOf = (relative: string): Layer | null => {
   if (relative.startsWith('components/app/')) return 'app';
   const first = relative.split('/')[0] as Layer;
-  return LAYERS.includes(first) ? first : null;
+  return first !== 'app' && LAYERS.includes(first) ? first : null;
 };
 
 export const packageNameOf = (root: string): string | null => {
@@ -171,14 +174,22 @@ export const viewOf = (relative: string, known: ReadonlySet<string>): string | n
   return null;
 };
 
-export const isEntry = (relative: string) => ENTRY_FILES.test(relative);
+const NEXT_CONVENTION =
+  /^(app\/(.+\/)?(layout|page|loading|error|global-error|not-found|template|default|route)\.(ts|tsx)|(proxy|middleware|instrumentation|instrumentation-client)\.(ts|tsx)|next\.config\.[cm]?[jt]s)$/;
 
-const ALIAS = /^@(core|store|lib|hooks|components|views)\/(.+)$/;
+export const isNextConvention = (relative: string) => NEXT_CONVENTION.test(relative);
+
+export const isI18nInfrastructure = (relative: string) => relative.startsWith('i18n/');
+
+export const isEntry = (relative: string) => ENTRY_FILES.test(relative) || isNextConvention(relative);
+
+const ALIAS =
+  /^@(core|store|lib|hooks|components|views|i18n-app|i18n|web|providers|broadcast-state)\/(.+)$/;
 
 export function resolveImport(from: SourceFile, specifier: string): string | null {
   const alias = specifier.match(ALIAS);
   const base = alias
-    ? path.join(from.root, alias[1], alias[2])
+    ? path.join(from.root, alias[1] ?? '', alias[2] ?? '')
     : specifier.startsWith('.')
       ? path.resolve(path.dirname(from.file), specifier)
       : null;

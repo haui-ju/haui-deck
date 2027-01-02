@@ -79,7 +79,7 @@ test("apply-tooling se niega sin config o con rutas sin aprobar (JSON, guía fij
   const unapproved = fixture({}).root;
   fs.writeFileSync(path.join(unapproved, ".haui-deck/config.yaml"), configYaml({}, {}, false));
   for (const root of [bare, unapproved]) {
-    assert.throws(() => applyTooling(root), /\/deck-core-init y, tras revisar las rutas, \/deck-core-init approve/);
+    assert.throws(() => applyTooling(root), root === bare ? /\/deck-core-init y, tras revisar las rutas, \/deck-core-init approve/ : /revisa las rutas y ejecuta \/deck-core-init approve(?!.*deck-core-init y,)/);
     const result = spawnSync("node", [script, root], { encoding: "utf8" });
     assert.equal(result.status, 1);
     assert.equal(JSON.parse(result.stderr).ok, false);

@@ -130,7 +130,7 @@ import Button from '@components/Button';
 import { useShared } from '@views/products/hooks/useShared';   // entre secciones de una misma vista
 ```
 
-Así un componente se mueve como una carpeta autónoma y los imports que cruzan ámbitos no se rompen. Los alias se definen en `tsconfig.json` (`"paths": { "@core/*": ["./src/core/*"], … }`, con el `./`), en el bundler y en vitest.
+Así un componente se mueve como una carpeta autónoma y los imports que cruzan ámbitos no se rompen. Los alias se definen en `tsconfig.json` (`"paths": { "@core/*": ["./src/core/*"], … }`, con el `./`), en el bundler y en vitest. En **Vite** el `tsconfig.json` es solution-style (solo `references`): los `paths` van en `tsconfig.app.json` y en `vite.config.ts` bajo `resolve.alias` (`'@core': fileURLToPath(new URL('./src/core', import.meta.url))`); en un Turborepo no hay `@core` en las apps (el core es `@repo/core`).
 
 ## Tipos de componente
 

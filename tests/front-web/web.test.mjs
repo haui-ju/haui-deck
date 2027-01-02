@@ -73,7 +73,7 @@ test("Vite: crea los dos archivos y pone el import como primera línea de main.t
   assert.doesNotMatch(types, /\/\//);
   assert.match(read(root, "src/web/broadcast-channel/config.ts"), /timeouts: \{ ask: 300, countTabs: 100, waitFor: 30_000 \}/);
   assert.equal(out.notes.length, 3);
-  assert.match(out.notes.join("\n"), /@web\/\*, @broadcast-state\/\* y @providers\/\*/);
+  assert.match(out.notes.join("\n"), /@web\/\*, @broadcast-state\/\*, @providers\/\*/);
   assert.match(out.notes.join("\n"), /broadcast-state\/ según quién los usa/);
 });
 

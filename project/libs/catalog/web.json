@@ -8,7 +8,7 @@
       "unlessSkill": "deck-front-web"
     },
     {
-      "text": "Luego ejecuta /deck-front-web init broadcast-channel para crear src/web/broadcast-channel y cargar la config.",
+      "text": "Luego ejecuta /deck-front-web init broadcast-channel{app} para crear src/web/broadcast-channel y cargar la config.",
       "unlessExists": "src/web/broadcast-channel/config.ts"
     }
   ]

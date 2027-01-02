@@ -117,7 +117,11 @@ test("rutas sin aprobar o sin config: core y front se niegan con la guía fija, 
       assert.equal(result.status, 1);
       const error = JSON.parse(result.stderr);
       assert.equal(error.ok, false);
-      assert.match(error.errors[0], /\/deck-core-init y, tras revisar las rutas, \/deck-core-init approve/);
+      if (root === bare) assert.match(error.errors[0], /\/deck-core-init y, tras revisar las rutas, \/deck-core-init approve/);
+      else {
+        assert.match(error.errors[0], /revisa las rutas y ejecuta \/deck-core-init approve/);
+        assert.doesNotMatch(error.errors[0], /\/deck-core-init y,/);
+      }
     }
     assert.ok(!fs.existsSync(path.join(root, ".claude/rules")));
   }

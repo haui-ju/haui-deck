@@ -9,7 +9,7 @@ const GROUPING = ['components', 'blocks', 'views', 'core'];
 const unitOf = (relative: string) => {
   const segments = relative.split('/');
   if (segments.length === 1) return '.';
-  const [head, second] = segments;
+  const [head = '', second] = segments;
   if (head === 'components' && (second === 'app' || second === 'common'))
     return segments.slice(0, 3).join('/');
   return GROUPING.includes(head) ? segments.slice(0, 2).join('/') : head;
@@ -71,7 +71,7 @@ describe('ámbito de las piezas', () => {
         )
       );
       if (units.size === 1 && !units.has('.')) {
-        const [unit] = [...units];
+        const unit = [...units][0] ?? '';
         violations.push(
           `${entry} solo lo usa ${unit}: muévelo a ${path.posix.join(scope, unit, path.posix.basename(folder))}/`
         );

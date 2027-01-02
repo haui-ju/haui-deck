@@ -413,3 +413,32 @@ await test("SKILL.md de cada skill afectada documenta --app o la ruta que falta"
     if (!skill.endsWith("tooling")) assert.match(text, /ensure-haui-deck\.mjs/, skill);
   }
 });
+
+await test("core-add: {app} en una nota se escribe ' --app <nombre>' en un Turborepo y vacío fuera de él", () => {
+  const dir = tmp("turbo-cat-notes-");
+  put(dir, "package.json", "{}");
+  put(dir, "packages/n/package.json", JSON.stringify({ name: "@haui-ju/n", version: "1.0.0", publishConfig: { registry: "https://npm.pkg.github.com" } }));
+  put(dir, "catalog/n.json", JSON.stringify({ kind: "package", package: "@haui-ju/n", description: "paquete", notes: ["ejecuta /x init{app} y /x sync{app}.", { text: "ya{app}", unlessExists: "nada" }] }));
+  const texts = (plan) => plan.libs[0].notes.filter((note) => !/GITHUB_TOKEN/.test(note));
+  const root = turbo();
+  const first = addRun(root, root, ["plan", "n", "--source", dir, "--app", "admin"]);
+  assert.equal(first.status, 0, first.stderr);
+  const viaApp = JSON.parse(first.stdout);
+  assert.deepEqual(texts(viaApp), ["ejecuta /x init --app admin y /x sync --app admin.", "ya --app admin"]);
+  const viaCwd = JSON.parse(addRun(root, path.join(root, "apps/web"), ["plan", "n", "--source", dir]).stdout);
+  assert.equal(texts(viaCwd)[0], "ejecuta /x init --app web y /x sync --app web.");
+  const plain = tmp("plain-app-");
+  put(plain, ".haui-deck/config.yaml", NORMAL);
+  put(plain, "src/.keep", "");
+  const normal = JSON.parse(addRun(plain, plain, ["plan", "n", "--source", dir]).stdout);
+  assert.deepEqual(texts(normal), ["ejecuta /x init y /x sync.", "ya"]);
+});
+
+await test("core-add: las notas del catálogo real de i18n y web llevan --app en un Turborepo", () => {
+  const real = path.join(repo, "project/libs");
+  const root = turbo();
+  const notes = (lib) => JSON.parse(addRun(root, root, ["plan", lib, "--source", real, "--app", "admin"]).stdout).libs[0].notes.join("\n");
+  assert.match(notes("i18n"), /\/deck-front-i18n init --app admin y luego \/deck-front-i18n sync --app admin\./);
+  assert.match(notes("web"), /\/deck-front-web init broadcast-channel --app admin para crear/);
+  assert.doesNotMatch(notes("web"), /\{app\}/);
+});

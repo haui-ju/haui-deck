@@ -235,7 +235,7 @@ function manifestErrors(manifest, dir, versions) {
   return errors;
 }
 
-/** Una nota es un texto o `{ text, unlessExists?, unlessSkill? }`: se oculta si la ruta (relativa a la app) existe o si la skill está instalada. */
+/** Una nota es un texto o `{ text, unlessExists?, unlessSkill? }`; `{app}` en el texto se escribe ` --app <nombre>` si hay una app resuelta en un Turborepo y nada si no. Se oculta si la ruta (relativa a la app) existe o si la skill está instalada. */
 function notesErrors(manifest) {
   if (!("notes" in manifest)) return [];
   const valid = (note) =>
@@ -253,12 +253,13 @@ function skillInstalled(name, ...roots) {
 }
 
 /** Textos de las notas que aún aplican según el estado real de la app. */
-export function activeNotes(notes, { root, appRoot }) {
+export function activeNotes(notes, { root, appRoot, app }) {
+  const render = (text) => text.replaceAll("{app}", app ? ` --app ${app}` : "");
   return (notes ?? []).flatMap((note) => {
-    if (typeof note === "string") return [note];
+    if (typeof note === "string") return [render(note)];
     if (note.unlessExists && !path.isAbsolute(note.unlessExists) && !note.unlessExists.split(/[\\/]/).includes("..") && fs.existsSync(path.join(appRoot, note.unlessExists))) return [];
     if (note.unlessSkill && skillInstalled(note.unlessSkill, root, appRoot)) return [];
-    return [note.text];
+    return [render(note.text)];
   });
 }
 
@@ -347,7 +348,7 @@ export function planLib(root, config, catalogDir, name, seen = new Set(), app = 
     devDependencies: missing(manifest.devDependencies),
     peers: missing(manifest.peers),
     needs: (manifest.needs ?? []).filter((need) => !fs.existsSync(path.join(appRoot, need))),
-    notes: activeNotes(manifest.notes, { root, appRoot }),
+    notes: activeNotes(manifest.notes, { root, appRoot, app: app.name }),
   };
   if (manifest.kind === "package") {
     own.kind = "package";

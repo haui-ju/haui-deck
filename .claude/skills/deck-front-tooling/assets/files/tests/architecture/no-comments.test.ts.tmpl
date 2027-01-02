@@ -5,6 +5,7 @@ const TODO = /^\/\/\s*TODO:/;
 const DIRECTIVE =
   /^(\/\/\/\s*<reference|\/\/\s*(@ts-|eslint-|oxlint-|prettier-ignore|biome-ignore|UI exception)|\/\*\s*(eslint|oxlint|prettier)-)/;
 const JSDOC = /^\/\*\*/;
+const GENERATED_HEADER = /^\/\/\s*Generado por /;
 
 describe('sin comentarios', () => {
   const files = sourceFiles();
@@ -15,6 +16,7 @@ describe('sin comentarios', () => {
       const jsdocLines: number[] = [];
       for (const comment of source.comments) {
         if (TODO.test(comment.text) || DIRECTIVE.test(comment.text)) continue;
+        if (comment.line === 1 && GENERATED_HEADER.test(comment.text)) continue;
         if (!JSDOC.test(comment.text)) {
           violations.push(`${source.relative}:${comment.line} comentario no permitido`);
           continue;

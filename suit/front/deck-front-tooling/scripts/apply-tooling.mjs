@@ -27,6 +27,17 @@ const REQUIRED_DEV_DEPS = ["oxlint", "prettier", "vitest", "oxc-parser", "typesc
 const TEMPLATE_SUFFIX = ".tmpl";
 const ALIASES = ["core", "store", "lib", "hooks", "components", "views"];
 const APP_ALIASES = ALIASES.filter((name) => name !== "core");
+const OXLINT_FILE = ".oxlintrc.json";
+
+/** Lista completa de alias del estándar, un solo texto fijo. */
+const ALIAS_LIST = "@core, @store, @lib, @hooks, @components, @views y, si usas esas carpetas, @i18n, @i18n-app, @web, @providers y @broadcast-state (en un Turborepo @core no va: el core es @repo/core)";
+
+const pathsSnippet = (names) => `"paths": { ${names.map((n) => `"@${n}/*": ["./src/${n}/*"]`).join(", ")} }`;
+const viteAliasSnippet = (names) => `resolve: { alias: { ${names.map((n) => `'@${n}': fileURLToPath(new URL('./src/${n}', import.meta.url))`).join(", ")} } }`;
+
+const TURBO_WARNING = (names) => `Sin --app se instala en todas las apps del workspace (${names.join(", ")}). Una app que no usa el deck (p. ej. la docs de create-turbo) queda sin oxc-parser ni vitest y rompe el build de la raíz: para limitarlo ejecuta /deck-front-tooling --app <nombre> (una por vez), o quita la app de workspace.apps en .haui-deck/config.yaml. Las dependencias que falta a cada una están en missingByApp.`;
+
+const OXLINT_NOTE = (deckFile) => `Ya existe ${OXLINT_FILE} (Vite 8 lo trae en su plantilla react-ts) y no es el del deck: no se tocó. Para combinarlos, copia las reglas de ${deckFile} a tu archivo; para reemplazarlo por el del deck, ejecuta /deck-front-tooling --force (pisa también cualquier otro archivo del tooling que hayas editado).`;
 
 const hash = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
@@ -87,18 +98,37 @@ function installInto(appRoot, { manifest, prefix, force, sourceDir, projectRoot 
   return results;
 }
 
+function usesSolutionStyle(appRoot) {
+  const file = path.join(appRoot, "tsconfig.json");
+  if (!fs.existsSync(file) || !fs.existsSync(path.join(appRoot, "tsconfig.app.json"))) return false;
+  const text = fs.readFileSync(file, "utf8");
+  return /"references"\s*:/.test(text) && !/"paths"\s*:/.test(text);
+}
+
+function aliasWarning(missingAliases, { solution }) {
+  const list = missingAliases.map((n) => `@${n}/*`).join(", ");
+  if (solution) {
+    return `tsconfig.json es solution-style (solo references): los alias van en tsconfig.app.json, que no define ${list}. Agrega en su compilerOptions ${pathsSnippet(missingAliases)} (con el "./") y, en vite.config.ts, ${viteAliasSnippet(missingAliases)} (con import { fileURLToPath } from 'node:url'; vitest lee el mismo vite.config.ts). Alias del estándar: ${ALIAS_LIST}`;
+  }
+  return `tsconfig.json no define los alias ${list}: agrégalos en compilerOptions ${pathsSnippet(missingAliases)} (con el "./") y defínelos también en el bundler y en vitest. Alias del estándar: ${ALIAS_LIST}`;
+}
+
 function checkApp(appRoot, aliases = ALIASES) {
   const pkg = readJson(path.join(appRoot, "package.json"));
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   const missing = REQUIRED_DEV_DEPS.filter((name) => !(name in declared));
-  const tsconfig = path.join(appRoot, "tsconfig.json");
+  const solution = usesSolutionStyle(appRoot);
+  const tsconfig = path.join(appRoot, solution ? "tsconfig.app.json" : "tsconfig.json");
   const warnings = [];
   const text = fs.existsSync(tsconfig) ? fs.readFileSync(tsconfig, "utf8") : "";
   const missingAliases = aliases.filter((name) => !text.includes(`"@${name}/*"`));
-  if (missingAliases.length) {
-    warnings.push(`tsconfig.json no define los alias ${missingAliases.map((n) => `@${n}/*`).join(", ")} (en compilerOptions.paths, p. ej. "@core/*": ["./src/core/*"], con el "./"). Las reglas de imports los usan; defínelos también en el bundler y en vitest`);
-  }
+  if (missingAliases.length) warnings.push(aliasWarning(missingAliases, { solution }));
   return { missing, warnings };
+}
+
+function oxlintWarnings(results, sourceDir) {
+  const skipped = Object.entries(results).some(([key, state]) => state === "skipped" && key.endsWith(OXLINT_FILE));
+  return skipped ? [OXLINT_NOTE(path.join(sourceDir, OXLINT_FILE))] : [];
 }
 
 export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app } = {}) {
@@ -120,7 +150,8 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
     assertTargets(absRoot, absRoot, sourceDir);
     const results = installInto(absRoot, { manifest, prefix: "", force, sourceDir, projectRoot: absRoot });
     saveManifest();
-    return { root: absRoot, results, ...checkApp(absRoot) };
+    const checked = checkApp(absRoot);
+    return { root: absRoot, results, ...checked, warnings: [...checked.warnings, ...oxlintWarnings(results, sourceDir)] };
   }
 
   const chosen = app ? [resolveApp(absRoot, { app })] : Object.keys(apps).map((name) => resolveApp(absRoot, { app: name }));
@@ -128,10 +159,14 @@ export function applyTooling(root, { force = false, sourceDir = SOURCE_DIR, app 
   for (const target of chosen) assertTargets(target.root, absRoot, sourceDir);
   for (const target of chosen) {
     const prefix = `${target.dir}/`;
-    byApp[target.name] = { root: target.root, results: installInto(target.root, { manifest, prefix, force, sourceDir, projectRoot: absRoot }), ...checkApp(target.root, APP_ALIASES) };
+    const results = installInto(target.root, { manifest, prefix, force, sourceDir, projectRoot: absRoot });
+    const checked = checkApp(target.root, APP_ALIASES);
+    byApp[target.name] = { root: target.root, results, ...checked, warnings: [...checked.warnings, ...oxlintWarnings(results, sourceDir)] };
   }
   saveManifest();
-  return { root: absRoot, apps: byApp };
+  const every = Object.keys(apps);
+  const missingByApp = Object.fromEntries(Object.entries(byApp).map(([name, item]) => [name, item.missing]));
+  return { root: absRoot, ...(!app && every.length > 1 ? { warnings: [TURBO_WARNING(every)] } : {}), missingByApp, apps: byApp };
 }
 
 const isMain =

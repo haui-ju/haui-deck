@@ -12,7 +12,7 @@ describe('bloques', () => {
     for (const source of files) {
       const match = source.relative.match(BLOCK_FOLDER);
       if (!match) continue;
-      const inner = match[3].split('/').slice(0, -1);
+      const inner = (match[3] ?? '').split('/').slice(0, -1);
       if (inner.includes('components') || inner.includes('blocks')) {
         violations.push(
           `${source.relative}: el bloque ${match[2]} no puede contener components/ ni blocks/`

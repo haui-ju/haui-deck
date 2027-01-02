@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportsOf, sourceFiles } from './support';
+import { exportsOf, isI18nInfrastructure, isNextConvention, sourceFiles } from './support';
 
 const mainNames = (source: ReturnType<typeof sourceFiles>[number]) => [
   ...new Set(
@@ -11,7 +11,9 @@ const mainNames = (source: ReturnType<typeof sourceFiles>[number]) => [
 ];
 
 describe('un símbolo principal por archivo', () => {
-  const files = sourceFiles();
+  const files = sourceFiles().filter(
+    source => !isI18nInfrastructure(source.relative) && !isNextConvention(source.relative)
+  );
 
   it('exporta como máximo un símbolo principal', () => {
     const violations = files.flatMap(source => {
